@@ -29,6 +29,18 @@ const I18N = {
     hasDraft: '有草稿', noArticles: '没有文章', genSlug: '按标题生成',
     modeLocalHint: '本地模式：保存即写入项目 md 文件，前台 pnpm dev 即时生效，不走 GitHub。',
     modeGithubHint: '线上模式：保存草稿后点「发布」提交 GitHub，CI 构建后约 2–4 分钟生效。',
+    importMd: '导入 MD', uploadCover: '上传…', insertImage: '插入图片',
+    bodyPlaceholder: '正文 Markdown。可 Ctrl+V 粘贴截图 / 拖入图片文件（自动压缩上传）；粘贴整篇含 frontmatter 的 md 会自动拆到表单',
+    importMdFail: '解析 md 失败：', importMdConfirm: '当前内容未保存，导入会覆盖，确定吗？',
+    // 优惠活动
+    dealId: 'ID', dealCampaign: '活动方', dealCoupon: '优惠码', dealStart: '开始日期', dealEnd: '截止日期',
+    dealImage: '图片', dealDateHint: '日期格式 2026-11-23，截止可空 = 长期有效',
+    importFile: '导入文件', imported: '导入', dealImportHint: '粘贴 CSV 内容（含表头 id,title,...），按 ID 合并导入，不删已有条目',
+    csvEmpty: 'CSV 是空的',
+    // 工具目录（tools.ts）
+    toolName: '名称', toolTagline: '一句话简介', toolPrice: '起价', toolFree: '免费额度',
+    toolCats: '分类', toolIcon: '图标', toolHref: '主链接', toolHrefType: '链接性质', toolAffiliate: '联盟短链',
+    toolCatsHint: '多个分类用逗号分隔', toolSaved: '已写回 tools.ts，前台 pnpm dev 即时生效',
     // 评论
     statusAll: '全部', statusPending: '待审核', statusApproved: '已通过', statusSpam: '垃圾',
     approve: '通过', spam: '标垃圾', reply: '回复', replyPlaceholder: '以站长身份回复…',
@@ -68,6 +80,16 @@ const I18N = {
     hasDraft: 'Has draft', noArticles: 'No articles', genSlug: 'Generate from title',
     modeLocalHint: 'Local mode: save writes the md file directly, front-end updates instantly.',
     modeGithubHint: 'Online mode: save draft then publish to GitHub, live in ~2-4 min.',
+    importMd: 'Import MD', uploadCover: 'Upload…', insertImage: 'Insert image',
+    bodyPlaceholder: 'Body Markdown. Paste a screenshot (Ctrl+V) or drop image files to compress & upload; paste a full md with frontmatter to split into fields',
+    importMdFail: 'Failed to parse md: ', importMdConfirm: 'Unsaved changes will be overwritten by the import. Continue?',
+    dealId: 'ID', dealCampaign: 'Campaign', dealCoupon: 'Coupon', dealStart: 'Start date', dealEnd: 'End date',
+    dealImage: 'Image', dealDateHint: 'Date format 2026-11-23; empty end date = never expires',
+    importFile: 'Import file', imported: 'Import', dealImportHint: 'Paste CSV content (with header id,title,...); merges by ID, existing rows are kept',
+    csvEmpty: 'CSV is empty',
+    toolName: 'Name', toolTagline: 'Tagline', toolPrice: 'From price', toolFree: 'Free tier',
+    toolCats: 'Categories', toolIcon: 'Icon', toolHref: 'Main link', toolHrefType: 'Link type', toolAffiliate: 'Affiliate slug',
+    toolCatsHint: 'Separate categories with commas', toolSaved: 'Written back to tools.ts, front-end updates instantly',
     statusAll: 'All', statusPending: 'Pending', statusApproved: 'Approved', statusSpam: 'Spam',
     approve: 'Approve', spam: 'Spam', reply: 'Reply', replyPlaceholder: 'Reply as site owner…',
     page: 'Page', who: 'Visitor', content: 'Content', date: 'Date', status: 'Status', actions: 'Actions',
@@ -265,6 +287,8 @@ async function loadEditor(item) {
   try {
     switch (item.slug) {
       case 'content-articles': return renderArticles(box, await api('/api/admin/articles'));
+      case 'content-deals': return renderDeals(box, await api('/api/admin/deals'));
+      case 'content-tools': return renderTools(box, await api('/api/admin/tools'));
       case 'content-comments': return renderComments(box, await api('/api/admin/comments'));
       case 'content-affiliate': return renderLinks(box, await api('/api/admin/links'));
       case 'system-redirects': return renderRedirects(box, await api('/api/admin/redirects'));
@@ -325,6 +349,143 @@ function artMakeMd(data, body) {
 }
 function artSlugFromTitle(title) {
   return String(title || '').replace(/[\\/:*?"<>|]/g, '').trim().replace(/\s+/g, '-').slice(0, 120) || 'untitled';
+}
+
+// ---- 图片上传（图床模式）：压缩 → 占位符插入 → 批量上传 → URL 回填 ----
+
+function artCompress(file) {
+  return new Promise((resolve, reject) => {
+    if (file.type === 'image/gif' || file.type === 'image/svg+xml') {
+      const fr = new FileReader();
+      fr.onload = () => resolve(String(fr.result || ''));
+      fr.onerror = reject;
+      fr.readAsDataURL(file);
+      return;
+    }
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const scale = Math.min(1, 1600 / (img.width || 1600));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.width * scale));
+      c.height = Math.max(1, Math.round(img.height * scale));
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      resolve(c.toDataURL('image/webp', 0.82));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('图片解码失败')); };
+    img.src = url;
+  });
+}
+
+function artInsertText(text) {
+  const ta = document.getElementById('a-body');
+  if (!ta) return;
+  if (ART_MODE !== 'source') {
+    // 预览模式下没有光标位置，追加到正文末尾
+    const cur = ta.value || '';
+    ta.value = cur + (cur && !/\n$/.test(cur) ? '\n\n' : '') + text + '\n';
+    return;
+  }
+  const s = ta.selectionStart ?? ta.value.length;
+  const e = ta.selectionEnd ?? s;
+  ta.value = ta.value.slice(0, s) + text + ta.value.slice(e);
+  ta.selectionStart = ta.selectionEnd = s + text.length;
+  ta.focus();
+}
+
+let ART_UPLOAD_SEQ = 0;
+const ART_UPLOAD_INFLIGHT = [];
+
+/** 等待进行中的图片上传完成，避免保存时把占位符写进 md */
+async function artWaitUploads() {
+  while (ART_UPLOAD_INFLIGHT.length) await Promise.allSettled(ART_UPLOAD_INFLIGHT.slice());
+}
+
+function artUploadInfo(text) {
+  const el = document.getElementById('art-upload-info');
+  if (el && text !== undefined) el.textContent = text;
+}
+
+function artReplaceRef(ref, url) {
+  const ta = document.getElementById('a-body');
+  if (ta && ta.value && ref) ta.value = ta.value.split(ref).join(url);
+}
+
+/**
+ * 批量上传图片：
+ * - refs[i] 有值：替换该占位符/本地路径（粘贴用占位符、导入 md 用原路径）
+ * - refs[i] 为空：在光标处插入 ![name](占位符)，上传完成后回填 URL
+ */
+function artQueueImages(files, refs = []) {
+  const list = [...files].filter((f) => f.type.startsWith('image/'));
+  if (!list.length) return Promise.resolve([]);
+  if (dirty === false) dirty = true;
+  const slots = list.map((f, i) => {
+    let ref = refs[i] || '';
+    if (!ref) {
+      ref = `__art_uploading_${++ART_UPLOAD_SEQ}__`;
+      artInsertText(`![${f.name.replace(/\.[^.]+$/, '')}](${ref})`);
+    }
+    return { file: f, name: f.name, ref };
+  });
+  const job = (async () => {
+    const prepared = [];
+    for (let i = 0; i < slots.length; i++) {
+      const s = slots[i];
+      try {
+        artUploadInfo(`正在压缩 ${s.name}（${i + 1}/${slots.length}）…`);
+        prepared.push({ name: s.name, data: await artCompress(s.file), ref: s.ref });
+      } catch (e) {
+        artUploadInfo(`压缩 ${s.name} 失败：${e.message}`);
+      }
+    }
+    if (!prepared.length) return [];
+    try {
+      artUploadInfo(`正在上传 ${prepared.length} 张图片…`);
+      const r = await api('/api/admin/articles/upload-local', {
+        method: 'POST',
+        body: JSON.stringify({ images: prepared.map((x) => ({ name: x.name, data: x.data })) }),
+      });
+      const urls = r.urls || (r.url ? [r.url] : []);
+      for (let i = 0; i < prepared.length; i++) artReplaceRef(prepared[i].ref, urls[i] || '');
+      artUploadInfo(`已上传 ${urls.filter(Boolean).length} 张，已生效`);
+      setTimeout(() => artUploadInfo(''), 6000);
+      return urls;
+    } catch (e) {
+      artUploadInfo(`上传失败：${e.message}`);
+      return [];
+    }
+  })();
+  ART_UPLOAD_INFLIGHT.push(job);
+  job.finally(() => {
+    const i = ART_UPLOAD_INFLIGHT.indexOf(job);
+    if (i >= 0) ART_UPLOAD_INFLIGHT.splice(i, 1);
+  });
+  return job;
+}
+
+function artUploadCover(file) {
+  return (async () => {
+    try {
+      artUploadInfo('正在压缩封面…');
+      const data = await artCompress(file);
+      artUploadInfo('正在上传封面…');
+      const r = await api('/api/admin/articles/upload-local', {
+        method: 'POST', body: JSON.stringify({ images: [{ name: file.name, data }] }),
+      });
+      const url = r.url || (r.urls && r.urls[0]) || '';
+      if (url) {
+        const inp = document.getElementById('a-image');
+        if (inp) inp.value = url;
+        dirty = true;
+        artUploadInfo('封面已上传，已生效');
+        setTimeout(() => artUploadInfo(''), 6000);
+      }
+    } catch (e) {
+      artUploadInfo(`封面上传失败：${e.message}`);
+    }
+  })();
 }
 
 async function renderArticles(box, data) {
@@ -408,9 +569,12 @@ async function renderArticles(box, data) {
   function drawEditor() {
     const d = ART_CURRENT.data;
     const arr = (v) => Array.isArray(v) ? v.join(', ') : '';
+    const canUpload = Boolean(projectInfo.uploadDir);
     box.innerHTML = `
       <div class="art-head">
         <button class="btn-mini" id="art-back">← ${t('backList')}</button>
+        <button class="btn-mini" id="art-import-md">${t('importMd')}</button>
+        <input type="file" id="art-import-file" accept=".md,.markdown,.txt" style="display:none" />
         <span class="spacer"></span>
         ${isLocal ? '' : `<button class="btn-mini" id="art-publish">${ART_CURRENT.draft?.publishedAt ? t('update') : t('publish')}</button>`}
         <button class="btn-mini primary" id="art-save">${t('saveLocal')}</button>
@@ -421,7 +585,7 @@ async function renderArticles(box, data) {
             <div class="art-field"><label>${t('articleTitle')}</label><input id="a-title" value="${esc(d.title || '')}" /></div>
             <div class="art-field"><label>${t('articleSlug')}</label><div class="slug-row"><input id="a-slug" value="${esc(ART_CURRENT.slug)}" /><button class="btn-mini" id="a-gen">${t('slugHint')}</button></div></div>
             <div class="art-field"><label>${t('description')}</label><textarea id="a-desc" rows="3">${esc(d.description || '')}</textarea></div>
-            <div class="art-field"><label>${t('image')}</label><input id="a-image" value="${esc(d.image || '')}" /></div>
+            <div class="art-field"><label>${t('image')}</label><div class="image-row"><input id="a-image" value="${esc(d.image || '')}" />${canUpload ? `<button class="btn-mini" id="a-cover-btn">${t('uploadCover')}</button><input type="file" id="a-cover-file" accept="image/*" style="display:none" />` : ''}</div></div>
           </div>
           <div class="card art-body-card">
             <div class="art-body-head">
@@ -429,8 +593,9 @@ async function renderArticles(box, data) {
                 <button class="chip ${ART_MODE === 'preview' ? 'active' : ''}" data-mode="preview">${t('preview')}</button>
                 <button class="chip ${ART_MODE === 'source' ? 'active' : ''}" data-mode="source">${t('source')}</button>
               </div>
+              ${canUpload ? `<span class="upload-info" id="art-upload-info"></span><button class="btn-mini" id="art-img-btn">${t('insertImage')}</button><input type="file" id="art-images" multiple accept="image/*" style="display:none" />` : ''}
             </div>
-            <textarea id="a-body" class="art-body-input" style="display:${ART_MODE === 'source' ? 'block' : 'none'}" spellcheck="false">${esc(ART_CURRENT.body)}</textarea>
+            <textarea id="a-body" class="art-body-input" style="display:${ART_MODE === 'source' ? 'block' : 'none'}" spellcheck="false" placeholder="${t('bodyPlaceholder')}">${esc(ART_CURRENT.body)}</textarea>
             <div id="a-preview" class="art-preview" style="display:${ART_MODE === 'preview' ? 'block' : 'none'}"></div>
           </div>
         </div>
@@ -570,6 +735,79 @@ async function renderArticles(box, data) {
     if (pub) pub.addEventListener('click', doPublish);
     artRefreshPreview();
 
+    // ---- 图片上传 / 导入 MD ----
+
+    /** 把解析出的 frontmatter 字段填进表单，body 换成解析出的正文 */
+    function artApplyData(data, body) {
+      const dd = ART_CURRENT.data;
+      for (const k of ['title', 'description', 'pubDate', 'updatedDate', 'category', 'keywords', 'author', 'seoTitle', 'image']) {
+        if (data[k] !== undefined) dd[k] = data[k];
+      }
+      if (Array.isArray(data.categories)) dd.categories = data.categories;
+      if (Array.isArray(data.tags)) dd.tags = data.tags;
+      if (data.keywords && typeof data.keywords === 'string') dd.keywords = data.keywords.split(',').map((x) => x.trim()).filter(Boolean);
+      if (data.sidebar !== undefined) dd.sidebar = Boolean(data.sidebar);
+      if (data.draft !== undefined) dd.draft = Boolean(data.draft);
+      if (body !== undefined) ART_CURRENT.body = body;
+      dirty = true;
+      drawEditor();
+    }
+
+    // 粘贴：图片直接上传；整篇含 frontmatter 的 md 自动拆到表单
+    const bodyTa = document.getElementById('a-body');
+    bodyTa.addEventListener('paste', (e) => {
+      const files = [...(e.clipboardData?.files || [])].filter((f) => f.type.startsWith('image/'));
+      if (files.length && canUpload) {
+        e.preventDefault();
+        artQueueImages(files);
+        return;
+      }
+      const text = e.clipboardData?.getData('text/plain') || '';
+      if (!/^---\r?\n[\s\S]*?\r?\n---/.test(text.trimStart())) return;
+      let p;
+      try { p = artParse(text); } catch { return; }
+      e.preventDefault();
+      ART_MODE = String(p.body || '').trim() ? 'preview' : 'source';
+      artApplyData(p.data, p.body);
+    });
+    bodyTa.addEventListener('drop', (e) => {
+      if (!canUpload) return;
+      const files = [...(e.dataTransfer?.files || [])].filter((f) => f.type.startsWith('image/'));
+      if (!files.length) return;
+      e.preventDefault();
+      artQueueImages(files);
+    });
+    bodyTa.addEventListener('dragover', (e) => e.preventDefault());
+
+    if (canUpload) {
+      const imgInput = document.getElementById('art-images');
+      document.getElementById('art-img-btn').addEventListener('click', () => imgInput.click());
+      imgInput.addEventListener('change', () => { artQueueImages(imgInput.files); imgInput.value = ''; });
+      const coverFile = document.getElementById('a-cover-file');
+      document.getElementById('a-cover-btn').addEventListener('click', () => coverFile.click());
+      coverFile.addEventListener('change', () => {
+        const f = [...coverFile.files].find((x) => x.type.startsWith('image/'));
+        coverFile.value = '';
+        if (f) artUploadCover(f);
+      });
+    }
+
+    document.getElementById('art-import-md').addEventListener('click', () => document.getElementById('art-import-file').click());
+    document.getElementById('art-import-file').addEventListener('change', async (e) => {
+      const f = e.target.files?.[0];
+      e.target.value = '';
+      if (!f) return;
+      let p;
+      try { p = artParse(await f.text()); }
+      catch (err) { alert(t('importMdFail') + err.message); return; }
+      if (dirty && !confirm(t('importMdConfirm'))) return;
+      ART_CURRENT.slug = f.name.replace(/\.(md|markdown|txt)$/i, '');
+      ART_CURRENT.data = {};
+      ART_CURRENT.body = '';
+      ART_MODE = String(p.body || '').trim() ? 'preview' : 'source';
+      artApplyData(p.data, p.body);
+    });
+
     function artRefreshPreview() {
       const el = document.getElementById('a-preview');
       if (!el || ART_MODE !== 'preview') return;
@@ -603,6 +841,7 @@ async function renderArticles(box, data) {
       const slug = document.getElementById('a-slug').value.trim();
       if (!slug) { setSaveState('slug 不能为空', 'err'); return; }
       try {
+        await artWaitUploads();
         setSaveState(t('saving'), '');
         const r = await api('/api/admin/articles', { method: 'POST', body: JSON.stringify({ slug, md: collectMd(), sha: ART_CURRENT.draft?.publishedSha || '' }) });
         ART_CURRENT.slug = slug;
@@ -619,6 +858,7 @@ async function renderArticles(box, data) {
       if (!slug) { setSaveState('slug 不能为空', 'err'); return; }
       if (!confirm(`${t('publish')} ${slug}? CI 构建后约 2–4 分钟生效。`)) return;
       try {
+        await artWaitUploads();
         await api('/api/admin/articles', { method: 'POST', body: JSON.stringify({ slug, md: collectMd(), sha: ART_CURRENT.draft?.publishedSha || '' }) });
         const r = await api('/api/admin/articles/publish', { method: 'POST', body: JSON.stringify({ slug, overwrite: Boolean(ART_CURRENT.draft?.publishedAt) }) });
         setSaveState(t('saved') + ' · ' + (r.url || slug), 'ok');
@@ -630,6 +870,204 @@ async function renderArticles(box, data) {
   }
 
   drawList();
+}
+
+// ---------------- 优惠活动（deals.csv） ----------------
+
+async function renderDeals(box, data) {
+  let rows = (data.deals || []).map((d) => ({ ...d }));
+  let query = '';
+
+  function draw() {
+    const shown = query
+      ? rows.filter((r) => (r.id + r.title + r.campaign + r.href).toLowerCase().includes(query.toLowerCase()))
+      : rows;
+    box.innerHTML = `
+      <div class="toolbar">
+        <input class="search" id="deal-search" placeholder="${t('search')}" value="${esc(query)}" />
+        <button class="btn-mini primary" id="deal-add">+ ${t('add')}</button>
+        <button class="btn-mini" id="deal-import">${t('import')}</button>
+        <button class="btn-mini" id="deal-import-file">${t('importFile')}</button>
+        <input type="file" id="deal-csv-file" accept=".csv,.txt" style="display:none" />
+        <button class="btn primary" id="deal-save" disabled>${t('saveAll')}</button>
+        <span class="count">${shown.length} / ${rows.length}</span>
+      </div>
+      <div class="hint">${t('dealDateHint')} · ${t('dealImportHint')}</div>
+      <div class="card"><table class="data-table editable"><thead><tr>
+        <th>${t('dealId')}</th><th>${t('title')}</th><th>${t('dealCampaign')}</th><th>${t('dealCoupon')}</th>
+        <th>${t('url')}</th><th>${t('dealStart')}</th><th>${t('dealEnd')}</th><th>${t('content')}</th><th>${t('dealImage')}</th><th>${t('actions')}</th>
+      </tr></thead><tbody>${shown.map((r) => {
+        const i = rows.indexOf(r);
+        return `
+        <tr data-idx="${i}">
+          <td><input data-f="id" value="${esc(r.id)}" class="tiny2" /></td>
+          <td><input data-f="title" value="${esc(r.title)}" /></td>
+          <td><input data-f="campaign" value="${esc(r.campaign || '')}" /></td>
+          <td><input data-f="coupon" value="${esc(r.coupon || '')}" /></td>
+          <td><input data-f="href" value="${esc(r.href)}" class="wide" /></td>
+          <td><input data-f="startDate" value="${esc(r.startDate || '')}" class="date" /></td>
+          <td><input data-f="endDate" value="${esc(r.endDate || '')}" class="date" /></td>
+          <td><textarea data-f="content" rows="2" class="grow">${esc(r.content || '')}</textarea></td>
+          <td><input data-f="image" value="${esc(r.image || '')}" /></td>
+          <td><button class="btn-mini danger" data-del="${i}">${t('delete')}</button></td>
+        </tr>`;
+      }).join('')}</tbody></table></div>`;
+    bind();
+  }
+
+  function bind() {
+    const search = document.getElementById('deal-search');
+    search.addEventListener('input', () => {
+      query = search.value;
+      const pos = search.selectionStart;
+      draw();
+      const s2 = document.getElementById('deal-search');
+      s2.focus(); s2.setSelectionRange(pos, pos);
+    });
+    document.getElementById('deal-add').addEventListener('click', () => {
+      rows.push({ id: '', title: '', content: '', campaign: null, coupon: null, href: '', startDate: '', endDate: null, image: null });
+      markDirty(); draw();
+    });
+    async function importText(text) {
+      if (!text.trim()) return;
+      try {
+        const r = await api('/api/admin/deals/import', { method: 'POST', body: JSON.stringify({ text }) });
+        rows = (await api('/api/admin/deals')).deals.map((d) => ({ ...d }));
+        setSaveState(`${t('imported')} ${r.imported} · ${t('title')} ${r.total}`, 'ok');
+        draw();
+      } catch (e) { setSaveState(e.message, 'err'); }
+    }
+    document.getElementById('deal-import').addEventListener('click', () => {
+      const text = prompt(t('dealImportHint'));
+      if (text) importText(text);
+    });
+    document.getElementById('deal-import-file').addEventListener('click', () => document.getElementById('deal-csv-file').click());
+    document.getElementById('deal-csv-file').addEventListener('change', async (e) => {
+      const f = e.target.files?.[0];
+      e.target.value = '';
+      if (f) importText(await f.text());
+    });
+    document.getElementById('deal-save').addEventListener('click', save);
+    box.querySelectorAll('[data-f]').forEach((inp) => inp.addEventListener('input', () => {
+      const r = rows[Number(inp.closest('tr').dataset.idx)];
+      const f = inp.dataset.f;
+      r[f] = f === 'id' || f === 'title' || f === 'href' || f === 'content' ? inp.value : (inp.value.trim() || null);
+      markDirty();
+      document.getElementById('deal-save').disabled = false;
+    }));
+    box.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => {
+      rows.splice(Number(b.dataset.del), 1); markDirty(); draw();
+    }));
+  }
+  function markDirty() { dirty = true; setSaveState(t('unsaved'), 'warn'); }
+  async function save() {
+    for (const r of rows) {
+      if (!r.id.trim()) { setSaveState(`ID 不能为空：${r.title || '(无标题)'}`, 'err'); return; }
+      if (!r.title.trim()) { setSaveState(`${t('title')} 不能为空：${r.id}`, 'err'); return; }
+    }
+    try {
+      setSaveState(t('saving'), '');
+      const res = await api('/api/admin/deals', { method: 'PUT', body: JSON.stringify({ deals: rows }) });
+      dirty = false;
+      setSaveState(t('saved') + ' · ' + res.count, 'ok');
+      document.getElementById('deal-save').disabled = true;
+    } catch (e) { setSaveState(e.message, 'err'); }
+  }
+  draw();
+}
+
+// ---------------- 工具目录（tools.ts） ----------------
+
+async function renderTools(box, data) {
+  // GET 返回全量；本页只编辑 tools，保存时带上未动的 categoryTree/featuredSlugs
+  const rest = { categoryTree: data.categoryTree, featuredSlugs: data.featuredSlugs };
+  let rows = data.tools.map((t) => ({ ...t }));
+  let query = '';
+
+  function draw() {
+    const shown = query
+      ? rows.filter((r) => (r.slug + r.name + r.tagline + r.categories.join(',')).toLowerCase().includes(query.toLowerCase()))
+      : rows;
+    box.innerHTML = `
+      <div class="toolbar">
+        <input class="search" id="tool-search" placeholder="${t('search')}" value="${esc(query)}" />
+        <button class="btn-mini primary" id="tool-add">+ ${t('add')}</button>
+        <button class="btn primary" id="tool-save" disabled>${t('saveAll')}</button>
+        <span class="count">${shown.length} / ${rows.length}</span>
+      </div>
+      <div class="hint">${t('toolCatsHint')} · ${t('toolSaved')}</div>
+      <div class="card"><table class="data-table editable"><thead><tr>
+        <th>slug</th><th>${t('toolName')}</th><th>${t('toolTagline')}</th><th>${t('toolPrice')}</th><th>${t('toolFree')}</th>
+        <th>${t('toolCats')}</th><th>${t('toolIcon')}</th><th>${t('toolHref')}</th><th>${t('toolHrefType')}</th><th>${t('toolAffiliate')}</th><th>${t('actions')}</th>
+      </tr></thead><tbody>${shown.map((r) => {
+        const i = rows.indexOf(r);
+        return `
+        <tr data-idx="${i}">
+          <td><input data-f="slug" value="${esc(r.slug)}" /></td>
+          <td><input data-f="name" value="${esc(r.name)}" /></td>
+          <td><input data-f="tagline" value="${esc(r.tagline)}" class="wide" /></td>
+          <td><input data-f="startPrice" value="${esc(r.startPrice || '')}" class="tiny2" /></td>
+          <td><input data-f="freeTier" value="${esc(r.freeTier || '')}" class="tiny2" /></td>
+          <td><input data-f="cats" value="${esc((r.categories || []).join(', '))}" /></td>
+          <td><input data-f="icon" value="${esc(r.icon || '')}" /></td>
+          <td><input data-f="href" value="${esc(r.href || '')}" class="wide" /></td>
+          <td><select data-f="hrefType">
+            ${['review', 'affiliate', 'official'].map((v) => `<option value="${v}" ${r.hrefType === v ? 'selected' : ''}>${v}</option>`).join('')}
+          </select></td>
+          <td><input data-f="affiliateSlug" value="${esc(r.affiliateSlug || '')}" /></td>
+          <td><button class="btn-mini danger" data-del="${i}">${t('delete')}</button></td>
+        </tr>`;
+      }).join('')}</tbody></table></div>`;
+    bind();
+  }
+
+  function bind() {
+    const search = document.getElementById('tool-search');
+    search.addEventListener('input', () => {
+      query = search.value;
+      const pos = search.selectionStart;
+      draw();
+      const s2 = document.getElementById('tool-search');
+      s2.focus(); s2.setSelectionRange(pos, pos);
+    });
+    document.getElementById('tool-add').addEventListener('click', () => {
+      rows.push({ slug: '', name: '', tagline: '', startPrice: '', freeTier: '', categories: [], icon: '', href: '', hrefType: 'official' });
+      markDirty(); draw();
+    });
+    document.getElementById('tool-save').addEventListener('click', save);
+    box.querySelectorAll('input[data-f]').forEach((inp) => inp.addEventListener('input', () => {
+      const r = rows[Number(inp.closest('tr').dataset.idx)];
+      const f = inp.dataset.f;
+      if (f === 'cats') r.categories = inp.value.split(',').map((x) => x.trim()).filter(Boolean);
+      else if (f === 'affiliateSlug') r.affiliateSlug = inp.value.trim() || undefined;
+      else r[f] = inp.value;
+      markDirty();
+      document.getElementById('tool-save').disabled = false;
+    }));
+    box.querySelectorAll('select[data-f]').forEach((sel) => sel.addEventListener('change', () => {
+      rows[Number(sel.closest('tr').dataset.idx)].hrefType = sel.value;
+      markDirty();
+      document.getElementById('tool-save').disabled = false;
+    }));
+    box.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => {
+      rows.splice(Number(b.dataset.del), 1); markDirty(); draw();
+    }));
+  }
+  function markDirty() { dirty = true; setSaveState(t('unsaved'), 'warn'); }
+  async function save() {
+    for (const r of rows) {
+      if (!r.slug.trim()) { setSaveState(`slug 不能为空：${r.name || '(无名称)'}`, 'err'); return; }
+      if (!r.name.trim()) { setSaveState(`${t('toolName')} 不能为空：${r.slug}`, 'err'); return; }
+    }
+    try {
+      setSaveState(t('saving'), '');
+      const res = await api('/api/admin/tools', { method: 'PUT', body: JSON.stringify({ ...rest, tools: rows }) });
+      dirty = false;
+      setSaveState(t('saved') + ' · ' + res.tools, 'ok');
+      document.getElementById('tool-save').disabled = true;
+    } catch (e) { setSaveState(e.message, 'err'); }
+  }
+  draw();
 }
 
 // ---------------- 评论 ----------------

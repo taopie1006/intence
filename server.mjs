@@ -20,6 +20,8 @@ import { fileURLToPath } from 'node:url';
 import { createStore } from './lib/store.mjs';
 import { createArticles } from './lib/articles.mjs';
 import { createGithub } from './lib/github.mjs';
+import { createDeals } from './lib/deals.mjs';
+import { createTools } from './lib/tools.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -98,6 +100,22 @@ function currentProject(url) {
   const asked = url.searchParams.get('project');
   return (asked && registry.projects.some((p) => p.id === asked)) ? asked : registry.defaultProject;
 }
+/** projectId -> deals 实例（懒创建，项目没配 dealsFile 则为 null） */
+const dealStores = new Map();
+function dealsFor(projectId) {
+  const p = registry.projects.find((x) => x.id === projectId) || registry.projects[0];
+  if (!p.dealsFile) return null;
+  if (!dealStores.has(p.id)) dealStores.set(p.id, createDeals({ csvFile: p.dealsFile }));
+  return dealStores.get(p.id);
+}
+/** projectId -> tools 实例（懒创建，项目没配 toolsFile 则为 null） */
+const toolStores = new Map();
+function toolsFor(projectId) {
+  const p = registry.projects.find((x) => x.id === projectId) || registry.projects[0];
+  if (!p.toolsFile) return null;
+  if (!toolStores.has(p.id)) toolStores.set(p.id, createTools({ toolsFile: p.toolsFile }));
+  return toolStores.get(p.id);
+}
 
 // ---------------- 鉴权 ----------------
 
@@ -141,6 +159,7 @@ const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.png': 'image/png', '.webp': 'image/webp',
+  '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.avif': 'image/avif',
 };
 
 function send(res, status, body, type = 'text/plain; charset=utf-8', extraHeaders = {}) {
@@ -336,6 +355,44 @@ async function handleApi(req, res, url) {
     }
   }
 
+  // ---- 优惠活动：直接读写项目的 deals.csv（前台构建链的编辑源） ----
+  if (sub === 'deals' || sub.startsWith('deals/')) {
+    const deals = dealsFor(currentProject(url));
+    if (!deals) return json(res, { error: '该项目未配置 dealsFile，不能管理优惠活动' }, 400);
+    try {
+      if (req.method === 'GET' && sub === 'deals') {
+        return json(res, { deals: deals.read().deals, file: deals.file });
+      }
+      if (req.method === 'POST' && sub === 'deals/import') {
+        const body = await readBody(req);
+        return json(res, { ok: true, ...deals.importText(String(body.text || '')) });
+      }
+      if (req.method === 'PUT' && sub === 'deals') {
+        const body = await readBody(req);
+        return json(res, { ok: true, count: deals.write(body.deals) });
+      }
+      return send(res, 405, 'Method not allowed');
+    } catch (e) {
+      return json(res, { error: e.message }, 400);
+    }
+  }
+
+  // ---- 精选工具：读写项目的 src/data/tools.ts（工具目录 + 分类树 + 首页精选 Tab） ----
+  if (sub === 'tools') {
+    const tools = toolsFor(currentProject(url));
+    if (!tools) return json(res, { error: '该项目未配置 toolsFile，不能管理工具目录' }, 400);
+    try {
+      if (req.method === 'GET') return json(res, tools.read());
+      if (req.method === 'PUT') {
+        const body = await readBody(req);
+        return json(res, { ok: true, ...tools.write(body) });
+      }
+      return send(res, 405, 'Method not allowed');
+    } catch (e) {
+      return json(res, { error: e.message }, 400);
+    }
+  }
+
   const store = storeFor(currentProject(url));
 
   try {
@@ -441,6 +498,22 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
   if (url.pathname.startsWith('/api/')) return handleApi(req, res, url);
   if (req.method !== 'GET') return send(res, 405, 'Method not allowed');
+
+  // 各项目的上传目录挂载为静态资源（后台预览文章时正文图 / 封面能直接显示）
+  const pathname = decodeURIComponent(url.pathname);
+  for (const p of registry.projects) {
+    if (!p.uploadDir) continue;
+    const prefix = p.uploadPrefix || '/wp-content/uploads/';
+    if (!pathname.startsWith(prefix)) continue;
+    const dir = path.resolve(p.uploadDir);
+    const full = path.resolve(dir, pathname.slice(prefix.length));
+    if (!full.startsWith(dir + path.sep)) return send(res, 403, 'Forbidden');
+    return fs.readFile(full, (err, data) => {
+      if (err) return send(res, 404, 'Not found');
+      send(res, 200, data, MIME[path.extname(full).toLowerCase()] || 'application/octet-stream');
+    });
+  }
+
   const full = safePath(req.url || '/');
   if (!full) return send(res, 403, 'Forbidden');
   fs.readFile(full, (err, data) => {

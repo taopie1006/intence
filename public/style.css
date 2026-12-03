@@ -347,3 +347,12 @@ td { color: var(--muted-2); }
   color: inherit; opacity: .6; padding: 0 2px;
 }
 .chip-selected button:hover { opacity: 1; }
+
+/* 文章编辑器：图片上传 / 导入 */
+.image-row { display: flex; gap: 6px; align-items: center; }
+.image-row input { flex: 1; }
+.upload-info { font-size: 11px; color: var(--muted); margin-left: auto; }
+.art-body-input::placeholder { color: var(--muted); }
+.data-table input.tiny2 { width: 110px; min-width: 110px; }
+.data-table input.date { width: 92px; min-width: 92px; }
+.data-table textarea.grow { width: 200px; min-width: 160px; font: inherit; }

@@ -151,11 +151,51 @@ ADMIN_PASSWORD=your-password node server.mjs
 2. ~~按新架构重写清单~~ ✅
 3. ~~接通评论、联盟、跳转、404~~ ✅
 4. ~~一个工具多个项目：项目注册表 + 顶栏切换~~ ✅
-5. 打通 qingsong 真实数据：复制 `projects.local.json`，切到真实 dataDir，浏览器改一条链接确认写回。
-6. 接通文章（MD 源码+预览，草稿/发布）——老后台 `articles-store.ts` + `github-api.ts` 还没搬。
-7. 接通优惠活动（deals.csv → JSON，改构建链）。
-8. housescenery 接 D1 数据源（之后）。
-9. 英文文案补全（i18n 结构已就位）。
+5. ~~打通 qingsong 真实数据~~ ✅
+6. ~~接通文章（MD 源码+预览，草稿/发布）~~ ✅
+7. ~~文章编辑器图片上传 + 导入 MD~~ ✅
+8. ~~接通优惠活动（直接读写 deals.csv）~~ ✅
+9. ~~接通精选工具（工具目录 tools.ts）~~ ✅
+10. housescenery 接 D1 数据源（之后）。
+11. 英文文案补全（i18n 结构已就位）。
+
+## 第七轮：图片上传 / 导入 MD / 优惠活动 / 精选工具
+
+### 文章编辑器：图片与 MD 导入（照搬老后台 managercenter 逻辑）
+
+- 图片链路：本地压缩（1600px 内转 webp 0.82，gif/svg 原样）→ `![](占位符)` 插入光标处 → 批量 POST `articles/upload-local`（一次请求最多 60 张、单张 4MB）→ URL 回填。保存/发布前 `artWaitUploads()` 等所有上传完成，避免占位符写进 md。
+- 入口：「插入图片」按钮、正文 Ctrl+V 粘贴截图、拖拽图片文件；封面字段旁「上传…」按钮。
+- 粘贴整篇含 frontmatter 的 md：自动拆字段到表单，正文只留 body。
+- 「导入 MD」按钮：选 .md 文件，slug 取文件名，字段填表单。
+- 服务的项目须配 `uploadDir` 才显示图片按钮（`canUpload`）。
+
+### 优惠活动 deals：直接读写 deals.csv
+
+- `lib/deals.mjs`：解析/序列化/校验规则逐条照搬 qingsong `scripts/deals-csv2ts.mjs`（它是构建链的 CSV→deals.ts 转换器，CSV 是编辑源）。
+- API：GET/PUT `/api/admin/deals`（PUT 全量覆盖，保存前整体校验）、POST `/api/admin/deals/import`（粘贴/文件 CSV 按 id 合并）。
+- **编码**：qingsong 原 deals.csv 是 GB18030，已一次性转成 UTF-8 + BOM（Excel 直开不乱码，csv2ts 兼容）。Intence 读写一律 UTF-8。
+- content 换行约定：CSV 单元格里 `|` = 换行（读时 `|`→`\n`，写回 `\n`→`|`）。
+- 校验：id 必填唯一 `[A-Za-z0-9_-]`、title 必填、link 以 `/goto/` 或 `http(s)://` 开头、end ≥ start、日期多格式。
+
+### 精选工具（工具目录）：解析/重生成 tools.ts
+
+- 「精选工具」= 信息架构里的「工具 [JSON] 原『工具目录』」，即 tools.ts 的 90 条工具数据管理。
+- tools.ts = 固定样板（interface/导出函数）+ 纯 JSON 数据（categoryTree / featuredSlugs / tools）。`lib/tools.mjs` 只动数据，样板按模板重生成，TS 语法永远正确。
+- **首页精选 Tab 不做**：featuredTabs 硬编码在 qingsong index.astro 里，属于首页代码不属于工具目录数据，lib/tools.mjs 不读不写不生成（第一版曾误加「首页精选」菜单和 Tab 编辑器，已按用户纠正整体撤掉，qingsong index.astro/tools.ts 恢复原样）。
+- API：GET/PUT `/api/admin/tools`（PUT 全量，校验 slug 非空唯一、hrefType 枚举、featuredSlugs 引用存在）。注意：真实数据里有 `litespeed cache` 带空格的 slug，校验只查非空+唯一，不要加字符集限制。
+- 前端：工具表格（slug/名称/简介/起价/免费额度/分类/图标/主链接/hrefType 下拉/联盟短链），增删改搜索全量保存。
+
+### 静态挂载：预览不再裂图
+
+- server 把各项目 `uploadDir` 挂载为静态目录（默认前缀 `/wp-content/uploads/`，可配 `uploadPrefix`），后台预览文章时正文图/封面直接显示。MIME 补了 jpg/jpeg/gif/avif。
+
+### 验证记录
+
+- deals 读写回环、`|`↔换行、合并导入、坏 id/坏 link 拦截全过（临时副本上测）。
+- tools 解析→生成→回读语义一致、esbuild TS 语法检查过（临时文件上测，真实 tools.ts 保持 git 原版）。
+- API PUT 实测（真实文件先备份，测完还原）：原样写回、加测试条、非法数据 400 拦截。
+- Playwright UI 冒烟（0 控制台错误）：deals 9 行、工具 90 行、菜单无首页精选、文章编辑器图片按钮/导入 MD、**图片上传端到端**（选文件→压缩上传→占位符回填真实 URL→HTTP 200 可访问）。
+- 测试数据全部清理（deals 测试条、上传的测试图已删、qingsong index.astro/tools.ts 已 git 还原）。
 
 ## 参考代码
 

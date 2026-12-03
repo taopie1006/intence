@@ -60,16 +60,21 @@
       "nameEn": "Deals",
       "group": "内容",
       "groupEn": "Content",
-      "kind": "json-list",
-      "file": "data/deals.json",
+      "kind": "csv-list",
+      "api": "/api/admin/deals",
       "source": "src/data/deals.csv",
-      "enabled": false,
-      "fields": [
-        { "key": "id", "label": "ID", "labelEn": "ID", "type": "text" },
-        { "key": "title", "label": "标题", "labelEn": "Title", "type": "text" },
-        { "key": "coupon_code", "label": "优惠码", "labelEn": "Coupon code", "type": "text" },
-        { "key": "link", "label": "链接", "labelEn": "Link", "type": "text" }
-      ]
+      "enabled": true
+    },
+    {
+      "slug": "content-tools",
+      "name": "工具",
+      "nameEn": "Tools",
+      "group": "内容",
+      "groupEn": "Content",
+      "kind": "json-list",
+      "api": "/api/admin/tools",
+      "source": "src/data/tools.ts",
+      "enabled": true
     },
     {
       "slug": "system-redirects",
