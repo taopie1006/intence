@@ -135,6 +135,19 @@ td { color: var(--muted-2); }
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 /* ===== 数据编辑界面 ===== */
+.project-switch {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-size: 12px; color: var(--muted);
+}
+.project-switch select {
+  border: 1px solid var(--border); border-radius: 7px; padding: 5px 26px 5px 10px;
+  font: inherit; font-size: 12px; font-weight: 500; color: var(--text);
+  background: var(--surface); cursor: pointer;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%238b919b' stroke-width='1.5' fill='none'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 9px center;
+}
+.project-switch select:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent-border); }
 .text-btn {
   border: 0; background: transparent; color: var(--muted);
   font: inherit; font-size: 12px; cursor: pointer; padding: 4px 8px; border-radius: 6px;

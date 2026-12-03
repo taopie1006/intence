@@ -20,6 +20,17 @@
 - qingsong 现有 `managercenter` 后台**停用**，功能全部搬进 Intence。
 - susilky 不迁移：其商店逻辑与系统不共用，工作量不划算。只借用能用的代码与界面思路。
 
+## 一个工具，多个项目
+
+Intence 不塞进任何站点项目里，独立运行。顶栏下拉切换"当前项目"，切到哪个项目，就读写那个项目的数据文件——**一个代码管多个站**。
+
+- 项目注册表：`projects.json`（进仓库的示例）+ `projects.local.json`（本机真实路径，不进仓库，优先）。
+- 每个项目配 `id` / `name` / `dataDir`（该项目的 store.json 所在目录）/ 可选 `manifest`（项目自己的清单）。`enabled:false` 的项目菜单里不显示。
+- 数据层 `lib/store.mjs` 是工厂模式，每个项目一个实例，互不串数据。
+- 加新项目：在注册表里加一项即可，不用改代码。
+
+**职责边界**：Intence 只管把数据写回项目目录，**不碰部署**。写好之后各项目自己 push / 构建 / 部署（qingsong 走 GitHub → 主机定时 pull → 自动构建）。注意 qingsong 的 `data/store.json` 含评论邮箱 IP，本来就不进 git、不走 GitHub 部署；Intence 写的是主机本地数据，跟代码部署是两条路。
+
 ## 信息架构（已定，不再改）
 
 ```text
@@ -79,6 +90,9 @@
 - `lib/store.mjs`：数据层，从 `store.ts` 逐行搬成 JS，数据格式完全一致。
 - `public/`：清单驱动的菜单 + 四种数据类型的编辑界面，中英切换。
 - `data/store.json`：**本地副本**，从 qingsong 复制，不进仓库。
+- **多项目**：项目注册表 + 顶栏切换，每项目独立数据层。`projects.local.json` 指向真实项目目录（不进仓库）。
+
+界面默认中文；i18n 结构已就位（中英 key 都在），英文文案留到之后补全。
 
 已接通（菜单里可见）：
 
@@ -108,7 +122,7 @@ ADMIN_PASSWORD=test123 node server.mjs
 # 打开后先出现登录页，输 test123 进入
 ```
 
-想指向 qingsong 真实数据（谨慎，含访客邮箱）：`DATA_DIR=/绝对路径/qingsong-astro/data node server.mjs`。
+想让 qingsong 项目真正用起来：复制 `projects.local.json.example` 为 `projects.local.json`，把 qingsong 的 `dataDir` 改成 qingsong 项目的 `data` 目录（示例里已填好本机路径），重启即可。顶栏下拉会列出注册表里的项目，切到哪个就读写哪个的数据。**写真实数据含访客邮箱，确认好再切。**
 
 ## 主机部署
 
@@ -134,9 +148,12 @@ ADMIN_PASSWORD=test123 node server.mjs
 1. ~~主机可跑：登录、启动脚本、数据源适配层~~ ✅
 2. ~~按新架构重写清单~~ ✅
 3. ~~接通评论、联盟、跳转、404~~ ✅
-4. 接通文章（MD 源码+预览，草稿/发布）——老后台 `articles-store.ts` + `github-api.ts` 还没搬。
-5. 接通优惠活动（deals.csv → JSON，改构建链）。
-6. housescenery 接 D1 数据源（之后）。
+4. ~~一个工具多个项目：项目注册表 + 顶栏切换~~ ✅
+5. 打通 qingsong 真实数据：复制 `projects.local.json`，切到真实 dataDir，浏览器改一条链接确认写回。
+6. 接通文章（MD 源码+预览，草稿/发布）——老后台 `articles-store.ts` + `github-api.ts` 还没搬。
+7. 接通优惠活动（deals.csv → JSON，改构建链）。
+8. housescenery 接 D1 数据源（之后）。
+9. 英文文案补全（i18n 结构已就位）。
 
 ## 参考代码
 

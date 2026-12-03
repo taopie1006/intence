@@ -1,0 +1,21 @@
+{
+  "_说明": "项目注册表。一个 Intence 服务管多个项目；dataDir 指向该项目的 store.json 所在目录。路径可用绝对路径或相对 Intence 根目录的相对路径。此文件进仓库，但含本机路径的项目建议用 projects.local.json 覆盖（不进仓库）。",
+  "defaultProject": "qingsong",
+  "projects": [
+    {
+      "id": "qingsong",
+      "name": "青松跨境B2C",
+      "nameEn": "Qingsong B2C",
+      "dataDir": "data",
+      "note": "本地副本，验证用。写真实项目时改成 qingsong 项目的 data 目录"
+    },
+    {
+      "id": "housescenery",
+      "name": "HouseScenery",
+      "nameEn": "HouseScenery",
+      "dataDir": "data-housescenery",
+      "note": "示例占位。将来数据源走 Cloudflare 接口，届时改 dataDir 或加 api 类型",
+      "enabled": false
+    }
+  ]
+}

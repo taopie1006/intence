@@ -1,0 +1,21 @@
+{
+  "_说明": "复制为 projects.local.json（不进仓库），填本机真实路径。Intence 优先读这个文件，没有才读 projects.json。",
+  "defaultProject": "qingsong",
+  "projects": [
+    {
+      "id": "qingsong",
+      "name": "青松跨境B2C",
+      "nameEn": "Qingsong B2C",
+      "dataDir": "D:/Tao/WorkBuddy/qingsong-astro/data",
+      "note": "指向 qingsong 真实项目的数据目录。数据写回这里，项目自己 push 部署"
+    },
+    {
+      "id": "housescenery",
+      "name": "HouseScenery",
+      "nameEn": "HouseScenery",
+      "dataDir": "D:/Tao/Documents/Cloudflare/HouseScenery_workerstatic/data",
+      "note": "将来接 D1 数据源",
+      "enabled": false
+    }
+  ]
+}

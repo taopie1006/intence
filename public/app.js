@@ -51,17 +51,21 @@ const I18N = {
 
 let lang = localStorage.getItem('intence-lang') === 'en' ? 'en' : 'zh';
 let manifest = { items: [] };
-let session = { authRequired: false, authenticated: true, siteName: '', siteNameEn: '' };
+let session = { authRequired: false, authenticated: true, projects: [], defaultProject: '' };
+let currentProject = localStorage.getItem('intence-project') || '';
+let currentProjectInfo = null;
 let activeSlug = null;
 let dirty = false;
 
 const elNav = document.getElementById('nav');
 const elPanel = document.getElementById('panel');
 const elWelcome = document.getElementById('welcome');
-const elSiteName = document.getElementById('site-name');
 const elPill = document.getElementById('conn-pill');
 const elLogout = document.getElementById('logout-btn');
 const elOverlay = document.getElementById('login-overlay');
+const elProjectSelect = document.getElementById('project-select');
+const elProjectName = document.getElementById('project-name');
+const elProjectPath = document.getElementById('project-path');
 
 function t(key) { return I18N[lang][key] ?? key; }
 function pick(obj, enKey, zhKey) { return lang === 'en' ? (obj[enKey] || obj[zhKey]) : obj[zhKey]; }
@@ -78,7 +82,6 @@ function esc(s) {
 function applyStaticI18n() {
   document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
   document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
-  elSiteName.textContent = lang === 'en' ? (session.siteNameEn || manifest.siteNameEn || '') : (session.siteName || manifest.siteName || '');
   elPill.textContent = t('connected');
   elLogout.textContent = t('logout');
   document.querySelectorAll('.lang-btn').forEach((b) => b.classList.toggle('active', b.dataset.lang === lang));
@@ -86,6 +89,32 @@ function applyStaticI18n() {
   document.getElementById('login-hint').textContent = t('loginHint');
   document.getElementById('login-password').placeholder = t('password');
   document.getElementById('login-submit').textContent = t('login');
+  if (currentProjectInfo) {
+    elProjectName.textContent = lang === 'en' ? (currentProjectInfo.nameEn || currentProjectInfo.name) : currentProjectInfo.name;
+    elProjectPath.textContent = currentProjectInfo.id + ' · ' + (currentProjectInfo.note || '');
+  }
+}
+
+// ---------------- 项目切换 ----------------
+
+function renderProjectSelect() {
+  const projects = session.projects || [];
+  if (!projects.length) return;
+  if (!projects.some((p) => p.id === currentProject)) currentProject = session.defaultProject || projects[0].id;
+  elProjectSelect.innerHTML = projects.map((p) =>
+    `<option value="${esc(p.id)}" ${p.id === currentProject ? 'selected' : ''}>${esc(lang === 'en' ? (p.nameEn || p.name) : p.name)}</option>`
+  ).join('');
+}
+async function switchProject(id) {
+  if (dirty && !confirm(lang === 'en' ? 'Discard unsaved changes?' : '有未保存的修改，确定切换项目吗？')) {
+    elProjectSelect.value = currentProject;
+    return;
+  }
+  currentProject = id;
+  localStorage.setItem('intence-project', id);
+  dirty = false;
+  activeSlug = null;
+  await bootData();
 }
 
 // ---------------- 登录 ----------------
@@ -181,8 +210,13 @@ function setSaveState(text, tone) {
   el.className = 'save-state ' + (tone || '');
 }
 
+function withProject(url) {
+  if (!currentProject || !url.startsWith('/api/')) return url;
+  if (url === '/api/session' || url === '/api/login' || url === '/api/logout') return url;
+  return url + (url.includes('?') ? '&' : '?') + 'project=' + encodeURIComponent(currentProject);
+}
 async function api(url, options = {}) {
-  const res = await fetch(url, {
+  const res = await fetch(withProject(url), {
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
     ...options,
@@ -422,12 +456,14 @@ function setLang(next) {
   lang = next;
   localStorage.setItem('intence-lang', lang);
   applyStaticI18n();
+  renderProjectSelect();
   renderNav();
   if (activeSlug) showItem(manifest.items.find((x) => x.slug === activeSlug));
 }
 document.querySelectorAll('.lang-btn').forEach((b) => b.addEventListener('click', () => setLang(b.dataset.lang)));
 document.getElementById('login-form').addEventListener('submit', doLogin);
 elLogout.addEventListener('click', doLogout);
+elProjectSelect.addEventListener('change', (e) => switchProject(e.target.value));
 window.addEventListener('hashchange', () => {
   const slug = decodeURIComponent(location.hash.replace(/^#/, ''));
   if (slug && slug !== activeSlug && manifest.items.some((x) => x.slug === slug && x.enabled)) navigate(slug);
@@ -435,7 +471,11 @@ window.addEventListener('hashchange', () => {
 
 async function bootData() {
   try {
-    manifest = await api('/api/manifest');
+    [manifest, currentProjectInfo] = await Promise.all([
+      api('/api/manifest'),
+      api('/api/project'),
+    ]);
+    renderProjectSelect();
     applyStaticI18n();
     renderNav();
     const slug = decodeURIComponent(location.hash.replace(/^#/, ''));
@@ -448,6 +488,9 @@ async function bootData() {
 (async function main() {
   try {
     session = await api('/api/session');
+    if (!currentProject || !session.projects.some((p) => p.id === currentProject)) {
+      currentProject = session.defaultProject || session.projects[0]?.id || '';
+    }
     applyStaticI18n();
     if (session.authRequired && !session.authenticated) { showLogin(); return; }
     bootData();
