@@ -1,162 +1,153 @@
-# Intence（营务司）
+# Intence 轻量 Astro 内容管理
 
-清单驱动、多站点共用的轻量内容管理后台。名称对外只用 **Intence**，「营务司」仅内部称呼。
+一个本地运行的网页后台：浏览器打开，填表改内容，点保存直接写回项目数据文件。
 
-## 一句话
+不做数据库，不做多级 CMS 结构，不部署到公网 CDN。它就是一个轻量的内容管理界面，给 Astro 站点用——**一个工具可以同时管理多个项目**。
 
-一个本地/自托管的网页后台，浏览器打开，填表改内容，点保存直接写回项目文件。不接入数据库（除非站点本身用数据库），不部署到公网 CDN，不照搬 CMS 的多级结构。
+## 功能
 
-## 定位与边界
+- **清单驱动**：后台菜单由清单（`manifest.json`）定义，加一项改一个 JSON，不用改代码。
+- **多项目管理**：顶栏下拉切换当前项目，切到哪个就读写哪个项目的数据。项目注册表里加一项即可接入新项目。
+- **浏览器直接编辑**：表格增删改、搜索、批量导入，保存即写回数据文件，刷新后仍在。
+- **无需数据库**：long-form 正文用 Markdown，其余数据全部存 JSON。
+- **中英界面**：默认中文，i18n 结构完整，可随时补全英文文案。
+- **可选登录**：一个密码存环境变量，输一次 cookie 记住，不做用户系统。
 
-> **优先级：先让自己两个站用起来，通用化以后迭代。** 不为了通用提前做"创建内容类型 / 创建区块"这类配置界面，先把清单写死跑通。工具结构上保持零站点知识，通用能力自然保留，但不额外投入。
+当前已接通的数据类型：
 
-| 站 | 前台 | 后台 | 本轮范围 |
-|---|---|---|---|
-| qingsong | 自有主机（国内访问需要） | 主机，复用 `/managercenter/` 路径 | **先跑通** |
-| housescenery | Cloudflare Worker（不搬回主机） | 同一台主机，数据源走 Cloudflare 接口 | 之后接 |
-| susilky | CF Worker + 商店 | 已有完整后台 | **不并入**，只做参考 |
+| 类型 | 能做什么 |
+|---|---|
+| 评论 | 按状态筛选、通过、标垃圾、站长回复、删除 |
+| 联盟链接 | 表格编辑、增删行、搜索、JSON/CSV 合并导入、全量保存 |
+| 跳转规则 | 增删改，显示命中次数 |
+| 404 记录 | 查看、删除、批量清理过期记录 |
 
-- 三个站的**差异靠清单补**，共用同一份工具代码。
-- qingsong 现有 `managercenter` 后台**停用**，功能全部搬进 Intence。
-- susilky 不迁移：其商店逻辑与系统不共用，工作量不划算。只借用能用的代码与界面思路。
+规划中：站点信息、文章（Markdown 源码+预览）、优惠活动。
 
-## 一个工具，多个项目
+## 快速开始
 
-Intence 不塞进任何站点项目里，独立运行。顶栏下拉切换"当前项目"，切到哪个项目，就读写那个项目的数据文件——**一个代码管多个站**。
+### 本地运行
 
-- 项目注册表：`projects.json`（进仓库的示例）+ `projects.local.json`（本机真实路径，不进仓库，优先）。
-- 每个项目配 `id` / `name` / `dataDir`（该项目的 store.json 所在目录）/ 可选 `manifest`（项目自己的清单）。`enabled:false` 的项目菜单里不显示。
-- 数据层 `lib/store.mjs` 是工厂模式，每个项目一个实例，互不串数据。
-- 加新项目：在注册表里加一项即可，不用改代码。
+需要 Node.js 20+。无需安装依赖——纯 Node 原生模块。
 
-**职责边界**：Intence 只管把数据写回项目目录，**不碰部署**。写好之后各项目自己 push / 构建 / 部署（qingsong 走 GitHub → 主机定时 pull → 自动构建）。注意 qingsong 的 `data/store.json` 含评论邮箱 IP，本来就不进 git、不走 GitHub 部署；Intence 写的是主机本地数据，跟代码部署是两条路。
-
-## 信息架构（已定，不再改）
-
-```text
-当前项目
-  概览              ← 回欢迎页
-  站点信息          ← 站名 / 作者 / 网址 / logo 等
-
-内容
-  文章        [MD]   文章信息 + 正文；字段含分类 / 标签 / 日期 / 状态（draft）
-  页面        [MD]
-  内容类型    [多 Tab]  自定义内容类型入口
-    ├ 优惠活动
-    └ 联盟             参考 susilky 的链接管理
-  工具        [JSON]  原「工具目录」
-  分类        [JSON 树]
-  标签        [JSON]
-  评论        [JSON]
-
-外观
-  页头        [JSON 树]
-  页脚        [JSON]
-  区块        [区块管理器]  站点所有区块都在这里，按站点需求定
-
-系统
-  跳转规则    [JSON]  重定向 / 跳转
-  404 记录    [只读]
+```bash
+git clone https://github.com/taopie1006/intence.git
+cd intence
+node server.mjs
 ```
 
-约定：
+浏览器打开 <http://127.0.0.1:43210>。默认无密码，只绑本机 `127.0.0.1`。
 
-- **分类**是统称（taxonomy），下面两种：**类目**（category，树形）和**标签**（tag，平铺）。菜单叫「分类」，进去两个 tab。以后加品牌、系列也是加 tab。
-- **内容类型**是自定义内容（相当于 WordPress 的 CPT）的统一入口，优惠活动和联盟先放进去，用 tab 分。工具暂时独立，后面看情况是否并入。要留出自建内容类型的能力，但**第一版不做创建界面**——先在自己站上把清单写死跑通。
-- **区块**不是固定的一两个。外观下的「区块」是站点的区块管理器，所有区块都在这里管，具体有哪些区块按站点需求由清单决定。侧栏推广、活动横幅只是 qingsong 当前的两个例子。
-- 取消原「设置」分组和「文章默认值」独立项。默认值在文章编辑里处理。
-- slug 一律短横线：`config-site`、`data-deals`、`block-header`。菜单只显示名称 + 类型标签，slug 只在详情页显示，用于定位和直达链接。
+自定义端口 / 地址：
 
-## 技术约定
+```bash
+node server.mjs --port 8080 --host 127.0.0.1
+```
 
-- Node 24 + 普通 HTML / CSS / JS，本地服务只绑 `127.0.0.1`。
-- 不引入框架、不引入数据库。长正文用 MD，其余一切用 JSON，config 也用 JSON。
-- 数据源做成可切换：`file`（qingsong）/ `d1` 或 `api`（housescenery）。换数据源只改配置，不重写后台。
-- MD 编辑器 = **源码 + 预览**，不做所见即所得，避免表格 / `|` 换行 / CTA 链接被改坏。
-- 界面：现代、清晰；三组菜单用浅灰小标题、不折叠；中英切换只影响后台界面语言，与站点语言无关。
+### 接入你的项目
+
+Intence 独立运行，不塞进任何站点项目里。它读写的是**你指定的数据目录**里的 `store.json`。
+
+1. 复制 `projects.local.json.example` 为 `projects.local.json`（这个文件不进仓库）。
+2. 按你的项目改 `dataDir`——指向该项目 `store.json` 所在目录。可以是绝对路径，也可以是相对 Intence 根目录的路径。
+3. 重启服务，顶栏下拉会出现你的项目，切过去就能编辑它的数据。
+
+注册表结构：
+
+```json
+{
+  "defaultProject": "my-site",
+  "projects": [
+    {
+      "id": "my-site",
+      "name": "我的站点",
+      "dataDir": "D:/path/to/my-site/data",
+      "enabled": true
+    }
+  ]
+}
+```
+
+- `id`：项目唯一标识，用于 API 的 `?project=` 参数。
+- `dataDir`：该项目的 `store.json` 所在目录。
+- `manifest`（可选）：指向项目自己的清单文件；不填则用 Intence 自带的。
+- `enabled`：设为 `false` 则菜单里不显示。
+
+想加第二个项目，在 `projects` 数组里再加一项即可，不用改代码。
+
+### 启用登录
+
+本机开发可不设密码。任何非本机的访问都建议设密码：
+
+```bash
+ADMIN_PASSWORD=your-password node server.mjs
+```
+
+打开后先出现登录页，输密码进入。会话用 HMAC 签名的 cookie 记住 30 天；改密码会让所有会话失效。也可用 `.env` 文件配置（见 `.env.example`）。
 
 ## 部署
 
-- 代码推 GitHub，主机 pull；本地不必常驻服务。
-- qingsong 复用现有 `/managercenter/` 路径，不新开子域名。
-- 公网访问要加登录：一个密码存环境变量，输一次 cookie 记住，不做用户系统。
-- qingsong 的 `data/store.json` 含评论邮箱与 IP，**不进 GitHub 仓库**。主机 pull 的是工具代码，数据文件本来就在主机项目目录里。
+Intence 只负责**写回数据**，不负责站点构建和发布。写好数据后，由你的站点自己 push / 构建 / 部署。
 
-## 当前状态（2026-12-03）
+若要把 Intence 本身放到服务器常驻：
 
-第一步已完成：老后台能用的部分已搬进 Intence，独立跑起来，浏览器里能增删改、保存写回文件。
-
-- `server.mjs`：静态服务 + 登录（密码 cookie）+ `/api/admin/*` 接口，逻辑搬自老后台 `[...path].ts`。
-- `lib/store.mjs`：数据层，从 `store.ts` 逐行搬成 JS，数据格式完全一致。
-- `public/`：清单驱动的菜单 + 四种数据类型的编辑界面，中英切换。
-- `data/store.json`：**本地副本**，从 qingsong 复制，不进仓库。
-- **多项目**：项目注册表 + 顶栏切换，每项目独立数据层。`projects.local.json` 指向真实项目目录（不进仓库）。
-
-界面默认中文；i18n 结构已就位（中英 key 都在），英文文案留到之后补全。
-
-已接通（菜单里可见）：
-
-| 项 | 接口 | 能做什么 |
-|---|---|---|
-| 评论 | `/api/admin/comments` | 按状态筛选、通过 / 标垃圾 / 站长回复 / 删除 |
-| 联盟 | `/api/admin/links` | 表格编辑、增删行、搜索、JSON/CSV 导入、全量保存 |
-| 跳转规则 | `/api/admin/redirects` | 增删改，显示命中次数 |
-| 404 记录 | `/api/admin/notfounds` | 查看、删除、批量清理 |
-
-未接通（清单里 `enabled:false`，菜单不显示）：站点信息、文章、优惠活动。
-
-## 本地测试
+1. 代码推到你的仓库，服务器 `git pull` 到部署目录（如 `/var/www/Intence`）。
+2. 放 `.env`（不进仓库），设好 `ADMIN_PASSWORD`、`PORT` 等。
+3. 编辑 `projects.local.json`，`dataDir` 指向服务器上各站点的真实数据目录。
+4. 启动：
 
 ```bash
-cd Intence
-node server.mjs                 # 默认 127.0.0.1:43210，无密码
-# 浏览器打开 http://127.0.0.1:43210
+bash start.sh
 ```
 
-数据读写的是 `data/store.json` 副本，**不碰 qingsong 真实数据**。改完想看效果：浏览器里操作 → 保存 → 刷新页面确认。
+systemd 常驻示例：
 
-带登录测试：
+```ini
+[Unit]
+Description=Intence
+After=network.target
 
-```bash
-ADMIN_PASSWORD=test123 node server.mjs
-# 打开后先出现登录页，输 test123 进入
+[Service]
+WorkingDirectory=/var/www/Intence
+ExecStart=/bin/bash /var/www/Intence/start.sh
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
 ```
 
-想让 qingsong 项目真正用起来：复制 `projects.local.json.example` 为 `projects.local.json`，把 qingsong 的 `dataDir` 改成 qingsong 项目的 `data` 目录（示例里已填好本机路径），重启即可。顶栏下拉会列出注册表里的项目，切到哪个就读写哪个的数据。**写真实数据含访客邮箱，确认好再切。**
+5. 若要走网页路径访问，用 Nginx / OLS 把某个路径反代到 `127.0.0.1:43210`；`HOST` 保持 `127.0.0.1`，不新开端口到公网。
 
-## 主机部署
+> 数据文件（含访客邮箱等信息）只在服务器本地，不进 git 仓库。`git pull` 只更新工具代码，不会覆盖数据。
 
-1. 代码推 GitHub；主机 `git pull` 到部署目录（如 `/var/www/Intence`）。
-2. 主机上放 `.env`（不进仓库），至少设 `ADMIN_PASSWORD`。`DATA_DIR` 指向 qingsong 真实的 `data/` 目录。
-3. 启动：`bash start.sh`，或用 systemd 常驻：
-   ```ini
-   [Unit]
-   Description=Intence
-   After=network.target
-   [Service]
-   WorkingDirectory=/var/www/Intence
-   ExecStart=/bin/bash /var/www/Intence/start.sh
-   Restart=always
-   [Install]
-   WantedBy=multi-user.target
-   ```
-4. 复用 qingsong 的 `/managercenter/` 路径：在 OLS/Nginx 把该路径反代到 `127.0.0.1:43210`。`HOST` 保持 `127.0.0.1`，不新开子域名。
-5. pull 只更新工具代码，`data/store.json` 是主机本地文件，不会被覆盖。
+## 技术说明
 
-## 下一步（开工顺序）
+- Node.js 原生 `http` 服务，无框架、无运行时依赖、无数据库。
+- 前端是普通 HTML / CSS / JS，无构建步骤。
+- 数据层在 `lib/store.mjs`：每个项目一个实例，内存改完标脏，延迟合并写盘（临时文件 + 原子 rename），进程退出时刷盘。
+- 长正文用 Markdown，其余用 JSON；配置文件也是 JSON。
+- 服务默认只绑 `127.0.0.1`。
+- 仓库分支：`main`。
 
-1. ~~主机可跑：登录、启动脚本、数据源适配层~~ ✅
-2. ~~按新架构重写清单~~ ✅
-3. ~~接通评论、联盟、跳转、404~~ ✅
-4. ~~一个工具多个项目：项目注册表 + 顶栏切换~~ ✅
-5. 打通 qingsong 真实数据：复制 `projects.local.json`，切到真实 dataDir，浏览器改一条链接确认写回。
-6. 接通文章（MD 源码+预览，草稿/发布）——老后台 `articles-store.ts` + `github-api.ts` 还没搬。
-7. 接通优惠活动（deals.csv → JSON，改构建链）。
-8. housescenery 接 D1 数据源（之后）。
-9. 英文文案补全（i18n 结构已就位）。
+## 目录结构
 
-## 参考代码
+```text
+server.mjs                  HTTP 服务：静态文件 + 登录 + /api/*
+lib/store.mjs               数据层工厂，每项目独立实例
+public/
+  index.html                页面骨架
+  app.js                    清单渲染 + 各类型编辑器
+  style.css                 样式
+  manifest.json             默认清单（菜单在这里定义）
+projects.json               项目注册表（示例，进仓库）
+projects.local.json.example 本机配置模板
+start.sh                    启动脚本（读 .env）
+```
 
-- susilky 后台：`D:/Tao/Documents/Cloudflare/SuSilky/src/worker/`（反代、鉴权、CSRF、cookie 处理可借）
-- housescenery 后台：`D:/Tao/Documents/Cloudflare/HouseScenery_workerstatic/src/worker/`（D1 读写方式参考）
-- qingsong 老后台：`D:/Tao/WorkBuddy/qingsong-astro/src/pages/managercenter.astro`（要搬的功能）
+## 开发文档
+
+内部开发记录、架构决策、待办清单见 `DEVELOPMENT.md`。
+
+## 许可
+
+私有项目。
