@@ -265,8 +265,18 @@ async function handleApi(req, res, url) {
     if (req.method === 'PUT') {
       const body = await readBody(req);
       if (sub === 'links') {
-        const { links } = body;
+        const { links, force } = body;
         if (!links || typeof links !== 'object' || Array.isArray(links)) return json(res, { error: 'bad links' }, 400);
+        // 防误操作：全量保存时若条数骤减超过 10%，要求带 force=true。
+        // 正常编辑/删几条不会被拦；误把半份数据提交上去会被挡住。
+        const before = Object.keys(store.getLinkTable().links).length;
+        const after = Object.keys(links).length;
+        if (!force && before > 0 && after < before * 0.9) {
+          return json(res, {
+            error: `条数从 ${before} 骤降到 ${after}，疑似误操作。确认要删这么多请带 force=true`,
+            before, after,
+          }, 409);
+        }
         try { return json(res, { ok: true, count: store.saveLinks(links) }); }
         catch (e) { return json(res, { error: e.message }, 400); }
       }

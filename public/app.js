@@ -358,13 +358,22 @@ async function renderLinks(box, data) {
       if (!slug) { setSaveState(lang === 'en' ? 'Empty slug' : '标识不能为空', 'err'); return; }
       obj[slug] = { title: r.title.trim(), note: r.note.trim(), url: r.url.trim() };
     }
-    try {
+    async function submit(force) {
       setSaveState(t('saving'), '');
-      const res = await api('/api/admin/links', { method: 'PUT', body: JSON.stringify({ links: obj }) });
+      const res = await api('/api/admin/links', { method: 'PUT', body: JSON.stringify({ links: obj, force }) });
       dirty = false;
       setSaveState(t('saved') + ' · ' + res.count, 'ok');
       document.getElementById('link-save').disabled = true;
-    } catch (e) { setSaveState(e.message, 'err'); }
+    }
+    try {
+      await submit(false);
+    } catch (e) {
+      if (/骤降/.test(e.message) && confirm(lang === 'en'
+        ? `Amount dropped sharply (${e.message}). Delete that many anyway?`
+        : `${e.message}。确定要继续删除吗？`)) {
+        try { await submit(true); } catch (e2) { setSaveState(e2.message, 'err'); }
+      } else { setSaveState(e.message, 'err'); }
+    }
   }
   draw();
 }
