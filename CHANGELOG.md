@@ -12,7 +12,7 @@
 - 项目清单 `manifests/*.json`：菜单、分组、字段、数据源由清单描述，界面按清单渲染。
 
 **内容编辑**
-- 文章：草稿 / 发布两模式（`local` 直接写盘、`github` 走提交），图片上传、导入 MD、按 `pubDate` 定时发布（`/api/admin/articles/publish-due`）。
+- 文章：草稿 / 发布两模式（`local` 直接写盘、`github` 走提交），图片上传、导入 MD。
 - 优惠活动读写 `deals.csv`；工具目录解析并重生成 `tools.ts`。
 - 分类与标签直读站点源文件（`categories.ts` / `tags.ts`），不再依赖 JSON 副本。
 - 外观（页头 / 页脚 / 区块）、站点信息、页面、内容类型（CPT 类型管理与记录表）、作者。
@@ -29,6 +29,12 @@
 
 **文档**
 - `README.md` 改为对外介绍；内部开发过程、站点对接细节拆到 `DEVELOPMENT.md`。
+
+**本版未包含（已在 `DEVELOPMENT.md` B0 排期，上线前补齐）**
+- 媒体库（图片可见 / 可搜 / 可复用 / 删前查引用）。
+- SEO 补齐（文章 `noindex`、自定义 `canonical`、页面 SEO 字段打通）。
+- 定时发布（`publish-due`，只推 `pubDate <= now` 的草稿）。
+- 多用户与版本修订（`users.json`、文章历史与恢复）。
 
 ## v0.1.0
 
