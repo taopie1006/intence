@@ -1,0 +1,97 @@
+{
+  "version": 2,
+  "siteName": "青松跨境B2C",
+  "siteNameEn": "Qingsong B2C",
+  "note": "清单驱动。enabled=true 的项已接通真实数据读写，其余为规划项、菜单里不显示。slug 一律短横线，只在详情页显示用于定位。",
+  "items": [
+    {
+      "slug": "config-site",
+      "name": "站点信息",
+      "nameEn": "Site info",
+      "group": "当前项目",
+      "groupEn": "Current project",
+      "kind": "json",
+      "file": "data/site.json",
+      "source": "src/data/site.ts · SITE",
+      "enabled": false,
+      "fields": [
+        { "key": "name", "label": "站名", "labelEn": "Site name", "type": "text" },
+        { "key": "author", "label": "作者", "labelEn": "Author", "type": "text" },
+        { "key": "url", "label": "网址", "labelEn": "URL", "type": "text" }
+      ]
+    },
+    {
+      "slug": "content-comments",
+      "name": "评论",
+      "nameEn": "Comments",
+      "group": "内容",
+      "groupEn": "Content",
+      "kind": "json",
+      "api": "/api/admin/comments",
+      "source": "data/store.json · comments",
+      "enabled": true
+    },
+    {
+      "slug": "content-affiliate",
+      "name": "联盟",
+      "nameEn": "Affiliate links",
+      "group": "内容",
+      "groupEn": "Content",
+      "kind": "json",
+      "api": "/api/admin/links",
+      "source": "data/store.json · links",
+      "enabled": true
+    },
+    {
+      "slug": "content-articles",
+      "name": "文章",
+      "nameEn": "Articles",
+      "group": "内容",
+      "groupEn": "Content",
+      "kind": "md",
+      "dir": "src/content/articles",
+      "source": "314 篇 Markdown",
+      "enabled": false,
+      "frontmatter": ["title", "description", "pubDate", "category", "tags", "draft"]
+    },
+    {
+      "slug": "content-deals",
+      "name": "优惠活动",
+      "nameEn": "Deals",
+      "group": "内容",
+      "groupEn": "Content",
+      "kind": "json-list",
+      "file": "data/deals.json",
+      "source": "src/data/deals.csv",
+      "enabled": false,
+      "fields": [
+        { "key": "id", "label": "ID", "labelEn": "ID", "type": "text" },
+        { "key": "title", "label": "标题", "labelEn": "Title", "type": "text" },
+        { "key": "coupon_code", "label": "优惠码", "labelEn": "Coupon code", "type": "text" },
+        { "key": "link", "label": "链接", "labelEn": "Link", "type": "text" }
+      ]
+    },
+    {
+      "slug": "system-redirects",
+      "name": "跳转规则",
+      "nameEn": "Redirects",
+      "group": "系统",
+      "groupEn": "System",
+      "kind": "json-list",
+      "api": "/api/admin/redirects",
+      "source": "data/store.json · redirects",
+      "enabled": true
+    },
+    {
+      "slug": "system-notfounds",
+      "name": "404 记录",
+      "nameEn": "404 log",
+      "group": "系统",
+      "groupEn": "System",
+      "kind": "json-list",
+      "api": "/api/admin/notfounds",
+      "source": "data/store.json · notfounds",
+      "enabled": true
+    }
+  ]
+}

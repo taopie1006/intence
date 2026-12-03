@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Intence · 内容管理后台</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark"></span>
+        <span data-i18n="brand">Intence</span>
+      </div>
+      <div class="topbar-right">
+        <span class="site-name" id="site-name">青松跨境B2C</span>
+        <span class="pill" id="conn-pill">已接入数据</span>
+        <button class="text-btn" id="logout-btn" hidden>退出</button>
+        <div class="lang-switch" role="group" aria-label="后台语言">
+          <button class="lang-btn active" data-lang="zh" title="后台界面语言">中文</button>
+          <button class="lang-btn" data-lang="en" title="Backend UI language">EN</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="layout">
+      <aside class="sidebar">
+        <div class="section-label" data-i18n="project">当前项目</div>
+        <div class="project-card">
+          <div class="project-name" id="project-name">青松跨境B2C</div>
+          <div class="project-path">qingsong · file 数据源</div>
+        </div>
+        <nav id="nav"></nav>
+      </aside>
+
+      <main class="main">
+        <div class="empty" id="welcome">
+          <div class="empty-icon">◇</div>
+          <h1 data-i18n="selectItem">从左边选一项</h1>
+          <p data-i18n="selectHint">已接通的数据类型可以在这里直接增删改，保存写回数据文件。</p>
+        </div>
+        <section id="panel" hidden></section>
+      </main>
+    </div>
+  </div>
+
+  <div class="login-overlay" id="login-overlay" hidden>
+    <form class="login-card" id="login-form">
+      <div class="login-mark"></div>
+      <h1 id="login-title">登录</h1>
+      <p id="login-hint">输入后台密码</p>
+      <input type="password" id="login-password" autocomplete="current-password" placeholder="密码" required />
+      <div class="login-error" id="login-error"></div>
+      <button type="submit" class="btn primary" id="login-submit">登录</button>
+    </form>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
