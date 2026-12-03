@@ -1,4 +1,6 @@
 /* Intence 前端：清单驱动的菜单 + 已接通数据类型的增删改 */
+import { renderMarkdown } from './md.js';
+window.renderMarkdown = renderMarkdown;
 
 const GROUP_ORDER = ['当前项目', '内容', '外观', '系统'];
 const GROUP_ORDER_EN = ['Current project', 'Content', 'Appearance', 'System'];
@@ -11,6 +13,20 @@ const I18N = {
     loading: '加载中…', save: '保存', saved: '已保存', saving: '保存中…',
     add: '新增', delete: '删除', edit: '编辑', cancel: '取消', confirm: '确认',
     target: '来源', fields: '字段', slugTip: '内部标识，用于定位与直达链接',
+    // 文章
+    newArticle: '新建文章', refresh: '刷新', filterTitleSlug: '筛选标题或 slug',
+    saveLocal: '保存', publish: '发布', update: '更新', savedLocal: '已保存到本地（前台即时生效）',
+    backList: '返回列表', source: '源码', preview: '预览',
+    articleTitle: '标题', articleSlug: 'slug（即 URL）', slugHint: '按标题生成',
+    description: '摘要（留空自动取正文前 120 字）', image: '封面图路径（可空）',
+    body: '正文 Markdown（不含 frontmatter）', pubDate: '发布时间（UTC+8）', updatedDate: '更新时间（可空）',
+    category: '主分类', categories: '附加分类（逗号分隔）', tags: '标签（逗号分隔）',
+    keywords: '关键词（逗号分隔）', author: '作者', seoTitle: 'SEO 标题（可空）',
+    sidebar: '显示侧栏', draftFlag: '存为草稿（不生成前台页面）',
+    status: '状态', statePublished: '已发布', stateDraft: '草稿', stateLocal: '本地',
+    hasDraft: '有草稿', noArticles: '没有文章', genSlug: '按标题生成',
+    modeLocalHint: '本地模式：保存即写入项目 md 文件，前台 pnpm dev 即时生效，不走 GitHub。',
+    modeGithubHint: '线上模式：保存草稿后点「发布」提交 GitHub，CI 构建后约 2–4 分钟生效。',
     // 评论
     statusAll: '全部', statusPending: '待审核', statusApproved: '已通过', statusSpam: '垃圾',
     approve: '通过', spam: '标垃圾', reply: '回复', replyPlaceholder: '以站长身份回复…',
@@ -35,6 +51,19 @@ const I18N = {
     loading: 'Loading…', save: 'Save', saved: 'Saved', saving: 'Saving…',
     add: 'Add', delete: 'Delete', edit: 'Edit', cancel: 'Cancel', confirm: 'Confirm',
     target: 'Source', fields: 'Fields', slugTip: 'Internal id, used for routing and direct links',
+    newArticle: 'New article', refresh: 'Refresh', filterTitleSlug: 'Filter by title or slug',
+    saveLocal: 'Save', publish: 'Publish', update: 'Update', savedLocal: 'Saved locally (live on front-end)',
+    backList: 'Back to list', source: 'Source', preview: 'Preview',
+    articleTitle: 'Title', articleSlug: 'Slug (URL)', slugHint: 'Generate from title',
+    description: 'Summary (auto from body if empty)', image: 'Cover image path (optional)',
+    body: 'Body Markdown (no frontmatter)', pubDate: 'Publish date (UTC+8)', updatedDate: 'Updated date (optional)',
+    category: 'Main category', categories: 'Extra categories (comma separated)', tags: 'Tags (comma separated)',
+    keywords: 'Keywords (comma separated)', author: 'Author', seoTitle: 'SEO title (optional)',
+    sidebar: 'Show sidebar', draftFlag: 'Save as draft (no front-end page)',
+    status: 'Status', statePublished: 'Published', stateDraft: 'Draft', stateLocal: 'Local',
+    hasDraft: 'Has draft', noArticles: 'No articles', genSlug: 'Generate from title',
+    modeLocalHint: 'Local mode: save writes the md file directly, front-end updates instantly.',
+    modeGithubHint: 'Online mode: save draft then publish to GitHub, live in ~2-4 min.',
     statusAll: 'All', statusPending: 'Pending', statusApproved: 'Approved', statusSpam: 'Spam',
     approve: 'Approve', spam: 'Spam', reply: 'Reply', replyPlaceholder: 'Reply as site owner…',
     page: 'Page', who: 'Visitor', content: 'Content', date: 'Date', status: 'Status', actions: 'Actions',
@@ -231,6 +260,7 @@ async function loadEditor(item) {
   const box = document.getElementById('editor');
   try {
     switch (item.slug) {
+      case 'content-articles': return renderArticles(box, await api('/api/admin/articles'));
       case 'content-comments': return renderComments(box, await api('/api/admin/comments'));
       case 'content-affiliate': return renderLinks(box, await api('/api/admin/links'));
       case 'system-redirects': return renderRedirects(box, await api('/api/admin/redirects'));
@@ -240,6 +270,260 @@ async function loadEditor(item) {
   } catch (e) {
     if (e.message !== 'unauthorized') box.innerHTML = `<div class="hint error">${esc(e.message)}</div>`;
   }
+}
+
+// ---------------- 文章 ----------------
+
+let ART_MODE = 'preview';
+let ART_CURRENT = null;
+
+function artNow() {
+  const d = new Date(Date.now() + 8 * 3600000);
+  return d.toISOString().slice(0, 19) + '+08:00';
+}
+function artParse(md) {
+  const text = String(md || '').replace(/^\uFEFF/, '');
+  const m = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
+  if (!m) throw new Error('缺少 frontmatter');
+  const data = {};
+  let listKey = null;
+  const list = [];
+  const flush = () => { if (listKey) data[listKey] = list.slice(); listKey = null; list.length = 0; };
+  for (const line of m[1].split(/\r?\n/)) {
+    const item = line.match(/^\s+[-*]\s+(.*)$/);
+    if (item && listKey) { list.push(String(item[1]).replace(/^['"]|['"]$/g, '')); continue; }
+    flush();
+    const t = line.trim();
+    const i = t.indexOf(':');
+    if (i < 1) continue;
+    const key = t.slice(0, i).trim();
+    const raw = t.slice(i + 1).trim();
+    if (!raw) { listKey = key; continue; }
+    if (raw === 'true') data[key] = true;
+    else if (raw === 'false') data[key] = false;
+    else if (raw.startsWith('[')) {
+      try { data[key] = JSON.parse(raw); }
+      catch { data[key] = raw.slice(1, -1).split(',').map((x) => x.trim().replace(/^['"]|['"]$/g, '')).filter(Boolean); }
+    } else data[key] = raw.replace(/^['"]|['"]$/g, '').replace(/""/g, '"');
+  }
+  flush();
+  return { data, body: text.slice(m[0].length) };
+}
+function artMakeMd(data, body) {
+  const order = ['title', 'description', 'pubDate', 'updatedDate', 'category', 'categories', 'tags', 'keywords', 'seoTitle', 'image', 'author', 'sidebar', 'draft'];
+  const lines = [];
+  for (const k of order) {
+    if (!(k in data) || data[k] === undefined) continue;
+    const v = data[k];
+    lines.push(`${k}: ${typeof v === 'boolean' || typeof v === 'number' ? v : JSON.stringify(v)}`);
+  }
+  return `---\n${lines.join('\n')}\n---\n\n${String(body || '').replace(/^\n+/, '').replace(/\s*$/, '')}\n`;
+}
+function artSlugFromTitle(title) {
+  return String(title || '').replace(/[\\/:*?"<>|]/g, '').trim().replace(/\s+/g, '-').slice(0, 120) || 'untitled';
+}
+
+async function renderArticles(box, data) {
+  let articles = data.articles.slice();
+  let query = '';
+  const projectInfo = await api('/api/project');
+  const mode = projectInfo.articles?.mode || 'github';
+  const isLocal = mode === 'local';
+
+  function drawList() {
+    const shown = query ? articles.filter((a) => (a.title + a.slug).toLowerCase().includes(query.toLowerCase())) : articles;
+    box.innerHTML = `
+      <div class="toolbar">
+        <button class="btn-mini primary" id="art-new">+ ${t('newArticle')}</button>
+        <button class="btn-mini" id="art-refresh">${t('refresh')}</button>
+        <input class="search" id="art-search" placeholder="${t('filterTitleSlug')}" value="${esc(query)}" />
+        <span class="count">${shown.length} / ${articles.length}</span>
+      </div>
+      <div class="hint">${t(isLocal ? 'modeLocalHint' : 'modeGithubHint')}</div>
+      <div class="card"><table class="data-table"><thead><tr>
+        <th>${t('articleTitle')}</th><th>slug</th><th>${t('category')}</th><th>${t('pubDate')}</th><th>${t('status')}</th><th>${t('actions')}</th>
+      </tr></thead><tbody>${shown.map((a) => `
+        <tr data-slug="${esc(a.slug)}">
+          <td>${esc(a.title)}</td>
+          <td><code>${esc(a.slug)}</code></td>
+          <td>${esc(a.category || '')}</td>
+          <td class="nowrap">${esc(String(a.pubDate || '').slice(0, 10))}</td>
+          <td>${a.source === 'repo' ? `<span class="badge">${t('statePublished')}</span>` : `<span class="status status-pending">${t('stateDraft')}</span>`}${a.hasDraft ? ' <span class="badge">' + t('hasDraft') + '</span>' : ''}</td>
+          <td class="nowrap actions">
+            <button class="btn-mini" data-act="edit">${t('edit')}</button>
+            <button class="btn-mini danger" data-act="del">${t('delete')}</button>
+          </td>
+        </tr>`).join('')}</tbody></table></div>`;
+    const search = document.getElementById('art-search');
+    search.addEventListener('input', () => {
+      query = search.value;
+      const pos = search.selectionStart;
+      drawList();
+      const s2 = document.getElementById('art-search');
+      s2.focus(); s2.setSelectionRange(pos, pos);
+    });
+    document.getElementById('art-new').addEventListener('click', () => openEditor(null));
+    document.getElementById('art-refresh').addEventListener('click', async () => {
+      articles = (await api('/api/admin/articles')).articles;
+      drawList();
+    });
+    box.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', async () => {
+      const slug = b.closest('tr').dataset.slug;
+      if (b.dataset.act === 'edit') openEditor(slug);
+      else if (confirm(`${t('delete')} ${slug}?`)) {
+        try {
+          await api('/api/admin/articles', { method: 'DELETE', body: JSON.stringify({ slug }) });
+          articles = articles.filter((a) => a.slug !== slug);
+          setSaveState(t('saved'), 'ok');
+          drawList();
+        } catch (e) { setSaveState(e.message, 'err'); }
+      }
+    }));
+  }
+
+  async function openEditor(slug) {
+    let md = '', source = 'none', draft = null;
+    if (slug) {
+      const r = await api('/api/admin/articles?slug=' + encodeURIComponent(slug));
+      md = r.md; source = r.source; draft = r.draft;
+    } else {
+      md = artMakeMd({ title: '', description: '', pubDate: artNow(), category: '', categories: [], tags: [], keywords: [], author: '', sidebar: true, draft: false }, '');
+    }
+    let parsed;
+    try { parsed = artParse(md); }
+    catch (e) { setSaveState(e.message, 'err'); return; }
+    ART_CURRENT = { slug: slug || '', source, draft, body: parsed.body, data: parsed.data };
+    ART_MODE = parsed.body.trim() ? 'preview' : 'source';
+    drawEditor();
+  }
+
+  function drawEditor() {
+    const d = ART_CURRENT.data;
+    const arr = (v) => Array.isArray(v) ? v.join(', ') : '';
+    box.innerHTML = `
+      <div class="art-head">
+        <button class="btn-mini" id="art-back">← ${t('backList')}</button>
+        <span class="spacer"></span>
+        ${isLocal ? '' : `<button class="btn-mini" id="art-publish">${ART_CURRENT.draft?.publishedAt ? t('update') : t('publish')}</button>`}
+        <button class="btn-mini primary" id="art-save">${t('saveLocal')}</button>
+      </div>
+      <div class="art-grid">
+        <div class="art-main">
+          <div class="card art-fields">
+            <div class="art-field"><label>${t('articleTitle')}</label><input id="a-title" value="${esc(d.title || '')}" /></div>
+            <div class="art-field"><label>${t('articleSlug')}</label><div class="slug-row"><input id="a-slug" value="${esc(ART_CURRENT.slug)}" /><button class="btn-mini" id="a-gen">${t('slugHint')}</button></div></div>
+            <div class="art-field"><label>${t('description')}</label><textarea id="a-desc" rows="3">${esc(d.description || '')}</textarea></div>
+            <div class="art-field"><label>${t('image')}</label><input id="a-image" value="${esc(d.image || '')}" /></div>
+          </div>
+          <div class="card art-body-card">
+            <div class="art-body-head">
+              <div class="art-modes">
+                <button class="chip ${ART_MODE === 'preview' ? 'active' : ''}" data-mode="preview">${t('preview')}</button>
+                <button class="chip ${ART_MODE === 'source' ? 'active' : ''}" data-mode="source">${t('source')}</button>
+              </div>
+            </div>
+            <textarea id="a-body" class="art-body-input" style="display:${ART_MODE === 'source' ? 'block' : 'none'}" spellcheck="false">${esc(ART_CURRENT.body)}</textarea>
+            <div id="a-preview" class="art-preview" style="display:${ART_MODE === 'preview' ? 'block' : 'none'}"></div>
+          </div>
+        </div>
+        <aside class="art-side">
+          <div class="card art-fields">
+            <div class="art-field"><label>${t('pubDate')}</label><input id="a-pubdate" value="${esc(d.pubDate || '')}" /></div>
+            <div class="art-field"><label>${t('updatedDate')}</label><input id="a-updated" value="${esc(d.updatedDate || '')}" /></div>
+            <div class="art-field"><label>${t('category')}</label><input id="a-category" value="${esc(d.category || '')}" /></div>
+            <div class="art-field"><label>${t('categories')}</label><input id="a-categories" value="${esc(arr(d.categories))}" /></div>
+            <div class="art-field"><label>${t('tags')}</label><input id="a-tags" value="${esc(arr(d.tags))}" /></div>
+            <div class="art-field"><label>${t('keywords')}</label><input id="a-keywords" value="${esc(arr(d.keywords))}" /></div>
+            <div class="art-field"><label>${t('author')}</label><input id="a-author" value="${esc(d.author || '')}" /></div>
+            <div class="art-field"><label>${t('seoTitle')}</label><input id="a-seotitle" value="${esc(d.seoTitle || '')}" /></div>
+            <div class="art-checks">
+              <label><input type="checkbox" id="a-sidebar" ${d.sidebar !== false ? 'checked' : ''} /> ${t('sidebar')}</label>
+              <label><input type="checkbox" id="a-draft" ${d.draft === true ? 'checked' : ''} /> ${t('draftFlag')}</label>
+            </div>
+          </div>
+        </aside>
+      </div>`;
+
+    document.getElementById('art-back').addEventListener('click', () => { if (dirty && !confirm(t('unsaved') + '?')) return; dirty = false; drawList(); });
+    document.getElementById('a-gen').addEventListener('click', () => {
+      document.getElementById('a-slug').value = artSlugFromTitle(document.getElementById('a-title').value);
+    });
+    document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => {
+      ART_MODE = b.dataset.mode;
+      box.querySelectorAll('.art-modes .chip').forEach((x) => x.classList.toggle('active', x === b));
+      const source = document.getElementById('a-body');
+      const preview = document.getElementById('a-preview');
+      source.style.display = ART_MODE === 'source' ? 'block' : 'none';
+      preview.style.display = ART_MODE === 'preview' ? 'block' : 'none';
+      if (ART_MODE === 'preview') artRefreshPreview();
+    }));
+    document.getElementById('a-body').addEventListener('input', () => { if (ART_MODE === 'preview') artRefreshPreview(); });
+    document.getElementById('art-save').addEventListener('click', doSave);
+    const pub = document.getElementById('art-publish');
+    if (pub) pub.addEventListener('click', doPublish);
+    artRefreshPreview();
+
+    function artRefreshPreview() {
+      const el = document.getElementById('a-preview');
+      if (!el || ART_MODE !== 'preview') return;
+      const md = document.getElementById('a-body').value.trim();
+      el.innerHTML = md ? (window.renderMarkdown ? window.renderMarkdown(md) : '<pre>' + esc(md) + '</pre>') : `<div class="empty small">${esc(t('body'))}</div>`;
+    }
+    function collectMd() {
+      const split = (s) => String(s || '').split(',').map((x) => x.trim()).filter(Boolean);
+      const data = {
+        title: document.getElementById('a-title').value.trim(),
+        description: document.getElementById('a-desc').value.trim(),
+        pubDate: document.getElementById('a-pubdate').value.trim(),
+        category: document.getElementById('a-category').value.trim(),
+        tags: split(document.getElementById('a-tags').value),
+        keywords: split(document.getElementById('a-keywords').value),
+        author: document.getElementById('a-author').value.trim(),
+        sidebar: document.getElementById('a-sidebar').checked,
+        draft: document.getElementById('a-draft').checked,
+      };
+      const updated = document.getElementById('a-updated').value.trim();
+      if (updated) data.updatedDate = updated;
+      const cats = split(document.getElementById('a-categories').value);
+      if (cats.length) data.categories = cats;
+      const img = document.getElementById('a-image').value.trim();
+      if (img) data.image = img;
+      const seo = document.getElementById('a-seotitle').value.trim();
+      if (seo) data.seoTitle = seo;
+      const body = document.getElementById('a-body').value;
+      return artMakeMd(data, body);
+    }
+    async function doSave() {
+      const slug = document.getElementById('a-slug').value.trim();
+      if (!slug) { setSaveState('slug 不能为空', 'err'); return; }
+      try {
+        setSaveState(t('saving'), '');
+        const r = await api('/api/admin/articles', { method: 'POST', body: JSON.stringify({ slug, md: collectMd(), sha: ART_CURRENT.draft?.publishedSha || '' }) });
+        ART_CURRENT.slug = slug;
+        setSaveState(isLocal ? t('savedLocal') : t('saved'), 'ok');
+        const msg = isLocal ? t('savedLocal') : t('saved');
+        articles = (await api('/api/admin/articles')).articles;
+        dirty = false;
+        // 保持编辑器打开，提示保存成功
+        alert(msg);
+      } catch (e) { setSaveState(e.message, 'err'); }
+    }
+    async function doPublish() {
+      const slug = document.getElementById('a-slug').value.trim();
+      if (!slug) { setSaveState('slug 不能为空', 'err'); return; }
+      if (!confirm(`${t('publish')} ${slug}? CI 构建后约 2–4 分钟生效。`)) return;
+      try {
+        await api('/api/admin/articles', { method: 'POST', body: JSON.stringify({ slug, md: collectMd(), sha: ART_CURRENT.draft?.publishedSha || '' }) });
+        const r = await api('/api/admin/articles/publish', { method: 'POST', body: JSON.stringify({ slug, overwrite: Boolean(ART_CURRENT.draft?.publishedAt) }) });
+        setSaveState(t('saved') + ' · ' + (r.url || slug), 'ok');
+        alert(r.unchanged ? '内容与仓库一致，无需提交' : `已提交：${r.url}，CI 构建后生效`);
+        articles = (await api('/api/admin/articles')).articles;
+        dirty = false;
+      } catch (e) { setSaveState(e.message, 'err'); alert(e.message); }
+    }
+  }
+
+  drawList();
 }
 
 // ---------------- 评论 ----------------

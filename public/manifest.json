@@ -49,9 +49,9 @@
       "group": "内容",
       "groupEn": "Content",
       "kind": "md",
-      "dir": "src/content/articles",
-      "source": "314 篇 Markdown",
-      "enabled": false,
+      "api": "/api/admin/articles",
+      "source": "src/content/articles/*.md",
+      "enabled": true,
       "frontmatter": ["title", "description", "pubDate", "category", "tags", "draft"]
     },
     {

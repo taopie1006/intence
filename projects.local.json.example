@@ -1,20 +1,21 @@
 {
   "_说明": "复制为 projects.local.json（不进仓库），填本机真实路径。Intence 优先读这个文件，没有才读 projects.json。",
-  "defaultProject": "qingsong",
+  "defaultProject": "my-site",
   "projects": [
     {
-      "id": "qingsong",
-      "name": "青松跨境B2C",
-      "nameEn": "Qingsong B2C",
-      "dataDir": "D:/Tao/WorkBuddy/qingsong-astro/data",
-      "note": "指向 qingsong 真实项目的数据目录。数据写回这里，项目自己 push 部署"
+      "id": "my-site",
+      "name": "我的站点",
+      "nameEn": "My Site",
+      "dataDir": "D:/path/to/my-site/data",
+      "articlesDir": "D:/path/to/my-site/src/content/articles",
+      "note": "dataDir 存动态数据；articlesDir 存 Markdown 文章。都写回项目目录，项目自己 push 部署"
     },
     {
-      "id": "housescenery",
-      "name": "HouseScenery",
-      "nameEn": "HouseScenery",
-      "dataDir": "D:/Tao/Documents/Cloudflare/HouseScenery_workerstatic/data",
-      "note": "将来接 D1 数据源",
+      "id": "second-site",
+      "name": "第二个站点",
+      "nameEn": "Second Site",
+      "dataDir": "D:/path/to/second-site/data",
+      "note": "再加一个项目只需在这里加一项，enabled:false 则不显示",
       "enabled": false
     }
   ]

@@ -18,6 +18,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { createStore } from './lib/store.mjs';
+import { createArticles } from './lib/articles.mjs';
+import { createGithub } from './lib/github.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -65,6 +67,32 @@ function storeFor(projectId) {
     stores.set(p.id, createStore(dir));
   }
   return stores.get(p.id);
+}
+/** projectId -> articles 实例（懒创建，项目没配 articlesDir 则为 null） */
+const articleStores = new Map();
+function articlesFor(projectId) {
+  const p = registry.projects.find((x) => x.id === projectId) || registry.projects[0];
+  if (!p.articlesDir) return null;
+  if (!articleStores.has(p.id)) {
+    const dir = path.resolve(p.articlesDir);
+    const dataDir = path.isAbsolute(p.dataDir) ? p.dataDir : path.resolve(__dirname, p.dataDir);
+    let github = null;
+    if (p.github?.owner && p.github?.repo) {
+      github = createGithub({
+        owner: p.github.owner, repo: p.github.repo,
+        branch: p.github.branch || 'main', tokenEnv: p.github.tokenEnv,
+      });
+    }
+    articleStores.set(p.id, createArticles({
+      publishMode: p.publishMode || 'github',
+      repoArticlesDir: dir,
+      articlesRepoDir: p.articlesRepoDir || 'src/content/articles',
+      tagsRepoFile: p.tagsRepoFile || 'src/data/tags.ts',
+      draftsDir: path.join(dataDir, 'articles'),
+      github,
+    }));
+  }
+  return articleStores.get(p.id);
 }
 function currentProject(url) {
   const asked = url.searchParams.get('project');
@@ -184,10 +212,13 @@ async function handleApi(req, res, url) {
   // 项目信息（含数据目录，供界面显示"写到哪"）
   if (route === 'project') {
     const p = registry.projects.find((x) => x.id === currentProject(url));
+    const arts = articlesFor(p.id);
     return json(res, {
       ...p,
       dataDirResolved: path.isAbsolute(p.dataDir) ? p.dataDir : path.resolve(__dirname, p.dataDir),
+      articlesDirResolved: p.articlesDir ? (path.isAbsolute(p.articlesDir) ? p.articlesDir : path.resolve(__dirname, p.articlesDir)) : null,
       store: storeFor(p.id).describe(),
+      articles: arts ? arts.describe() : null,
     });
   }
 
@@ -206,6 +237,87 @@ async function handleApi(req, res, url) {
 
   if (!route.startsWith('admin/')) return json(res, { error: 'not found: /api/' + route }, 404);
   const sub = route.slice('admin/'.length);
+
+  // ---- 文章：草稿 → 发布（GitHub），照搬老后台两步机制 ----
+  if (sub.startsWith('articles')) {
+    const arts = articlesFor(currentProject(url));
+    if (!arts) return json(res, { error: '该项目未配置 articlesDir，不能管理文章' }, 400);
+    try {
+      if (req.method === 'GET') {
+        const slug = url.searchParams.get('slug');
+        if (slug) {
+          const found = arts.read(slug);
+          if (!found) return json(res, { error: '文章不存在' }, 404);
+          return json(res, { slug, ...found });
+        }
+        return json(res, { articles: arts.list() });
+      }
+      if (req.method === 'POST') {
+        const body = await readBody(req);
+        // 保存草稿
+        if (sub === 'articles') {
+          const slug = String(body.slug || '');
+          const md = String(body.md || '');
+          if (!slug || !md) return json(res, { error: 'slug 和 md 必填' }, 400);
+          try { return json(res, arts.save(slug, md, body.sha)); }
+          catch (e) { return json(res, { error: e.message }, 400); }
+        }
+        // 发布 / 更新：commit 到 GitHub
+        if (sub === 'articles/publish') {
+          const slug = String(body.slug || '');
+          if (!slug) return json(res, { error: 'slug 必填' }, 400);
+          try { return json(res, await arts.publish(slug, Boolean(body.overwrite))); }
+          catch (e) {
+            const status = e.status === 404 ? 404 : 400;
+            return json(res, { error: e.message }, status);
+          }
+        }
+        // 图片上传：直接写主机静态目录（图床模式），或提交到 GitHub
+        if (sub === 'articles/upload-local') {
+          const p = registry.projects.find((x) => x.id === currentProject(url));
+          if (!p.uploadDir) return json(res, { error: '该项目未配置 uploadDir，不能上传图片' }, 400);
+          const images = Array.isArray(body.images) ? body.images : [];
+          if (!images.length) return json(res, { error: '没有待上传的图片' }, 400);
+          if (images.length > 60) return json(res, { error: '一次最多 60 张图片' }, 400);
+          const now = new Date();
+          const ym = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}`;
+          const baseDir = path.resolve(p.uploadDir, ym);
+          fs.mkdirSync(baseDir, { recursive: true, mode: 0o755 });
+          const stamp = now.getTime().toString(36);
+          const urls = [];
+          for (let i = 0; i < images.length; i++) {
+            const item = images[i] || {};
+            const m = String(item.data || '').match(/^data:image\/(png|jpe?g|webp|gif|svg\+xml);base64,(.+)$/i);
+            if (!m) return json(res, { error: `第 ${i + 1} 张：仅支持 png/jpg/webp/gif/svg` }, 400);
+            const bytes = Buffer.from(m[2], 'base64');
+            if (!bytes.length || bytes.length > 4 * 1024 * 1024) return json(res, { error: '图片不能超过 4 MB' }, 400);
+            const ext = m[1].toLowerCase() === 'jpeg' ? 'jpg' : m[1].toLowerCase().replace('svg+xml', 'svg');
+            const base = String(item.name || 'image').replace(/\.[^.]+$/, '').replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, '-').slice(0, 60) || 'image';
+            const filename = `${base}-${stamp}-${i.toString(36)}.${ext}`;
+            const abs = path.join(baseDir, filename);
+            if (path.dirname(abs) !== baseDir) return json(res, { error: '非法文件名' }, 400);
+            fs.writeFileSync(abs, bytes, { mode: 0o644 });
+            urls.push(`/wp-content/uploads/${ym}/${filename}`);
+          }
+          return json(res, { ok: true, urls, url: urls[0], local: true });
+        }
+        return json(res, { error: 'not found: POST /api/admin/' + sub }, 404);
+      }
+      if (req.method === 'DELETE') {
+        const body = await readBody(req);
+        const slug = String(body.slug || '');
+        if (!slug) return json(res, { error: 'slug 必填' }, 400);
+        try {
+          const what = arts.remove(slug);
+          return json(res, { ok: true, removed: what });
+        } catch (e) { return json(res, { error: e.message }, 400); }
+      }
+      return send(res, 405, 'Method not allowed');
+    } catch (e) {
+      return json(res, { error: String(e?.message || e) }, 500);
+    }
+  }
+
   const store = storeFor(currentProject(url));
 
   try {
