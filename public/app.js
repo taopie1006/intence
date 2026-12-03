@@ -41,22 +41,114 @@ const I18N = {
     toolName: '名称', toolTagline: '一句话简介', toolPrice: '起价', toolFree: '免费额度',
     toolCats: '分类', toolIcon: '图标', toolHref: '主链接', toolHrefType: '链接性质', toolAffiliate: '联盟短链',
     toolCatsHint: '多个分类用逗号分隔', toolSaved: '已写回 tools.ts，前台 pnpm dev 即时生效',
+    toolAffiliateHint: '联盟短链：首页精选位展示这个工具时，点击优先跳 /goto/<slug>/ 联盟链接；留空则跳上面的主链接。',
+    toolLinks: '链接设置', toolOfficial: '官方链接', toolAffiliateUrl: '联盟链接', toolReviewUrl: '本站点评页面',
+    toolActive: '前台生效链接', toolLinkHint: '三条链接分别独立保存；前台工具卡片只使用「前台生效链接」选中的那一条，另外两条留作备用。',
+    toolLinkEmpty: '「{type}」还没有填写链接，不能设为前台生效', toolLinkUrlBad: '链接格式不对：{url}',
+    toolOfficialShort: '官方链接', toolAffiliateShort: '联盟链接', toolReviewShort: '本站点评',
+    toolReviewHint: '站内点评文章的路径，例如 /wordpress-com-review/',
+    toolAffiliateUrlHint: '可以直接填联盟完整链接，也可以填 /goto/<slug>/ 短链。', toolAffiliatePh: 'https://… 或 /goto/<slug>/',
+    toolActiveHint: '保存时会把选中的链接写进工具卡片的 href，前台只跳这一条。',
+    dealTime: '有效期', dealDetail: '优惠详情', dealNew: '新增优惠', dealContentHint: '说明里的 | 表示换行（CSV 约定）',
+    authorEdit: '编辑作者', authorArticles: '文章数',
+    authorNewHint: '作者昵称写进文章 frontmatter；slug 对应前台 /author/<slug>/ 归档地址。',
+    catAddForm: '添加新类目', catEditForm: '编辑类目', catCancelEdit: '取消编辑',
+    catAdvanced: '高级：旧地址 / 曾用名（可空）', catArticles: '文章数', catChildShort: '+ 子类',
+    tagAddForm: '添加新标签', tagEditForm: '编辑标签',
+    productDetail: '产品详情', productMain: '基本信息', productContent: '内容', productMedia: '链接与图片',
+    productPlatform: '平台', productShort: '简介', productDescription: '详细描述', productOfficialUrl: '官网链接',
+    productKeepHint: '详情块、图库、规格、原价等字段原样保留，不在这个页面编辑。',
+    productMore: '更多字段', productJsonBad: '{key} 的 JSON 格式不对', productAllFields: '全部字段都可在详情里改；保存写回产品文件。',
+    linkCopy: '复制', copyDone: '已复制',
+    // 分类（类目树 + 标签）
+    catTree: '类目', catTags: '标签', catName: '类目名称', catSlug: 'slug', catDesc: '描述',
+    catLegacy: '旧地址（301）', catAliases: '曾用标识', catLegacyAliases: '旧标识（迁移用）',
+    catParent: '上级类目', catTopLevel: '（顶层）',
+    catPath: '层级路径', catAdd: '新增类目', catAddChild: '加子类目', catMoveUp: '上移', catMoveDown: '下移',
+    catDeleteConfirm: '确定删除这个类目及其所有子类目？已有文章引用它的话要先改文章里的分类。',
+    catSaved: '已写回 categories.ts，点选控件同步更新',
+    tagAdd: '新增标签', tagName: '标签名称', tagSlug: '标签 slug', tagCount: '文章数（自动）',
+    tagDeleteConfirm: '确定删除这个标签？已有文章里的标签不会自动移除。',
+    // 外观
+    siteSaved: '已写回 site.ts · SITE', headerLabel: '菜单文字', headerHref: '链接', headerHot: 'HOT 标记',
+    headerAdd: '新增菜单项', headerSaved: '已写回 site.ts · NAV',
+    footColumns: '页脚栏目', footLinks: '链接', footSocials: '社交按钮', footLinkCount: '{count} 条链接',
+    footColumnTitle: '栏目名称', footAdd: '加一栏', footSocialAdd: '加社交按钮', footSaved: '已写回 site.ts · FOOTER_COLUMNS / SOCIALS',
+    blockSaved: '已写回 promos.ts', blockAdd: '加一个区块', blockEmpty: '这个区块还没有内容',
+    // 页面
+    newPage: '新建页面', pageTemplate: '模板', pageCrumb: '面包屑', pageLead: '导语',
+    pagePath: '自定义路径', pageComponent: '组件', pageSaved: '已保存页面，前台 pnpm dev 即时生效',
+    pageBodyPlaceholder: '页面正文 Markdown。源码 / 预览切换，不做所见即所得。',
     // 评论
     statusAll: '全部', statusPending: '待审核', statusApproved: '已通过', statusSpam: '垃圾',
     approve: '通过', spam: '标垃圾', reply: '回复', replyPlaceholder: '以站长身份回复…',
     page: '页面', who: '访客', content: '内容', date: '时间', status: '状态', actions: '操作',
     noComments: '没有符合条件的评论',
+    // 内容类型（CPT 式）
+    typeNew: '新建类型', typeSettings: '类型设置', typeBuiltin: '内置',
+    typeName: '类型名称', typeNameEn: '英文名', typeSlug: '类型 slug',
+    typeSlugHint: '小写字母 / 数字 / 短横线，创建后不能改',
+    typeFields: '字段', typeAddField: '加一个字段', typeFieldKey: '字段 key',
+    typeFieldLabel: '字段名称', typeFieldType: '字段类型', typeFieldDelete: '删字段',
+    typeSaved: '已保存类型定义', typeDeleted: '已删除类型',
+    typeDelete: '删除类型', typeDeleteConfirm: '删除类型「{name}」会同时删除它的 {count} 条记录，确定吗？',
+    typeNoRecords: '这个类型还没有记录', typeRecordSaved: '已写回该类型的记录文件',
+    typeDataFile: '记录文件', typeLoadFail: '读取类型定义失败：',
+    typeList: '类型列表', typeRecords: '记录', typeNoTypes: '还没有自建类型，点「新建类型」开始',
+    typeAddRow: '加一行', typeSaveRecords: '保存记录', typeRecordsHint: '字段由类型定义决定，保存写回该类型的记录文件',
+    typeFieldEn: '英文名称', typeNewHint: '新建类型：填好名称和字段再保存', typeSelectHint: '选一个类型，或新建类型',
+    fieldText: '单行文本', fieldTextarea: '长文本', fieldNumber: '数字', fieldCheckbox: '勾选', fieldDate: '日期', fieldUrl: '链接',
     // 联盟
     linkSlug: '标识', title: '标题', note: '备注', url: '链接', clicks: '点击',
     search: '搜索', import: '导入', importHint: '粘贴 JSON 或 CSV，合并导入',
-    addLink: '加一行', saveAll: '保存全部', unsaved: '有未保存的修改',
+    addLink: '新增链接', saveAll: '保存全部', unsaved: '有未保存的修改',
+    // 联盟产品
+    productSlug: 'slug', productName: '产品名', productBrand: '品牌', productCats: '分类',
+    productPrice: '价格', productAffUrl: '联盟链接', productImage: '图片', productSummary: '简介',
+    productCampaign: '计划', productFile: '来源文件', addProduct: '新增产品',
+    productHint: '只编辑常用字段；图库、详情、规格等其他字段原样保留',
+    productSaved: '已写回产品文件', emptyProductSlug: '产品 slug 不能为空',
     // 跳转
     from: '来源路径', to: '目标', code: '状态码', hits: '命中',
     addRedirect: '新增跳转',
+    redirectFromBad: '来源路径必须以 / 开头', redirectToRequired: '目标不能为空',
     // 404
     path: '路径', count: '次数', last: '最近', clearOld: '清理 180 天前',
     // 登录
     password: '密码', login: '登录', loginHint: '输入后台密码', loginError: '密码错误', logout: '退出',
+    // 提示与错误（原先散落在代码里的中文）
+    siteOwner: '站长', replyMark: '↳ 回复',
+    noFrontmatter: '缺少 frontmatter', imageDecodeFail: '图片解码失败',
+    compressing: '正在压缩 {name}（{i}/{n}）…', compressFail: '压缩 {name} 失败：{msg}',
+    uploadingImages: '正在上传 {n} 张图片…', uploadedImages: '已上传 {n} 张，已生效',
+    uploadFail: '上传失败：{msg}',
+    compressingCover: '正在压缩封面…', uploadingCover: '正在上传封面…',
+    coverUploaded: '封面已上传，已生效', coverUploadFail: '封面上传失败：{msg}',
+    slugRequired: 'slug 不能为空',
+    publishConfirm: '确定发布 {slug}？CI 构建后约 2–4 分钟生效。',
+    publishUnchanged: '内容与仓库一致，无需提交',
+    published: '已提交：{url}，CI 构建后生效',
+    idRequired: 'ID 不能为空：{name}', titleRequired: '标题不能为空：{id}', idDup: 'ID 已存在：{id}',
+    toolSlugRequired: 'slug 不能为空：{name}', toolNameRequired: '名称不能为空：{slug}',
+    deleteCommentConfirm: '确定删除这条评论？', emptyLinkSlug: '标识不能为空',
+    dropConfirm: '条数从 {before} 骤降到 {after}，确定要删除这么多吗？',
+    clearOldConfirm: '确定清理 180 天前的记录？',
+    discardSwitch: '有未保存的修改，确定切换项目吗？', discardLeave: '有未保存的修改，确定离开吗？',
+    // 作者管理
+    authors: '作者', authorManage: '作者管理', authorProfile: '作者资料', authorNew: '新建作者', authorSlug: '作者 slug',
+    authorBio: '简介', authorName: '昵称', authorDefault: '设为默认',
+    authorHint: '文章作者从这里选；作者 slug 对应前台 /author/<slug>/ 归档地址。改昵称不会改已有文章里的作者名。',
+    authorAtLeastOne: '至少要保留一位作者', authorInUse: '{name} 仍被 {count} 篇文章使用，删除后那些文章的作者名不会自动改',
+    // 老后台四块增强功能
+    sourceAll: '全部来源', sourceGuestbook: '留言页', sourceArticle: '文章评论',
+    pageTotal: '共 {count} 条{note} · 第 {page}/{total} 页（{from}-{to}）', prevPage: '上一页', nextPage: '下一页', perPage: '每页', apiNotFound: '接口不存在，服务可能还是旧进程：重启 node server.mjs 后再试。',
+    copyPath: '复制路径', copyUrl: '复制链接', exportJson: '导出 JSON', exportCsv: '导出 CSV', importFromFile: '从文件导入…',
+    linkUrlBad: '目标链接要以 http:// 或 https:// 开头', linkSlugBad: 'Slug 只能用字母、数字、- 和 _',
+    linkSlugDup: 'Slug 已存在：{slug}', linkHint: '对外地址 /goto/<slug>/；导入是合并，不删已有条目。',
+    filteredNote: '（全部 {count} 条，已筛选）',
+    toRedirect: '转为重定向', redirectPrompt: '把 {path} 重定向到（/path 或完整 URL）：',
+    redirectHint: '保存即生效，不用重新部署；改来源路径会先删旧规则再写新规则。',
+    clearOldCountConfirm: '将清除 {count} 条 180 天前无访问的记录，确定？', noOldRecords: '没有 180 天前的记录',
   },
   en: {
     brand: 'Intence', project: 'Project', currentProject: 'Qingsong B2C',
@@ -90,17 +182,106 @@ const I18N = {
     toolName: 'Name', toolTagline: 'Tagline', toolPrice: 'From price', toolFree: 'Free tier',
     toolCats: 'Categories', toolIcon: 'Icon', toolHref: 'Main link', toolHrefType: 'Link type', toolAffiliate: 'Affiliate slug',
     toolCatsHint: 'Separate categories with commas', toolSaved: 'Written back to tools.ts, front-end updates instantly',
+    toolAffiliateHint: 'Affiliate slug: when shown in the homepage featured section, clicks go to /goto/<slug>/ first; empty means the main link above.',
+    toolLinks: 'Links', toolOfficial: 'Official link', toolAffiliateUrl: 'Affiliate link', toolReviewUrl: 'Review page',
+    toolActive: 'Active link on site', toolLinkHint: 'The three links are stored independently; the tool card on the front-end only uses the one selected as the active link.',
+    toolLinkEmpty: 'The {type} is empty, so it cannot be active', toolLinkUrlBad: 'Invalid link: {url}',
+    toolOfficialShort: 'Official', toolAffiliateShort: 'Affiliate', toolReviewShort: 'Review',
+    toolReviewHint: 'Path of the on-site review article, e.g. /wordpress-com-review/',
+    toolAffiliateUrlHint: 'A full affiliate URL or a /goto/<slug>/ short link.', toolAffiliatePh: 'https://… or /goto/<slug>/',
+    toolActiveHint: 'Saving writes the selected link to the card href; the front-end only follows that one.',
+    dealTime: 'Valid', dealDetail: 'Deal details', dealNew: 'New deal', dealContentHint: 'A | in the description means a line break (CSV convention)',
+    authorEdit: 'Edit author', authorArticles: 'Articles',
+    authorNewHint: 'The display name goes into article frontmatter; the slug maps to /author/<slug>/.',
+    catAddForm: 'Add new category', catEditForm: 'Edit category', catCancelEdit: 'Cancel editing',
+    catAdvanced: 'Advanced: legacy path / aliases (optional)', catArticles: 'Posts', catChildShort: '+ Child',
+    tagAddForm: 'Add new tag', tagEditForm: 'Edit tag',
+    productDetail: 'Product details', productMain: 'Basic info', productContent: 'Content', productMedia: 'Links & images',
+    productPlatform: 'Platform', productShort: 'Summary', productDescription: 'Description', productOfficialUrl: 'Official URL',
+    productKeepHint: 'Detail blocks, gallery, specs, regular price and other fields are preserved and not edited here.',
+    productMore: 'More fields', productJsonBad: 'Invalid JSON for {key}', productAllFields: 'Every field is editable here; saving writes back to the product file.',
+    linkCopy: 'Copy', copyDone: 'Copied',
+    // Taxonomy (category tree + tags)
+    catTree: 'Categories', catTags: 'Tags', catName: 'Category name', catSlug: 'slug', catDesc: 'Description',
+    catLegacy: 'Legacy path (301)', catAliases: 'Previous keys', catLegacyAliases: 'Legacy aliases',
+    catParent: 'Parent', catTopLevel: '(top level)',
+    catPath: 'Path', catAdd: 'Add category', catAddChild: 'Add child', catMoveUp: 'Move up', catMoveDown: 'Move down',
+    catDeleteConfirm: 'Delete this category and all its children? Articles referencing it must be updated first.',
+    catSaved: 'Written back to categories.ts; the picker is in sync',
+    tagAdd: 'Add tag', tagName: 'Tag name', tagSlug: 'Tag slug', tagCount: 'Posts (auto)',
+    tagDeleteConfirm: 'Delete this tag? Existing article tags will not be removed.',
+    // Appearance
+    siteSaved: 'Written back to site.ts · SITE', headerLabel: 'Label', headerHref: 'Link', headerHot: 'HOT badge',
+    headerAdd: 'Add menu item', headerSaved: 'Written back to site.ts · NAV',
+    footColumns: 'Footer columns', footLinks: 'Links', footSocials: 'Social buttons', footLinkCount: '{count} link(s)',
+    footColumnTitle: 'Column title', footAdd: 'Add column', footSocialAdd: 'Add social button', footSaved: 'Written back to site.ts · FOOTER_COLUMNS / SOCIALS',
+    blockSaved: 'Written back to promos.ts', blockAdd: 'Add block', blockEmpty: 'This block is empty',
+    // Pages
+    newPage: 'New page', pageTemplate: 'Template', pageCrumb: 'Breadcrumb', pageLead: 'Lead',
+    pagePath: 'Custom path', pageComponent: 'Component', pageSaved: 'Page saved; front-end updates instantly',
+    pageBodyPlaceholder: 'Page body Markdown. Switch between source / preview; no WYSIWYG.',
     statusAll: 'All', statusPending: 'Pending', statusApproved: 'Approved', statusSpam: 'Spam',
     approve: 'Approve', spam: 'Spam', reply: 'Reply', replyPlaceholder: 'Reply as site owner…',
     page: 'Page', who: 'Visitor', content: 'Content', date: 'Date', status: 'Status', actions: 'Actions',
     noComments: 'No comments match this filter',
+    typeNew: 'New type', typeSettings: 'Type settings', typeBuiltin: 'Built-in',
+    typeName: 'Type name', typeNameEn: 'English name', typeSlug: 'Type slug',
+    typeSlugHint: 'Lowercase letters / digits / hyphens; cannot change after creation',
+    typeFields: 'Fields', typeAddField: 'Add field', typeFieldKey: 'Field key',
+    typeFieldLabel: 'Field label', typeFieldType: 'Field type', typeFieldDelete: 'Remove',
+    typeSaved: 'Type definition saved', typeDeleted: 'Type deleted',
+    typeDelete: 'Delete type', typeDeleteConfirm: 'Deleting "{name}" also deletes its {count} record(s). Continue?',
+    typeNoRecords: 'This type has no records yet', typeRecordSaved: 'Written back to this type\'s record file',
+    typeDataFile: 'Record file', typeLoadFail: 'Failed to load type definitions: ',
+    typeList: 'Types', typeRecords: 'Records', typeNoTypes: 'No custom types yet. Click "New type" to start.',
+    typeAddRow: 'Add row', typeSaveRecords: 'Save records', typeRecordsHint: 'Fields come from the type definition; saving writes back to this type\'s record file',
+    typeFieldEn: 'English label', typeNewHint: 'New type: fill in the name and fields, then save', typeSelectHint: 'Pick a type, or create a new one',
+    fieldText: 'Text', fieldTextarea: 'Long text', fieldNumber: 'Number', fieldCheckbox: 'Checkbox', fieldDate: 'Date', fieldUrl: 'URL',
     linkSlug: 'Slug', title: 'Title', note: 'Note', url: 'URL', clicks: 'Clicks',
     search: 'Search', import: 'Import', importHint: 'Paste JSON or CSV to merge',
-    addLink: 'Add row', saveAll: 'Save all', unsaved: 'Unsaved changes',
+    addLink: 'New link', saveAll: 'Save all', unsaved: 'Unsaved changes',
+    productSlug: 'Slug', productName: 'Name', productBrand: 'Brand', productCats: 'Categories',
+    productPrice: 'Price', productAffUrl: 'Affiliate URL', productImage: 'Image', productSummary: 'Summary',
+    productCampaign: 'Campaign', productFile: 'Source file', addProduct: 'New product',
+    productHint: 'Only common fields are editable; galleries, details, specs and other fields stay as they are',
+    productSaved: 'Written back to product files', emptyProductSlug: 'Product slug is required',
     from: 'From path', to: 'To', code: 'Code', hits: 'Hits',
     addRedirect: 'Add redirect',
+    redirectFromBad: 'From path must start with /', redirectToRequired: 'To is required',
     path: 'Path', count: 'Count', last: 'Last', clearOld: 'Clear older than 180 days',
     password: 'Password', login: 'Log in', loginHint: 'Enter admin password', loginError: 'Wrong password', logout: 'Log out',
+    siteOwner: 'Owner', replyMark: '↳ Reply',
+    noFrontmatter: 'Missing frontmatter', imageDecodeFail: 'Failed to decode image',
+    compressing: 'Compressing {name} ({i}/{n})…', compressFail: 'Failed to compress {name}: {msg}',
+    uploadingImages: 'Uploading {n} image(s)…', uploadedImages: 'Uploaded {n} image(s)',
+    uploadFail: 'Upload failed: {msg}',
+    compressingCover: 'Compressing cover…', uploadingCover: 'Uploading cover…',
+    coverUploaded: 'Cover uploaded', coverUploadFail: 'Cover upload failed: {msg}',
+    slugRequired: 'Slug is required',
+    publishConfirm: 'Publish {slug}? It goes live in ~2–4 min after the CI build.',
+    publishUnchanged: 'Content matches the repository — nothing to commit',
+    published: 'Committed: {url}; live after the CI build',
+    idRequired: 'ID is required: {name}', titleRequired: 'Title is required: {id}', idDup: 'ID already exists: {id}',
+    toolSlugRequired: 'Slug is required: {name}', toolNameRequired: 'Name is required: {slug}',
+    deleteCommentConfirm: 'Delete this comment?', emptyLinkSlug: 'Slug is required',
+    dropConfirm: 'Count dropped from {before} to {after}. Delete that many anyway?',
+    clearOldConfirm: 'Clear records older than 180 days?',
+    discardSwitch: 'Discard unsaved changes and switch project?', discardLeave: 'Discard unsaved changes and leave?',
+    // Authors
+    authors: 'Authors', authorManage: 'Manage authors', authorProfile: 'Author details', authorNew: 'New author', authorSlug: 'Author slug',
+    authorBio: 'Bio', authorName: 'Display name', authorDefault: 'Set as default',
+    authorHint: 'Pick the article author from this list; the slug maps to /author/<slug>/ on the site. Renaming does not rewrite existing articles.',
+    authorAtLeastOne: 'Keep at least one author', authorInUse: '{name} is still used by {count} articles; deleting it will not rewrite those articles',
+    // Old backend parity: comments / links / 404 / redirects
+    sourceAll: 'All sources', sourceGuestbook: 'Guestbook', sourceArticle: 'Article comments',
+    pageTotal: '{count} total{note} · page {page}/{total} ({from}-{to})', prevPage: 'Previous', nextPage: 'Next', perPage: 'Per page', apiNotFound: 'Endpoint not found. The server may still be an old process — restart node server.mjs.',
+    copyPath: 'Copy path', copyUrl: 'Copy URL', exportJson: 'Export JSON', exportCsv: 'Export CSV', importFromFile: 'Import file…',
+    linkUrlBad: 'Target link must start with http:// or https://', linkSlugBad: 'Slug may only contain letters, digits, - and _',
+    linkSlugDup: 'Slug already exists: {slug}', linkHint: 'Public path: /goto/<slug>/; imports merge without deleting existing rows.',
+    filteredNote: ' ({count} total, filtered)',
+    toRedirect: 'Make redirect', redirectPrompt: 'Redirect {path} to (/path or full URL):',
+    redirectHint: 'Changes take effect immediately, no redeploy needed; changing the from path removes the old rule first.',
+    clearOldCountConfirm: 'Clear {count} records with no visits in the last 180 days?', noOldRecords: 'No records older than 180 days',
   },
 };
 
@@ -122,7 +303,11 @@ const elProjectSelect = document.getElementById('project-select');
 const elProjectName = document.getElementById('project-name');
 const elProjectPath = document.getElementById('project-path');
 
-function t(key) { return I18N[lang][key] ?? key; }
+function t(key, vars) {
+  let text = I18N[lang][key] ?? key;
+  if (vars) for (const [k, v] of Object.entries(vars)) text = text.replaceAll(`{${k}}`, String(v));
+  return text;
+}
 function pick(obj, enKey, zhKey) { return lang === 'en' ? (obj[enKey] || obj[zhKey]) : obj[zhKey]; }
 function kindLabel(kind) {
   const map = lang === 'en'
@@ -132,6 +317,93 @@ function kindLabel(kind) {
 }
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+// ---------------- 老后台四块通用工具：分页 / slug / 头像 / 复制 / 下载 ----------------
+
+const GUESTBOOK_SLUG = 'faq-leave-message';
+const PAGE_SIZES = [30, 50, 100];
+const pageSizeState = {};   // key -> 每页条数，默认 30
+const pageState = {};       // key -> 当前页
+function pageSizeOf(key) { return pageSizeState[key] || 30; }
+function paginate(key, items) {
+  const size = pageSizeOf(key);
+  const total = Math.max(1, Math.ceil(items.length / size));
+  pageState[key] = Math.min(Math.max(1, pageState[key] || 1), total);
+  const page = pageState[key];
+  return {
+    slice: items.slice((page - 1) * size, page * size), page, total, count: items.length, size,
+    from: items.length ? (page - 1) * size + 1 : 0, to: Math.min(page * size, items.length),
+  };
+}
+function pagerHtml(key, info, note = '') {
+  if (!info.count) return '';
+  const nums = [];
+  for (let i = 1; i <= info.total; i++) {
+    const far = info.total > 7 && Math.abs(i - info.page) > 1 && i !== 1 && i !== info.total;
+    if (far) { if (nums[nums.length - 1] !== '…') nums.push('…'); continue; }
+    nums.push(i);
+  }
+  return `<div class="pager">
+    <span class="pager-info">${esc(t('pageTotal', { count: info.count, note, page: info.page, total: info.total, from: info.from, to: info.to }))}</span>
+    ${info.total > 1 ? `<button class="btn-mini" data-pager="${key}" data-page="${info.page - 1}" ${info.page <= 1 ? 'disabled' : ''}>${t('prevPage')}</button>
+    ${nums.map((n) => n === '…' ? '<span class="pager-gap">…</span>'
+      : `<button class="btn-mini ${n === info.page ? 'primary' : ''}" data-pager="${key}" data-page="${n}">${n}</button>`).join('')}
+    <button class="btn-mini" data-pager="${key}" data-page="${info.page + 1}" ${info.page >= info.total ? 'disabled' : ''}>${t('nextPage')}</button>` : ''}
+    <label class="pager-size">${t('perPage')}
+      <select data-pager-size="${key}">${PAGE_SIZES.map((n) => `<option value="${n}" ${n === info.size ? 'selected' : ''}>${n}</option>`).join('')}</select>
+    </label>
+  </div>`;
+}
+function bindPager(box, key, redraw) {
+  box.querySelectorAll(`[data-pager="${key}"]`).forEach((b) => b.addEventListener('click', () => {
+    pageState[key] = Number(b.dataset.page);
+    redraw();
+  }));
+  const sizeSel = box.querySelector(`[data-pager-size="${key}"]`);
+  if (sizeSel) sizeSel.addEventListener('change', () => {
+    pageSizeState[key] = Number(sizeSel.value) || 30;
+    pageState[key] = 1;
+    redraw();
+  });
+}
+function slugify(s) {
+  const base = String(s || '').toLowerCase().replace(/['’"]/g, '')
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/g, '');
+  return base || 'link-' + Date.now().toString(36).slice(-6);
+}
+function avatarHtml(name) {
+  const n = String(name || t('siteOwner')).trim() || t('siteOwner');
+  let h = 0;
+  for (let i = 0; i < n.length; i++) h = (h * 31 + n.charCodeAt(i)) >>> 0;
+  const colors = ['#5b8def', '#e07a5f', '#3d9a76', '#9b6fc4', '#d9803c', '#2f9e9e', '#c2567a'];
+  return `<span class="cm-avatar" style="background:${colors[h % colors.length]}">${esc([...n][0] || '匿')}</span>`;
+}
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); setSaveState(t('saved'), 'ok'); }
+  catch (e) { setSaveState(e.message, 'err'); }
+}
+function downloadText(name, text, type) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+async function refreshPendingCount() {
+  const btn = document.querySelector('.nav-item[data-slug="content-comments"]');
+  if (!btn) return;
+  btn.querySelector('.nav-badge')?.remove();
+  try {
+    const d = await api('/api/admin/comments?status=pending');
+    const n = (d.comments || []).length;
+    if (n) {
+      const badge = document.createElement('span');
+      badge.className = 'nav-badge';
+      badge.textContent = String(n);
+      btn.appendChild(badge);
+    }
+  } catch { /* 没有评论数据源时静默 */ }
 }
 
 function applyStaticI18n() {
@@ -161,7 +433,7 @@ function renderProjectSelect() {
   ).join('');
 }
 async function switchProject(id) {
-  if (dirty && !confirm(lang === 'en' ? 'Discard unsaved changes?' : '有未保存的修改，确定切换项目吗？')) {
+  if (dirty && !confirm(t('discardSwitch'))) {
     elProjectSelect.value = currentProject;
     return;
   }
@@ -232,7 +504,7 @@ function renderNav() {
 }
 
 function navigate(slug) {
-  if (dirty && !confirm(lang === 'en' ? 'Discard unsaved changes?' : '有未保存的修改，确定离开吗？')) return;
+  if (dirty && !confirm(t('discardLeave'))) return;
   activeSlug = slug;
   dirty = false;
   elNav.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.slug === slug));
@@ -278,7 +550,12 @@ async function api(url, options = {}) {
   });
   if (res.status === 401) { showLogin(); throw new Error('unauthorized'); }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  if (!res.ok) {
+    const err = new Error(data.error || `HTTP ${res.status}`);
+    err.status = res.status;
+    err.data = data;
+    throw err;
+  }
   return data;
 }
 
@@ -287,16 +564,26 @@ async function loadEditor(item) {
   try {
     switch (item.slug) {
       case 'content-articles': return renderArticles(box, await api('/api/admin/articles'));
+      case 'content-types': return renderContentTypes(box);
       case 'content-deals': return renderDeals(box, await api('/api/admin/deals'));
+      case 'content-affiliate': return renderTabs(box, item);
       case 'content-tools': return renderTools(box, await api('/api/admin/tools'));
+      case 'content-pages': return renderPages(box, await api('/api/admin/pages'));
+      case 'content-taxonomy': return renderTaxonomy(box, await api('/api/admin/taxonomy'));
+      case 'config-site': return renderSite(box, item, await api('/api/admin/site'));
+      case 'config-authors': return renderAuthors(box, await api('/api/admin/authors'));
+      case 'appearance-header': return renderHeader(box, await api('/api/admin/nav'));
+      case 'appearance-footer': return renderFooter(box, await api('/api/admin/footer'));
+      case 'appearance-blocks': return renderBlocks(box, await api('/api/admin/blocks'));
       case 'content-comments': return renderComments(box, await api('/api/admin/comments'));
-      case 'content-affiliate': return renderLinks(box, await api('/api/admin/links'));
       case 'system-redirects': return renderRedirects(box, await api('/api/admin/redirects'));
       case 'system-notfounds': return renderNotFounds(box, await api('/api/admin/notfounds'));
       default: box.innerHTML = `<div class="empty">${t('notConnected')}</div>`;
     }
   } catch (e) {
-    if (e.message !== 'unauthorized') box.innerHTML = `<div class="hint error">${esc(e.message)}</div>`;
+    if (e.message === 'unauthorized') return;
+    const msg = e.status === 404 ? t('apiNotFound') : e.message;
+    box.innerHTML = `<div class="hint error">${esc(msg)}</div>`;
   }
 }
 
@@ -312,7 +599,7 @@ function artNow() {
 function artParse(md) {
   const text = String(md || '').replace(/^\uFEFF/, '');
   const m = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
-  if (!m) throw new Error('缺少 frontmatter');
+  if (!m) throw new Error(t('noFrontmatter'));
   const data = {};
   let listKey = null;
   const list = [];
@@ -373,7 +660,7 @@ function artCompress(file) {
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
       resolve(c.toDataURL('image/webp', 0.82));
     };
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('图片解码失败')); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error(t('imageDecodeFail'))); };
     img.src = url;
   });
 }
@@ -434,26 +721,26 @@ function artQueueImages(files, refs = []) {
     for (let i = 0; i < slots.length; i++) {
       const s = slots[i];
       try {
-        artUploadInfo(`正在压缩 ${s.name}（${i + 1}/${slots.length}）…`);
+        artUploadInfo(t('compressing', { name: s.name, i: i + 1, n: slots.length }));
         prepared.push({ name: s.name, data: await artCompress(s.file), ref: s.ref });
       } catch (e) {
-        artUploadInfo(`压缩 ${s.name} 失败：${e.message}`);
+        artUploadInfo(t('compressFail', { name: s.name, msg: e.message }));
       }
     }
     if (!prepared.length) return [];
     try {
-      artUploadInfo(`正在上传 ${prepared.length} 张图片…`);
+      artUploadInfo(t('uploadingImages', { n: prepared.length }));
       const r = await api('/api/admin/articles/upload-local', {
         method: 'POST',
         body: JSON.stringify({ images: prepared.map((x) => ({ name: x.name, data: x.data })) }),
       });
       const urls = r.urls || (r.url ? [r.url] : []);
       for (let i = 0; i < prepared.length; i++) artReplaceRef(prepared[i].ref, urls[i] || '');
-      artUploadInfo(`已上传 ${urls.filter(Boolean).length} 张，已生效`);
+      artUploadInfo(t('uploadedImages', { n: urls.filter(Boolean).length }));
       setTimeout(() => artUploadInfo(''), 6000);
       return urls;
     } catch (e) {
-      artUploadInfo(`上传失败：${e.message}`);
+      artUploadInfo(t('uploadFail', { msg: e.message }));
       return [];
     }
   })();
@@ -468,9 +755,9 @@ function artQueueImages(files, refs = []) {
 function artUploadCover(file) {
   return (async () => {
     try {
-      artUploadInfo('正在压缩封面…');
+      artUploadInfo(t('compressingCover'));
       const data = await artCompress(file);
-      artUploadInfo('正在上传封面…');
+      artUploadInfo(t('uploadingCover'));
       const r = await api('/api/admin/articles/upload-local', {
         method: 'POST', body: JSON.stringify({ images: [{ name: file.name, data }] }),
       });
@@ -479,13 +766,145 @@ function artUploadCover(file) {
         const inp = document.getElementById('a-image');
         if (inp) inp.value = url;
         dirty = true;
-        artUploadInfo('封面已上传，已生效');
+        artUploadInfo(t('coverUploaded'));
         setTimeout(() => artUploadInfo(''), 6000);
       }
     } catch (e) {
-      artUploadInfo(`封面上传失败：${e.message}`);
+      artUploadInfo(t('coverUploadFail', { msg: e.message }));
     }
   })();
+}
+
+// ---------------- 作者管理（dataDir/authors.json） ----------------
+
+let AUTHOR_NAMES = null;
+async function getAuthorNames() {
+  if (!AUTHOR_NAMES) {
+    try { AUTHOR_NAMES = (await api('/api/admin/authors')).names || []; }
+    catch { AUTHOR_NAMES = []; }
+  }
+  return AUTHOR_NAMES;
+}
+
+async function renderAuthors(box, data) {
+  let rows = (data.authors || []).map((a) => ({ ...a }));
+  const counts = {};
+  try {
+    const arts = await api('/api/admin/articles');
+    const fallback = rows[0]?.name;
+    for (const a of (arts.articles || [])) {
+      const name = a.author || fallback;
+      if (name) counts[name] = (counts[name] || 0) + 1;
+    }
+  } catch { /* 没配文章数据源时忽略引用数 */ }
+  let editing = null; // { row, isNew }
+
+  function drawList() {
+    const info = paginate('authors', rows);
+    box.innerHTML = `
+      <div class="toolbar"><button class="btn-mini primary" id="au-add">+ ${t('authorNew')}</button>
+        <span class="count">${rows.length}</span></div>
+      <div class="hint">${esc(t('authorHint'))}</div>
+      <div class="card"><table class="data-table"><thead><tr>
+        <th>${t('authorName')}</th><th>${t('authorSlug')}</th><th>${t('authorBio')}</th><th>${t('authorArticles')}</th><th>${t('actions')}</th>
+      </tr></thead><tbody>${info.slice.map((a) => {
+        const i = rows.indexOf(a);
+        return `
+        <tr data-i="${i}">
+          <td>${avatarHtml(a.name)}<span class="row-name" style="display:inline">${esc(a.name)}</span></td>
+          <td><code>${esc(a.slug)}</code></td>
+          <td class="sub">${esc(a.bio || '—')}</td>
+          <td>${counts[a.name] || 0}</td>
+          <td class="nowrap"><button class="btn-mini" data-edit="${i}">${t('edit')}</button>
+            <button class="btn-mini danger" data-del="${i}">${t('delete')}</button></td>
+        </tr>`;
+      }).join('')}</tbody></table></div>
+      ${pagerHtml('authors', info)}`;
+    bindPager(box, 'authors', drawList);
+    box.querySelector('#au-add').addEventListener('click', () => {
+      editing = { row: { slug: '', name: '', bio: '' }, isNew: true };
+      drawEditor();
+    });
+    box.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => {
+      editing = { row: { ...rows[Number(b.dataset.edit)] }, isNew: false };
+      drawEditor();
+    }));
+    box.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => {
+      const a = rows[Number(b.dataset.del)];
+      const n = counts[a.name] || 0;
+      const msg = n ? t('authorInUse', { name: a.name, count: n }) : `${t('delete')} ${a.name}?`;
+      if (!confirm(msg)) return;
+      try {
+        const res = await api('/api/admin/authors', { method: 'DELETE', body: JSON.stringify({ slug: a.slug }) });
+        rows = res.authors.map((x) => ({ ...x })); AUTHOR_NAMES = null;
+        setSaveState(t('saved'), 'ok'); drawList();
+      } catch (e) { setSaveState(e.message, 'err'); }
+    }));
+  }
+
+  function drawEditor() {
+    const a = editing.row;
+    box.innerHTML = `
+      <div class="detail-head">
+        <button class="btn-mini" id="au-back">← ${t('backList')}</button>
+        <h2>${editing.isNew ? t('authorNew') : t('authorEdit')}</h2>
+        <span class="spacer"></span>
+        <button class="btn primary" id="au-save">${t('save')}</button>
+      </div>
+      <div class="art-grid">
+        <div class="art-main">
+          <div class="card">
+            <div class="section-title">${t('authorProfile')}</div>
+            <div class="art-fields">
+              <div class="art-field"><label>${t('authorName')}</label><input id="au-name" value="${esc(a.name)}" /></div>
+              <div class="art-field"><label>${t('authorSlug')}</label>
+                <input id="au-slug" value="${esc(a.slug)}" ${editing.isNew ? '' : 'readonly'} />
+                <div class="field-hint">${esc(t('authorNewHint'))}</div></div>
+              <div class="art-field"><label>${t('authorBio')}</label><textarea id="au-bio" rows="5">${esc(a.bio || '')}</textarea></div>
+            </div>
+            <div class="form-actions">
+              <button class="btn primary" id="au-save2">${t('save')}</button>
+              ${editing.isNew ? '' : `<button class="btn-mini danger" id="au-del">${t('delete')}</button>`}
+            </div>
+          </div>
+        </div>
+        <aside class="art-side">
+          <div class="hint">${esc(t('authorHint'))}</div>
+          ${editing.isNew ? '' : `<div class="card art-fields"><div class="art-field"><label>${t('authorArticles')}</label>
+            <input value="${counts[a.name] || 0}" readonly /></div></div>`}
+        </aside>
+      </div>`;
+    const back = () => { if (dirty && !confirm(t('discardLeave'))) return; dirty = false; drawList(); };
+    box.querySelector('#au-back').addEventListener('click', back);
+    box.querySelector('#au-name').addEventListener('input', (e) => { a.name = e.target.value; dirty = true; });
+    const slugInput = box.querySelector('#au-slug');
+    if (slugInput && editing.isNew) slugInput.addEventListener('input', (e) => { a.slug = e.target.value; dirty = true; });
+    box.querySelector('#au-bio').addEventListener('input', (e) => { a.bio = e.target.value; dirty = true; });
+    const save = async () => {
+      if (!a.name.trim()) { setSaveState(t('authorName'), 'err'); return; }
+      try {
+        setSaveState(t('saving'), '');
+        const body = { slug: editing.isNew ? '' : a.slug, author: { slug: a.slug.trim(), name: a.name.trim(), bio: a.bio || '' } };
+        const res = await api('/api/admin/authors', { method: editing.isNew ? 'POST' : 'PUT', body: JSON.stringify(body) });
+        rows = res.authors.map((x) => ({ ...x })); AUTHOR_NAMES = null;
+        dirty = false; setSaveState(t('saved'), 'ok'); drawList();
+      } catch (e) { setSaveState(e.message, 'err'); }
+    };
+    box.querySelector('#au-save').addEventListener('click', save);
+    box.querySelector('#au-save2').addEventListener('click', save);
+    const del = box.querySelector('#au-del');
+    if (del) del.addEventListener('click', async () => {
+      const n = counts[a.name] || 0;
+      const msg = n ? t('authorInUse', { name: a.name, count: n }) : `${t('delete')} ${a.name}?`;
+      if (!confirm(msg)) return;
+      try {
+        const res = await api('/api/admin/authors', { method: 'DELETE', body: JSON.stringify({ slug: a.slug }) });
+        rows = res.authors.map((x) => ({ ...x })); AUTHOR_NAMES = null;
+        dirty = false; setSaveState(t('saved'), 'ok'); drawList();
+      } catch (e) { setSaveState(e.message, 'err'); }
+    });
+  }
+  drawList();
 }
 
 async function renderArticles(box, data) {
@@ -496,11 +915,13 @@ async function renderArticles(box, data) {
   const isLocal = mode === 'local';
   let taxonomy = { categories: [], tags: [] };
   try { taxonomy = await api('/api/taxonomy'); } catch { /* 没配类目也能用，退化成自由输入 */ }
+  const authorList = await getAuthorNames();
   // 编辑态：主类目（单选）与附加类目（多选）共用这份数据
   let extraCats = [];
 
   function drawList() {
     const shown = query ? articles.filter((a) => (a.title + a.slug).toLowerCase().includes(query.toLowerCase())) : articles;
+    const info = paginate('articles', shown);
     box.innerHTML = `
       <div class="toolbar">
         <button class="btn-mini primary" id="art-new">+ ${t('newArticle')}</button>
@@ -511,7 +932,7 @@ async function renderArticles(box, data) {
       <div class="hint">${t(isLocal ? 'modeLocalHint' : 'modeGithubHint')}</div>
       <div class="card"><table class="data-table"><thead><tr>
         <th>${t('articleTitle')}</th><th>slug</th><th>${t('category')}</th><th>${t('pubDate')}</th><th>${t('status')}</th><th>${t('actions')}</th>
-      </tr></thead><tbody>${shown.map((a) => `
+      </tr></thead><tbody>${info.slice.map((a) => `
         <tr data-slug="${esc(a.slug)}">
           <td>${esc(a.title)}</td>
           <td><code>${esc(a.slug)}</code></td>
@@ -522,10 +943,13 @@ async function renderArticles(box, data) {
             <button class="btn-mini" data-act="edit">${t('edit')}</button>
             <button class="btn-mini danger" data-act="del">${t('delete')}</button>
           </td>
-        </tr>`).join('')}</tbody></table></div>`;
+        </tr>`).join('')}</tbody></table></div>
+      ${pagerHtml('articles', info, query ? t('filteredNote', { count: articles.length }) : '')}`;
+    bindPager(box, 'articles', drawList);
     const search = document.getElementById('art-search');
     search.addEventListener('input', () => {
       query = search.value;
+      pageState.articles = 1;
       const pos = search.selectionStart;
       drawList();
       const s2 = document.getElementById('art-search');
@@ -627,7 +1051,13 @@ async function renderArticles(box, data) {
               </div>
             </div>
             <div class="art-field"><label>${t('keywords')}</label><input id="a-keywords" value="${esc(arr(d.keywords))}" /></div>
-            <div class="art-field"><label>${t('author')}</label><input id="a-author" value="${esc(d.author || '')}" /></div>
+            <div class="art-field"><label>${t('author')}</label>
+              <select id="a-author">${(() => {
+                const cur = String(d.author || '').trim();
+                const opts = authorList.includes(cur) || !cur ? authorList : [...authorList, cur];
+                return opts.map((n) => `<option value="${esc(n)}" ${n === cur ? 'selected' : ''}>${esc(n)}</option>`).join('');
+              })()}</select>
+            </div>
             <div class="art-field"><label>${t('seoTitle')}</label><input id="a-seotitle" value="${esc(d.seoTitle || '')}" /></div>
             <div class="art-checks">
               <label><input type="checkbox" id="a-sidebar" ${d.sidebar !== false ? 'checked' : ''} /> ${t('sidebar')}</label>
@@ -839,7 +1269,7 @@ async function renderArticles(box, data) {
     }
     async function doSave() {
       const slug = document.getElementById('a-slug').value.trim();
-      if (!slug) { setSaveState('slug 不能为空', 'err'); return; }
+      if (!slug) { setSaveState(t('slugRequired'), 'err'); return; }
       try {
         await artWaitUploads();
         setSaveState(t('saving'), '');
@@ -855,14 +1285,14 @@ async function renderArticles(box, data) {
     }
     async function doPublish() {
       const slug = document.getElementById('a-slug').value.trim();
-      if (!slug) { setSaveState('slug 不能为空', 'err'); return; }
-      if (!confirm(`${t('publish')} ${slug}? CI 构建后约 2–4 分钟生效。`)) return;
+      if (!slug) { setSaveState(t('slugRequired'), 'err'); return; }
+      if (!confirm(t('publishConfirm', { slug }))) return;
       try {
         await artWaitUploads();
         await api('/api/admin/articles', { method: 'POST', body: JSON.stringify({ slug, md: collectMd(), sha: ART_CURRENT.draft?.publishedSha || '' }) });
         const r = await api('/api/admin/articles/publish', { method: 'POST', body: JSON.stringify({ slug, overwrite: Boolean(ART_CURRENT.draft?.publishedAt) }) });
         setSaveState(t('saved') + ' · ' + (r.url || slug), 'ok');
-        alert(r.unchanged ? '内容与仓库一致，无需提交' : `已提交：${r.url}，CI 构建后生效`);
+        alert(r.unchanged ? t('publishUnchanged') : t('published', { url: r.url }));
         articles = (await api('/api/admin/articles')).articles;
         dirty = false;
       } catch (e) { setSaveState(e.message, 'err'); alert(e.message); }
@@ -872,71 +1302,284 @@ async function renderArticles(box, data) {
   drawList();
 }
 
+// ---------------- 多 Tab 入口：联盟（联盟产品 / 联盟链接） ----------------
+
+async function renderTabs(box, item) {
+  const tabs = item.tabs || [];
+  let tab = tabs[0]?.slug;
+  async function draw() {
+    box.innerHTML = `
+      <div class="toolbar">
+        ${tabs.map((x) => `<button class="chip ${x.slug === tab ? 'active' : ''}" data-type-tab="${esc(x.slug)}">${esc(pick(x, 'nameEn', 'name'))}</button>`).join('')}
+      </div>
+      <div id="type-body"></div>`;
+    box.querySelectorAll('[data-type-tab]').forEach((b) => b.addEventListener('click', () => {
+      if (dirty && !confirm(t('discardLeave'))) return;
+      tab = b.dataset.typeTab; dirty = false; draw();
+    }));
+    const sub = document.getElementById('type-body');
+    const def = tabs.find((x) => x.slug === tab);
+    if (!def || !def.api) { sub.innerHTML = `<div class="empty">${t('notConnected')}</div>`; return; }
+    let data;
+    try { data = await api(def.api); }
+    catch (e) { sub.innerHTML = `<div class="hint error">${esc(e.message)}</div>`; return; }
+    if (def.slug === 'deals') return renderDeals(sub, data);
+    if (def.slug === 'affiliate') return renderLinks(sub, data);
+    if (def.slug === 'products') return renderProducts(sub, data, def.fields);
+    if (def.slug === 'tools') return renderTools(sub, data);
+    sub.innerHTML = `<div class="empty">${t('notConnected')}</div>`;
+  }
+  await draw();
+}
+
+// ---------------- 内容类型（CPT）：类型定义 + 记录表 ----------------
+
+async function renderContentTypes(box) {
+  let types = [];
+  let active = '';
+  let isNew = false;
+  let draft = null;
+  let items = [];
+  let recordFile = '';
+  let typeDirty = false;
+  let recordDirty = false;
+
+  const blankDraft = () => ({ slug: '', name: '', nameEn: '', fields: [{ key: 'title', label: '标题', labelEn: 'Title', type: 'text' }] });
+  const copyType = (x) => ({ slug: x.slug, name: x.name, nameEn: x.nameEn || '', fields: (x.fields || []).map((f) => ({ ...f })) });
+  const savedType = () => types.find((x) => x.slug === active);
+  function markDirty(which) {
+    if (which === 'type') typeDirty = true; else recordDirty = true;
+    dirty = true; setSaveState(t('unsaved'), 'warn');
+  }
+  function clearDirty() { typeDirty = false; recordDirty = false; dirty = false; }
+
+  async function loadTypes(keep = '') {
+    const data = await api('/api/admin/types');
+    types = data.types || [];
+    active = keep && types.some((x) => x.slug === keep) ? keep : (types[0]?.slug || '');
+    isNew = !active;
+    draft = active ? copyType(savedType()) : blankDraft();
+    await loadRecords();
+  }
+  async function loadRecords() {
+    if (!active) { items = []; recordFile = ''; return; }
+    const data = await api(`/api/admin/type-data?type=${encodeURIComponent(active)}`);
+    items = (data.items || []).map((x) => ({ ...x }));
+    recordFile = data.file || '';
+  }
+
+  function cellInput(f, val, idx) {
+    const v = val ?? '';
+    if (f.type === 'checkbox') return `<input type="checkbox" data-r="${idx}" data-f="${esc(f.key)}" ${v ? 'checked' : ''} />`;
+    if (f.type === 'textarea') return `<textarea data-r="${idx}" data-f="${esc(f.key)}" rows="2">${esc(v)}</textarea>`;
+    const inputType = f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : f.type === 'url' ? 'url' : 'text';
+    return `<input type="${inputType}" data-r="${idx}" data-f="${esc(f.key)}" value="${esc(v)}" class="wide" />`;
+  }
+
+  function draw() {
+    const fieldTypes = ['text', 'textarea', 'number', 'checkbox', 'date', 'url'];
+    const fields = savedType()?.fields || [];
+    box.innerHTML = `
+      <div class="toolbar">
+        <span class="sub">${t('typeList')}</span>
+        ${types.map((x) => `<button class="chip ${!isNew && x.slug === active ? 'active' : ''}" data-type-pick="${esc(x.slug)}">${esc(lang === 'en' ? (x.nameEn || x.name) : x.name)}</button>`).join('')}
+        <button class="chip ${isNew ? 'active' : ''}" id="type-new">+ ${t('typeNew')}</button>
+      </div>
+      <div class="card" style="padding:16px;margin-bottom:16px">
+        <div class="toolbar"><strong>${isNew ? t('typeNew') : t('typeSettings')}</strong>
+          <span class="sub">${isNew ? t('typeNewHint') : t('typeSlug') + ': ' + esc(active)}</span></div>
+        <div class="field-grid">
+          <div class="field"><div class="field-label">${t('typeName')}</div>
+            <input id="type-name" value="${esc(draft.name)}" /></div>
+          <div class="field"><div class="field-label">${t('typeFieldEn')}</div>
+            <input id="type-name-en" value="${esc(draft.nameEn)}" /></div>
+          <div class="field"><div class="field-label">${t('typeSlug')}</div>
+            <input id="type-slug" value="${esc(draft.slug)}" ${isNew ? '' : 'readonly'} title="${t('typeSlugHint')}" /></div>
+        </div>
+        <div class="toolbar" style="margin-top:14px"><strong>${t('typeFields')}</strong>
+          <button class="btn-mini" id="type-field-add">+ ${t('typeAddField')}</button></div>
+        <table class="data-table editable"><thead><tr><th>${t('typeFieldKey')}</th><th>${t('typeFieldLabel')}</th><th>${t('typeFieldEn')}</th><th>${t('typeFieldType')}</th><th>${t('actions')}</th></tr></thead><tbody>
+          ${draft.fields.map((f, i) => `<tr data-fi="${i}">
+            <td><input data-fk="key" value="${esc(f.key)}" /></td>
+            <td><input data-fk="label" value="${esc(f.label)}" /></td>
+            <td><input data-fk="labelEn" value="${esc(f.labelEn)}" /></td>
+            <td><select data-fk="type">${fieldTypes.map((k) => `<option value="${k}" ${f.type === k ? 'selected' : ''}>${t('field' + k[0].toUpperCase() + k.slice(1))}</option>`).join('')}</select></td>
+            <td><button class="btn-mini danger" data-field-del="${i}">${t('delete')}</button></td>
+          </tr>`).join('')}
+        </tbody></table>
+        <div class="toolbar" style="margin-top:14px">
+          <button class="btn primary" id="type-save" ${typeDirty ? '' : 'disabled'}>${t('save')}</button>
+          ${isNew ? '' : `<button class="btn-mini danger" id="type-delete">${t('typeDelete')}</button>`}
+        </div>
+      </div>
+      ${isNew || !active ? `<div class="hint">${t('typeSelectHint')}</div>` : `
+      <div class="toolbar"><strong>${t('typeRecords')}</strong>
+        <button class="btn-mini" id="type-row-add">+ ${t('typeAddRow')}</button>
+        <button class="btn primary" id="type-records-save" ${recordDirty ? '' : 'disabled'}>${t('typeSaveRecords')}</button>
+        <span class="count">${items.length}</span>
+        <span class="sub">${t('typeRecordsHint')} · ${t('typeDataFile')}: <code>${esc(recordFile)}</code></span>
+      </div>
+      ${items.length ? `<div class="card"><table class="data-table editable"><thead><tr>
+        ${fields.map((f) => `<th>${esc(lang === 'en' ? (f.labelEn || f.label) : f.label)}</th>`).join('')}
+        <th>${t('actions')}</th></tr></thead><tbody>
+        ${items.map((r, idx) => `<tr data-ri="${idx}">
+          ${fields.map((f) => `<td>${cellInput(f, r[f.key], idx)}</td>`).join('')}
+          <td class="nowrap"><button class="btn-mini danger" data-row-del="${idx}">${t('delete')}</button></td>
+        </tr>`).join('')}
+      </tbody></table></div>` : `<div class="empty small">${t('typeNoRecords')}</div>`}`}`;
+    bind();
+  }
+
+  function bind() {
+    box.querySelectorAll('[data-type-pick]').forEach((b) => b.addEventListener('click', () => {
+      const slug = b.dataset.typePick;
+      if (!isNew && slug === active) return;
+      if (dirty && !confirm(t('discardLeave'))) return;
+      clearDirty(); active = slug; isNew = false; draft = copyType(savedType());
+      loadRecords().then(() => { setSaveState(''); draw(); }).catch((e) => setSaveState(e.message, 'err'));
+    }));
+    document.getElementById('type-new').addEventListener('click', () => {
+      if (dirty && !confirm(t('discardLeave'))) return;
+      clearDirty(); isNew = true; active = ''; draft = blankDraft(); items = []; recordFile = '';
+      setSaveState(''); draw();
+    });
+    const bindText = (id, key) => {
+      const input = document.getElementById(id);
+      if (!input) return;
+      input.addEventListener('input', () => {
+        draft[key] = input.value; markDirty('type');
+        const btn = document.getElementById('type-save'); if (btn) btn.disabled = false;
+      });
+    };
+    bindText('type-name', 'name'); bindText('type-name-en', 'nameEn'); bindText('type-slug', 'slug');
+    box.querySelectorAll('tr[data-fi] input[data-fk]').forEach((inp) => inp.addEventListener('input', () => {
+      draft.fields[Number(inp.closest('tr').dataset.fi)][inp.dataset.fk] = inp.value;
+      markDirty('type');
+      const btn = document.getElementById('type-save'); if (btn) btn.disabled = false;
+    }));
+    box.querySelectorAll('tr[data-fi] select[data-fk]').forEach((sel) => sel.addEventListener('change', () => {
+      draft.fields[Number(sel.closest('tr').dataset.fi)][sel.dataset.fk] = sel.value;
+      markDirty('type');
+      const btn = document.getElementById('type-save'); if (btn) btn.disabled = false;
+    }));
+    document.getElementById('type-field-add').addEventListener('click', () => {
+      draft.fields.push({ key: '', label: '', labelEn: '', type: 'text' }); markDirty('type'); draw();
+    });
+    box.querySelectorAll('[data-field-del]').forEach((b) => b.addEventListener('click', () => {
+      draft.fields.splice(Number(b.dataset.fieldDel), 1); markDirty('type'); draw();
+    }));
+    document.getElementById('type-save').addEventListener('click', saveType);
+    const delType = document.getElementById('type-delete');
+    if (delType) delType.addEventListener('click', deleteType);
+    const rowAdd = document.getElementById('type-row-add');
+    if (rowAdd) rowAdd.addEventListener('click', () => {
+      const row = {};
+      for (const f of (savedType()?.fields || [])) row[f.key] = f.type === 'checkbox' ? false : '';
+      items.push(row); markDirty('records'); draw();
+    });
+    const recSave = document.getElementById('type-records-save');
+    if (recSave) recSave.addEventListener('click', saveRecords);
+    box.querySelectorAll('[data-ri] input, [data-ri] textarea').forEach((inp) => {
+      const ev = inp.type === 'checkbox' ? 'change' : 'input';
+      inp.addEventListener(ev, () => {
+        const idx = Number(inp.closest('tr').dataset.ri);
+        items[idx][inp.dataset.f] = inp.type === 'checkbox' ? inp.checked : inp.value;
+        markDirty('records');
+        const btn = document.getElementById('type-records-save'); if (btn) btn.disabled = false;
+      });
+    });
+    box.querySelectorAll('[data-row-del]').forEach((b) => b.addEventListener('click', () => {
+      items.splice(Number(b.dataset.rowDel), 1); markDirty('records'); draw();
+    }));
+  }
+
+  async function saveType() {
+    if (recordDirty && !confirm(t('discardLeave'))) return;
+    setSaveState(t('saving'), '');
+    try {
+      const payload = { type: draft };
+      if (!isNew) payload.slug = active;
+      const res = await api('/api/admin/types', { method: isNew ? 'POST' : 'PUT', body: JSON.stringify(payload) });
+      const slug = res.type?.slug || active;
+      clearDirty();
+      await loadTypes(slug);
+      setSaveState(t('typeSaved'), 'ok'); draw();
+    } catch (e) { setSaveState(e.message, 'err'); }
+  }
+  async function deleteType() {
+    if (!confirm(t('typeDeleteConfirm', { name: draft.name, count: items.length }))) return;
+    setSaveState(t('saving'), '');
+    try {
+      await api('/api/admin/types', { method: 'DELETE', body: JSON.stringify({ slug: active, deleteData: true }) });
+      clearDirty(); await loadTypes('');
+      setSaveState(t('typeDeleted'), 'ok'); draw();
+    } catch (e) { setSaveState(e.message, 'err'); }
+  }
+  async function saveRecords() {
+    setSaveState(t('saving'), '');
+    try {
+      await api('/api/admin/type-data', { method: 'PUT', body: JSON.stringify({ type: active, items }) });
+      clearDirty(); await loadRecords();
+      setSaveState(t('typeRecordSaved'), 'ok'); draw();
+    } catch (e) { setSaveState(e.message, 'err'); }
+  }
+
+  await loadTypes();
+  draw();
+}
+
 // ---------------- 优惠活动（deals.csv） ----------------
 
 async function renderDeals(box, data) {
   let rows = (data.deals || []).map((d) => ({ ...d }));
   let query = '';
+  let editing = null; // { row, isNew, index }
 
-  function draw() {
+  function drawList() {
     const shown = query
-      ? rows.filter((r) => (r.id + r.title + r.campaign + r.href).toLowerCase().includes(query.toLowerCase()))
+      ? rows.filter((r) => (r.id + r.title + (r.campaign || '') + r.href).toLowerCase().includes(query.toLowerCase()))
       : rows;
+    const info = paginate('deals', shown);
     box.innerHTML = `
       <div class="toolbar">
         <input class="search" id="deal-search" placeholder="${t('search')}" value="${esc(query)}" />
-        <button class="btn-mini primary" id="deal-add">+ ${t('add')}</button>
+        <button class="btn-mini primary" id="deal-add">+ ${t('dealNew')}</button>
         <button class="btn-mini" id="deal-import">${t('import')}</button>
         <button class="btn-mini" id="deal-import-file">${t('importFile')}</button>
         <input type="file" id="deal-csv-file" accept=".csv,.txt" style="display:none" />
-        <button class="btn primary" id="deal-save" disabled>${t('saveAll')}</button>
+        <button class="btn primary" id="deal-save" ${dirty ? '' : 'disabled'}>${t('saveAll')}</button>
         <span class="count">${shown.length} / ${rows.length}</span>
       </div>
       <div class="hint">${t('dealDateHint')} · ${t('dealImportHint')}</div>
-      <div class="card"><table class="data-table editable"><thead><tr>
-        <th>${t('dealId')}</th><th>${t('title')}</th><th>${t('dealCampaign')}</th><th>${t('dealCoupon')}</th>
-        <th>${t('url')}</th><th>${t('dealStart')}</th><th>${t('dealEnd')}</th><th>${t('content')}</th><th>${t('dealImage')}</th><th>${t('actions')}</th>
-      </tr></thead><tbody>${shown.map((r) => {
+      <div class="card"><table class="data-table"><thead><tr>
+        <th>${t('title')}</th><th>${t('dealCampaign')}</th><th>${t('dealCoupon')}</th>
+        <th>${t('dealTime')}</th><th>${t('actions')}</th>
+      </tr></thead><tbody>${info.slice.map((r) => {
         const i = rows.indexOf(r);
-        return `
-        <tr data-idx="${i}">
-          <td><input data-f="id" value="${esc(r.id)}" class="tiny2" /></td>
-          <td><input data-f="title" value="${esc(r.title)}" /></td>
-          <td><input data-f="campaign" value="${esc(r.campaign || '')}" /></td>
-          <td><input data-f="coupon" value="${esc(r.coupon || '')}" /></td>
-          <td><input data-f="href" value="${esc(r.href)}" class="wide" /></td>
-          <td><input data-f="startDate" value="${esc(r.startDate || '')}" class="date" /></td>
-          <td><input data-f="endDate" value="${esc(r.endDate || '')}" class="date" /></td>
-          <td><textarea data-f="content" rows="2" class="grow">${esc(r.content || '')}</textarea></td>
-          <td><input data-f="image" value="${esc(r.image || '')}" /></td>
-          <td><button class="btn-mini danger" data-del="${i}">${t('delete')}</button></td>
+        return `<tr data-idx="${i}">
+          <td><span class="row-name">${esc(r.title || '—')}</span><span class="row-sub">${esc(r.id)}</span></td>
+          <td>${esc(r.campaign || '—')}</td>
+          <td>${r.coupon ? `<code>${esc(r.coupon)}</code>` : '<span class="muted-dash">—</span>'}</td>
+          <td class="nowrap sub">${esc(r.startDate || '')}${r.endDate ? ' → ' + esc(r.endDate) : ''}</td>
+          <td class="nowrap"><button class="btn-mini" data-edit="${i}">${t('edit')}</button>
+            <button class="btn-mini danger" data-del="${i}">${t('delete')}</button></td>
         </tr>`;
-      }).join('')}</tbody></table></div>`;
-    bind();
-  }
-
-  function bind() {
+      }).join('')}</tbody></table></div>
+      ${pagerHtml('deals', info, query ? t('filteredNote', { count: rows.length }) : '')}`;
+    bindPager(box, 'deals', drawList);
     const search = document.getElementById('deal-search');
     search.addEventListener('input', () => {
       query = search.value;
+      pageState.deals = 1;
       const pos = search.selectionStart;
-      draw();
+      drawList();
       const s2 = document.getElementById('deal-search');
       s2.focus(); s2.setSelectionRange(pos, pos);
     });
     document.getElementById('deal-add').addEventListener('click', () => {
-      rows.push({ id: '', title: '', content: '', campaign: null, coupon: null, href: '', startDate: '', endDate: null, image: null });
-      markDirty(); draw();
+      editing = { row: { id: '', title: '', content: '', campaign: '', coupon: '', href: '', startDate: '', endDate: '', image: '' }, isNew: true, index: -1 };
+      drawEditor();
     });
-    async function importText(text) {
-      if (!text.trim()) return;
-      try {
-        const r = await api('/api/admin/deals/import', { method: 'POST', body: JSON.stringify({ text }) });
-        rows = (await api('/api/admin/deals')).deals.map((d) => ({ ...d }));
-        setSaveState(`${t('imported')} ${r.imported} · ${t('title')} ${r.total}`, 'ok');
-        draw();
-      } catch (e) { setSaveState(e.message, 'err'); }
-    }
     document.getElementById('deal-import').addEventListener('click', () => {
       const text = prompt(t('dealImportHint'));
       if (text) importText(text);
@@ -947,33 +1590,110 @@ async function renderDeals(box, data) {
       e.target.value = '';
       if (f) importText(await f.text());
     });
-    document.getElementById('deal-save').addEventListener('click', save);
-    box.querySelectorAll('[data-f]').forEach((inp) => inp.addEventListener('input', () => {
-      const r = rows[Number(inp.closest('tr').dataset.idx)];
-      const f = inp.dataset.f;
-      r[f] = f === 'id' || f === 'title' || f === 'href' || f === 'content' ? inp.value : (inp.value.trim() || null);
-      markDirty();
-      document.getElementById('deal-save').disabled = false;
+    document.getElementById('deal-save').addEventListener('click', persist);
+    box.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => {
+      const i = Number(b.dataset.edit);
+      editing = { row: { ...rows[i] }, isNew: false, index: i };
+      drawEditor();
     }));
-    box.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => {
-      rows.splice(Number(b.dataset.del), 1); markDirty(); draw();
+    box.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => {
+      const i = Number(b.dataset.del);
+      const r = rows[i];
+      if (!confirm(`${t('delete')} ${r.title || r.id}?`)) return;
+      const backup = rows.slice();
+      rows.splice(i, 1);
+      try {
+        await api('/api/admin/deals', { method: 'PUT', body: JSON.stringify({ deals: rows }) });
+        dirty = false; setSaveState(t('saved'), 'ok'); drawList();
+      } catch (e) { rows = backup; setSaveState(e.message, 'err'); drawList(); }
     }));
   }
-  function markDirty() { dirty = true; setSaveState(t('unsaved'), 'warn'); }
-  async function save() {
+
+  async function importText(text) {
+    if (!text.trim()) return;
+    try {
+      const r = await api('/api/admin/deals/import', { method: 'POST', body: JSON.stringify({ text }) });
+      rows = (await api('/api/admin/deals')).deals.map((d) => ({ ...d }));
+      setSaveState(`${t('imported')} ${r.imported} · ${t('title')} ${r.total}`, 'ok');
+      drawList();
+    } catch (e) { setSaveState(e.message, 'err'); }
+  }
+
+  function drawEditor() {
+    const r = editing.row;
+    const f = (key, label, opts = {}) => `<div class="art-field ${opts.full ? 'full' : ''}"><label>${label}</label>
+      ${opts.area
+        ? `<textarea data-df="${key}" rows="${opts.rows || 4}">${esc(r[key] ?? '')}</textarea>`
+        : `<input data-df="${key}" value="${esc(r[key] ?? '')}" ${opts.type ? `type="${opts.type}"` : ''} />`}
+      ${opts.hint ? `<div class="field-hint">${opts.hint}</div>` : ''}</div>`;
+    box.innerHTML = `
+      <div class="detail-head">
+        <button class="btn-mini" id="deal-back">← ${t('backList')}</button>
+        <h2>${editing.isNew ? t('dealNew') : t('dealDetail')}</h2>
+        <span class="badge">${esc(r.id || '')}</span>
+        <span class="spacer"></span>
+        <button class="btn primary" id="deal-apply">${t('save')}</button>
+      </div>
+      <div class="card">
+        <div class="section-title">${t('productMain')}</div>
+        <div class="art-fields form-grid">
+          ${f('title', t('title'))}
+          ${f('id', t('dealId'))}
+          ${f('campaign', t('dealCampaign'))}
+          ${f('coupon', t('dealCoupon'))}
+          ${f('href', t('url'))}
+          ${f('image', t('dealImage'))}
+          ${f('startDate', t('dealStart'))}
+          ${f('endDate', t('dealEnd'), { hint: t('dealDateHint') })}
+          ${f('content', t('content'), { area: true, full: true, rows: 6, hint: t('dealContentHint') })}
+        </div>
+        <div class="form-actions">
+          <button class="btn primary" id="deal-apply2">${t('save')}</button>
+          ${editing.isNew ? '' : `<button class="btn-mini danger" id="deal-del">${t('delete')}</button>`}
+        </div>
+      </div>`;
+    box.querySelectorAll('[data-df]').forEach((inp) => inp.addEventListener('input', () => { r[inp.dataset.df] = inp.value; dirty = true; setSaveState(t('unsaved'), 'warn'); }));
+    box.querySelector('#deal-back').addEventListener('click', () => { if (dirty && !confirm(t('discardLeave'))) return; dirty = false; drawList(); });
+    const apply = async () => {
+      if (!r.id.trim()) { setSaveState(t('idRequired', { name: r.title || '—' }), 'err'); return; }
+      if (!r.title.trim()) { setSaveState(t('titleRequired', { id: r.id }), 'err'); return; }
+      if (rows.some((x, i) => i !== editing.index && x.id === r.id)) { setSaveState(t('idDup', { id: r.id }), 'err'); return; }
+      const backup = rows.slice();
+      if (editing.isNew) rows.push({ ...r }); else rows[editing.index] = { ...r };
+      try {
+        setSaveState(t('saving'), '');
+        await api('/api/admin/deals', { method: 'PUT', body: JSON.stringify({ deals: rows }) });
+        dirty = false; setSaveState(t('saved'), 'ok'); drawList();
+      } catch (e) { rows = backup; setSaveState(e.message, 'err'); }
+    };
+    box.querySelector('#deal-apply').addEventListener('click', apply);
+    box.querySelector('#deal-apply2').addEventListener('click', apply);
+    const del = box.querySelector('#deal-del');
+    if (del) del.addEventListener('click', async () => {
+      if (!confirm(`${t('delete')} ${r.title || r.id}?`)) return;
+      const backup = rows.slice();
+      rows.splice(editing.index, 1);
+      try {
+        await api('/api/admin/deals', { method: 'PUT', body: JSON.stringify({ deals: rows }) });
+        dirty = false; setSaveState(t('saved'), 'ok'); drawList();
+      } catch (e) { rows = backup; setSaveState(e.message, 'err'); }
+    });
+  }
+
+  async function persist() {
     for (const r of rows) {
-      if (!r.id.trim()) { setSaveState(`ID 不能为空：${r.title || '(无标题)'}`, 'err'); return; }
-      if (!r.title.trim()) { setSaveState(`${t('title')} 不能为空：${r.id}`, 'err'); return; }
+      if (!String(r.id || '').trim()) { setSaveState(t('idRequired', { name: r.title || '—' }), 'err'); return; }
+      if (!String(r.title || '').trim()) { setSaveState(t('titleRequired', { id: r.id }), 'err'); return; }
     }
     try {
       setSaveState(t('saving'), '');
       const res = await api('/api/admin/deals', { method: 'PUT', body: JSON.stringify({ deals: rows }) });
       dirty = false;
       setSaveState(t('saved') + ' · ' + res.count, 'ok');
-      document.getElementById('deal-save').disabled = true;
+      drawList();
     } catch (e) { setSaveState(e.message, 'err'); }
   }
-  draw();
+  drawList();
 }
 
 // ---------------- 工具目录（tools.ts） ----------------
@@ -981,91 +1701,1027 @@ async function renderDeals(box, data) {
 async function renderTools(box, data) {
   // GET 返回全量；本页只编辑 tools，保存时带上未动的 categoryTree/featuredSlugs
   const rest = { categoryTree: data.categoryTree, featuredSlugs: data.featuredSlugs };
-  let rows = data.tools.map((t) => ({ ...t }));
+  const migrate = (t0) => {
+    const type = t0.hrefType || 'official';
+    return {
+      ...t0,
+      officialUrl: t0.officialUrl ?? (type === 'official' ? (t0.href || '') : ''),
+      affiliateUrl: t0.affiliateUrl ?? (type === 'affiliate' ? (t0.href || '') : (t0.affiliateSlug ? `/goto/${t0.affiliateSlug}/` : '')),
+      reviewUrl: t0.reviewUrl ?? (type === 'review' ? (t0.href || '') : ''),
+      linkType: t0.linkType || type,
+      hrefType: type,
+    };
+  };
+  let rows = data.tools.map(migrate);
   let query = '';
+  let editing = null;   // 当前编辑的行副本
+  let editOrig = null;  // slug 原名（改 slug 要删旧记录）
+  let editIndex = -1;   // 在 rows 里的位置；新建为 -1
 
-  function draw() {
+  function drawList() {
     const shown = query
-      ? rows.filter((r) => (r.slug + r.name + r.tagline + r.categories.join(',')).toLowerCase().includes(query.toLowerCase()))
+      ? rows.filter((r) => (r.slug + r.name + r.tagline + (r.categories || []).join(',')).toLowerCase().includes(query.toLowerCase()))
       : rows;
+    const info = paginate('tools', shown);
     box.innerHTML = `
       <div class="toolbar">
         <input class="search" id="tool-search" placeholder="${t('search')}" value="${esc(query)}" />
         <button class="btn-mini primary" id="tool-add">+ ${t('add')}</button>
-        <button class="btn primary" id="tool-save" disabled>${t('saveAll')}</button>
+        <button class="btn primary" id="tool-save" ${dirty ? '' : 'disabled'}>${t('saveAll')}</button>
         <span class="count">${shown.length} / ${rows.length}</span>
       </div>
       <div class="hint">${t('toolCatsHint')} · ${t('toolSaved')}</div>
-      <div class="card"><table class="data-table editable"><thead><tr>
-        <th>slug</th><th>${t('toolName')}</th><th>${t('toolTagline')}</th><th>${t('toolPrice')}</th><th>${t('toolFree')}</th>
-        <th>${t('toolCats')}</th><th>${t('toolIcon')}</th><th>${t('toolHref')}</th><th>${t('toolHrefType')}</th><th>${t('toolAffiliate')}</th><th>${t('actions')}</th>
-      </tr></thead><tbody>${shown.map((r) => {
+      <div class="card"><table class="data-table"><thead><tr>
+        <th>${t('toolName')}</th><th>slug</th><th>${t('toolTagline')}</th><th>${t('toolCats')}</th><th>${t('toolActive')}</th><th>${t('actions')}</th>
+      </tr></thead><tbody>${info.slice.map((r) => {
         const i = rows.indexOf(r);
-        return `
-        <tr data-idx="${i}">
-          <td><input data-f="slug" value="${esc(r.slug)}" /></td>
-          <td><input data-f="name" value="${esc(r.name)}" /></td>
-          <td><input data-f="tagline" value="${esc(r.tagline)}" class="wide" /></td>
-          <td><input data-f="startPrice" value="${esc(r.startPrice || '')}" class="tiny2" /></td>
-          <td><input data-f="freeTier" value="${esc(r.freeTier || '')}" class="tiny2" /></td>
-          <td><input data-f="cats" value="${esc((r.categories || []).join(', '))}" /></td>
-          <td><input data-f="icon" value="${esc(r.icon || '')}" /></td>
-          <td><input data-f="href" value="${esc(r.href || '')}" class="wide" /></td>
-          <td><select data-f="hrefType">
-            ${['review', 'affiliate', 'official'].map((v) => `<option value="${v}" ${r.hrefType === v ? 'selected' : ''}>${v}</option>`).join('')}
-          </select></td>
-          <td><input data-f="affiliateSlug" value="${esc(r.affiliateSlug || '')}" /></td>
-          <td><button class="btn-mini danger" data-del="${i}">${t('delete')}</button></td>
+        return `<tr data-i="${i}">
+          <td><span class="row-name">${esc(r.name)}</span></td>
+          <td><code>${esc(r.slug)}</code></td><td class="sub">${esc(r.tagline || '')}</td>
+          <td>${esc((r.categories || []).join(', '))}</td>
+          <td class="sub">${esc(t(r.linkType === 'review' ? 'toolReviewShort' : r.linkType === 'affiliate' ? 'toolAffiliateShort' : 'toolOfficialShort'))}
+            <div class="row-sub">${esc(r[r.linkType === 'review' ? 'reviewUrl' : r.linkType === 'affiliate' ? 'affiliateUrl' : 'officialUrl'] || '—')}</div></td>
+          <td class="nowrap"><button class="btn-mini" data-edit="${i}">${t('edit')}</button>
+            <button class="btn-mini danger" data-del="${i}">${t('delete')}</button></td>
         </tr>`;
-      }).join('')}</tbody></table></div>`;
-    bind();
-  }
-
-  function bind() {
-    const search = document.getElementById('tool-search');
+      }).join('')}</tbody></table></div>
+      ${pagerHtml('tools', info, query ? t('filteredNote', { count: rows.length }) : '')}`;
+    bindPager(box, 'tools', drawList);
+    const search = box.querySelector('#tool-search');
     search.addEventListener('input', () => {
-      query = search.value;
-      const pos = search.selectionStart;
-      draw();
-      const s2 = document.getElementById('tool-search');
-      s2.focus(); s2.setSelectionRange(pos, pos);
+      query = search.value; pageState.tools = 1; const pos = search.selectionStart;
+      drawList();
+      const s2 = box.querySelector('#tool-search'); s2.focus(); s2.setSelectionRange(pos, pos);
     });
-    document.getElementById('tool-add').addEventListener('click', () => {
-      rows.push({ slug: '', name: '', tagline: '', startPrice: '', freeTier: '', categories: [], icon: '', href: '', hrefType: 'official' });
-      markDirty(); draw();
+    box.querySelector('#tool-add').addEventListener('click', () => {
+      editing = migrate({ slug: '', name: '', tagline: '', startPrice: '', freeTier: '', categories: [], icon: '', href: '', hrefType: 'official' });
+      editOrig = null; editIndex = -1; drawEditor();
     });
-    document.getElementById('tool-save').addEventListener('click', save);
-    box.querySelectorAll('input[data-f]').forEach((inp) => inp.addEventListener('input', () => {
-      const r = rows[Number(inp.closest('tr').dataset.idx)];
-      const f = inp.dataset.f;
-      if (f === 'cats') r.categories = inp.value.split(',').map((x) => x.trim()).filter(Boolean);
-      else if (f === 'affiliateSlug') r.affiliateSlug = inp.value.trim() || undefined;
-      else r[f] = inp.value;
-      markDirty();
-      document.getElementById('tool-save').disabled = false;
-    }));
-    box.querySelectorAll('select[data-f]').forEach((sel) => sel.addEventListener('change', () => {
-      rows[Number(sel.closest('tr').dataset.idx)].hrefType = sel.value;
-      markDirty();
-      document.getElementById('tool-save').disabled = false;
+    box.querySelector('#tool-save').addEventListener('click', save);
+    box.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => {
+      editIndex = Number(b.dataset.edit);
+      editing = { ...rows[editIndex] }; editOrig = editing.slug; drawEditor();
     }));
     box.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => {
-      rows.splice(Number(b.dataset.del), 1); markDirty(); draw();
+      rows.splice(Number(b.dataset.del), 1); markDirty(); drawList();
     }));
   }
+
+  function drawEditor() {
+    const r = editing;
+    const f = (key, label, opts = {}) => `<div class="art-field ${opts.full ? 'full' : ''}"><label>${label}</label>
+      <input data-tf="${key}" value="${esc(r[key] ?? '')}" />
+      ${opts.hint ? `<div class="field-hint">${opts.hint}</div>` : ''}</div>`;
+    const linkRow = (key, label, hint, ph = '') => `<div class="art-field"><label>${label}</label>
+      <input data-tf="${key}" value="${esc(r[key] ?? '')}" placeholder="${esc(ph)}" />
+      ${hint ? `<div class="field-hint">${hint}</div>` : ''}</div>`;
+    box.innerHTML = `
+      <div class="detail-head">
+        <button class="btn-mini" id="tool-back">← ${t('backList')}</button>
+        <h2>${editOrig ? t('edit') : t('add')}</h2>
+        <span class="badge">${esc(editOrig || t('add'))}</span>
+        <span class="spacer"></span>
+        <button class="btn primary" id="tool-apply">${editOrig ? t('save') : t('add')}</button>
+      </div>
+      <div class="art-grid">
+        <div class="art-main">
+          <div class="card">
+            <div class="section-title">${t('toolName')}</div>
+            <div class="art-fields form-grid">
+              ${f('name', t('toolName'))}
+              ${f('slug', t('linkSlug'))}
+              ${f('tagline', t('toolTagline'), { full: true })}
+              ${f('categories', t('toolCats'), { hint: t('toolCatsHint') })}
+              ${f('icon', t('toolIcon'))}
+              ${f('startPrice', t('toolPrice'))}
+              ${f('freeTier', t('toolFree'))}
+            </div>
+          </div>
+          <div class="card" style="margin-top:16px">
+            <div class="section-title">${t('toolLinks')}<span class="sub">${t('toolLinkHint')}</span></div>
+            <div class="art-fields">
+              ${linkRow('officialUrl', t('toolOfficial'), '', 'https://example.com')}
+              ${linkRow('affiliateUrl', t('toolAffiliateUrl'), t('toolAffiliateUrlHint'), t('toolAffiliatePh'))}
+              ${linkRow('reviewUrl', t('toolReviewUrl'), t('toolReviewHint'), '/wordpress-com-review/')}
+            </div>
+          </div>
+        </div>
+        <aside class="art-side">
+          <div class="card">
+            <div class="section-title">${t('toolActive')}</div>
+            <div class="art-fields">
+              <div class="type-choice">
+                ${[['official', 'toolOfficialShort'], ['affiliate', 'toolAffiliateShort'], ['review', 'toolReviewShort']].map(([v, k]) =>
+                  `<label class="${r.linkType === v ? 'on' : ''}"><input type="radio" name="tool-link-type" value="${v}" ${r.linkType === v ? 'checked' : ''} />${t(k)}</label>`).join('')}
+              </div>
+              <div class="field-hint">${t('toolActiveHint')}</div>
+            </div>
+            <div class="form-actions">
+              <button class="btn primary" id="tool-apply2">${editOrig ? t('save') : t('add')}</button>
+            </div>
+          </div>
+        </aside>
+      </div>`;
+    box.querySelector('#tool-back').addEventListener('click', () => { if (dirty && !confirm(t('discardLeave'))) return; dirty = false; editing = null; drawList(); });
+    box.querySelectorAll('[data-tf]').forEach((inp) => inp.addEventListener('input', () => {
+      r[inp.dataset.tf] = inp.value; dirty = true; setSaveState(t('unsaved'), 'warn');
+    }));
+    box.querySelectorAll('input[name="tool-link-type"]').forEach((inp) => inp.addEventListener('change', () => {
+      r.linkType = inp.value; dirty = true;
+      box.querySelectorAll('.type-choice label').forEach((l) => l.classList.toggle('on', l.querySelector('input').checked));
+      setSaveState(t('unsaved'), 'warn');
+    }));
+    const apply = () => {
+      const data = {};
+      box.querySelectorAll('[data-tf]').forEach((inp) => {
+        const k = inp.dataset.tf;
+        data[k] = k === 'categories' ? inp.value.split(',').map((x) => x.trim()).filter(Boolean) : inp.value;
+      });
+      data.linkType = r.linkType;
+      if (!data.slug.trim()) { setSaveState(t('toolSlugRequired', { name: data.name }), 'err'); return; }
+      if (!data.name.trim()) { setSaveState(t('toolNameRequired', { slug: data.slug }), 'err'); return; }
+      if (rows.some((x, i) => i !== editIndex && x.slug === data.slug)) { setSaveState(t('linkSlugDup', { slug: data.slug }), 'err'); return; }
+      const type = data.linkType;
+      const active = data[type === 'review' ? 'reviewUrl' : type === 'affiliate' ? 'affiliateUrl' : 'officialUrl'];
+      if (!String(active || '').trim()) {
+        setSaveState(t('toolLinkEmpty', { type: t(type === 'review' ? 'toolReviewShort' : type === 'affiliate' ? 'toolAffiliateShort' : 'toolOfficialShort') }), 'err');
+        return;
+      }
+      Object.assign(editing, data);
+      editing.href = String(active).trim();
+      editing.hrefType = type;
+      const goto = String(data.affiliateUrl || '').trim().match(/^\/goto\/([^/]+)\/?$/);
+      if (goto) editing.affiliateSlug = goto[1];
+      else delete editing.affiliateSlug;
+      for (const k of ['officialUrl', 'affiliateUrl', 'reviewUrl']) if (!String(editing[k] || '').trim()) delete editing[k];
+      if (editIndex >= 0) rows[editIndex] = editing; else rows.push(editing);
+      editing = null; markDirty(); drawList();
+    };
+    box.querySelector('#tool-apply').addEventListener('click', apply);
+    box.querySelector('#tool-apply2').addEventListener('click', apply);
+  }
+
   function markDirty() { dirty = true; setSaveState(t('unsaved'), 'warn'); }
   async function save() {
     for (const r of rows) {
-      if (!r.slug.trim()) { setSaveState(`slug 不能为空：${r.name || '(无名称)'}`, 'err'); return; }
-      if (!r.name.trim()) { setSaveState(`${t('toolName')} 不能为空：${r.slug}`, 'err'); return; }
+      if (!r.slug.trim()) { setSaveState(t('toolSlugRequired', { name: r.name || '—' }), 'err'); return; }
+      if (!r.name.trim()) { setSaveState(t('toolNameRequired', { slug: r.slug }), 'err'); return; }
     }
     try {
       setSaveState(t('saving'), '');
-      const res = await api('/api/admin/tools', { method: 'PUT', body: JSON.stringify({ ...rest, tools: rows }) });
+      const cleaned = rows.map((r) => {
+        const c = { ...r };
+        for (const k of ['officialUrl', 'affiliateUrl', 'reviewUrl']) if (!String(c[k] || '').trim()) delete c[k];
+        return c;
+      });
+      const res = await api('/api/admin/tools', { method: 'PUT', body: JSON.stringify({ ...rest, tools: cleaned }) });
       dirty = false;
       setSaveState(t('saved') + ' · ' + res.tools, 'ok');
-      document.getElementById('tool-save').disabled = true;
+      const btn = box.querySelector('#tool-save'); if (btn) btn.disabled = true;
     } catch (e) { setSaveState(e.message, 'err'); }
+  }
+  drawList();
+}
+
+// ---------------- 页面（src/content/pages/*.md） ----------------
+
+function pageMakeMd(data, body) {
+  const order = ['title', 'description', 'lead', 'template', 'crumb', 'path', 'component'];
+  const keys = [...order.filter((k) => k in data), ...Object.keys(data).filter((k) => !order.includes(k) && k !== 'draft')];
+  const lines = [];
+  for (const key of keys) {
+    const v = data[key];
+    if (v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length)) continue;
+    lines.push(`${key}: ${JSON.stringify(v)}`);
+  }
+  return `---\n${lines.join('\n')}\n---\n\n${String(body || '').replace(/^\n+/, '').replace(/\s*$/, '')}\n`;
+}
+
+async function renderPages(box, data) {
+  let pages = data.pages || [];
+  let query = '';
+  let current = null;
+  let mode = 'preview';
+
+  function drawList() {
+    const shown = query ? pages.filter((p) => (p.slug + p.title + (p.template || '')).toLowerCase().includes(query.toLowerCase())) : pages;
+    const info = paginate('pages', shown);
+    box.innerHTML = `
+      <div class="toolbar">
+        <input class="search" id="page-search" placeholder="${t('filterTitleSlug')}" value="${esc(query)}" />
+        <button class="btn-mini primary" id="page-new">+ ${t('newPage')}</button>
+        <span class="count">${shown.length} / ${pages.length}</span>
+      </div>
+      <div class="card"><table class="data-table"><thead><tr>
+        <th>${t('articleTitle')}</th><th>slug</th><th>${t('pageTemplate')}</th><th>${t('actions')}</th>
+      </tr></thead><tbody>${info.slice.map((p) => `<tr data-slug="${esc(p.slug)}">
+        <td>${esc(p.title)}</td><td><code>${esc(p.slug)}</code></td><td>${esc(p.template || '—')}</td>
+        <td class="nowrap actions"><button class="btn-mini" data-act="edit">${t('edit')}</button><button class="btn-mini danger" data-act="del">${t('delete')}</button></td>
+      </tr>`).join('')}</tbody></table></div>
+      ${pagerHtml('pages', info, query ? t('filteredNote', { count: pages.length }) : '')}`;
+    bindPager(box, 'pages', drawList);
+    const search = document.getElementById('page-search');
+    search.addEventListener('input', () => {
+      query = search.value; pageState.pages = 1; const pos = search.selectionStart;
+      drawList();
+      const s2 = document.getElementById('page-search'); s2.focus(); s2.setSelectionRange(pos, pos);
+    });
+    document.getElementById('page-new').addEventListener('click', () => openEditor(null));
+    box.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', async () => {
+      const slug = b.closest('tr').dataset.slug;
+      if (b.dataset.act === 'edit') return openEditor(slug);
+      if (!confirm(`${t('delete')} ${slug}?`)) return;
+      try {
+        await api('/api/admin/pages', { method: 'DELETE', body: JSON.stringify({ slug }) });
+        pages = pages.filter((p) => p.slug !== slug); setSaveState(t('saved'), 'ok'); drawList();
+      } catch (e) { setSaveState(e.message, 'err'); }
+    }));
+  }
+
+  async function openEditor(slug) {
+    let md = '';
+    if (slug) {
+      try { md = (await api('/api/admin/pages?slug=' + encodeURIComponent(slug))).md; }
+      catch (e) { setSaveState(e.message, 'err'); return; }
+    } else {
+      md = pageMakeMd({ title: '', description: '', template: 'standard', crumb: '', lead: '', path: '', component: '' }, '');
+    }
+    let parsed;
+    try { parsed = artParse(md); }
+    catch (e) { setSaveState(e.message, 'err'); return; }
+    current = { slug: slug || '', source: slug ? 'repo' : 'none', data: parsed.data, body: parsed.body };
+    mode = parsed.body.trim() ? 'preview' : 'source';
+    drawEditor();
+  }
+
+  function drawEditor() {
+    const d = current.data;
+    const fields = [
+      ['title', t('articleTitle')], ['slug', t('articleSlug')], ['description', t('description')],
+      ['lead', t('pageLead')], ['template', t('pageTemplate')], ['crumb', t('pageCrumb')],
+      ['path', t('pagePath')], ['component', t('pageComponent')],
+    ];
+    const sideFields = fields.filter(([key]) => key !== 'title');
+    box.innerHTML = `
+      <div class="art-head">
+        <button class="btn-mini" id="page-back">← ${t('backList')}</button>
+        <span class="badge">${esc(current.slug || t('newPage'))}</span>
+        <span class="spacer"></span>
+        <button class="btn primary" id="page-save">${t('save')}</button>
+      </div>
+      <div class="art-grid">
+        <div class="art-main">
+          <div class="card art-fields">
+            <div class="art-field"><label>${t('articleTitle')}</label>
+              <input id="page-title" data-page="title" value="${esc(d.title || '')}" /></div>
+          </div>
+          <div class="art-body-card">
+            <div class="art-body-head">
+              <div class="art-modes">
+                <button class="chip ${mode === 'preview' ? 'active' : ''}" data-mode="preview">${t('preview')}</button>
+                <button class="chip ${mode === 'source' ? 'active' : ''}" data-mode="source">${t('source')}</button>
+              </div>
+            </div>
+            <div id="page-body-box"></div>
+          </div>
+        </div>
+        <aside class="art-side">
+          <div class="card art-fields">${sideFields.map(([key, label]) => `<div class="art-field"><label>${esc(label)}</label><input data-page="${key}" value="${esc(key === 'slug' ? current.slug : (d[key] || ''))}" /></div>`).join('')}</div>
+        </aside>
+      </div>`;
+    function drawBody() {
+      const el = document.getElementById('page-body-box');
+      if (mode === 'source') el.innerHTML = `<textarea id="page-body" class="art-body-input" rows="22" placeholder="${t('pageBodyPlaceholder')}">${esc(current.body)}</textarea>`;
+      else el.innerHTML = `<div class="card art-preview">${current.body.trim() ? renderMarkdown(current.body) : `<div class="empty small">${t('body')}</div>`}</div>`;
+      const ta = document.getElementById('page-body');
+      if (ta) ta.addEventListener('input', () => { dirty = true; setSaveState(t('unsaved'), 'warn'); });
+    }
+    drawBody();
+    box.querySelectorAll('[data-page]').forEach((inp) => inp.addEventListener('input', () => {
+      dirty = true; setSaveState(t('unsaved'), 'warn');
+    }));
+    box.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => {
+      if (mode === 'source') current.body = document.getElementById('page-body').value;
+      mode = b.dataset.mode;
+      box.querySelectorAll('[data-mode]').forEach((x) => x.classList.toggle('active', x.dataset.mode === mode));
+      drawBody();
+    }));
+    document.getElementById('page-back').addEventListener('click', () => { if (dirty && !confirm(t('discardLeave'))) return; dirty = false; drawList(); });
+    document.getElementById('page-save').addEventListener('click', async () => {
+      const vals = {};
+      box.querySelectorAll('[data-page]').forEach((inp) => { vals[inp.dataset.page] = inp.value; });
+      const slug = String(vals.slug || '').trim();
+      if (!slug) { setSaveState(t('slugRequired'), 'err'); return; }
+      const dataOut = { ...current.data };
+      for (const [key] of fields) if (key !== 'slug') dataOut[key] = vals[key];
+      const body = mode === 'source' ? document.getElementById('page-body').value : current.body;
+      try {
+        setSaveState(t('saving'), '');
+        const res = await api('/api/admin/pages', { method: 'POST', body: JSON.stringify({ slug, md: pageMakeMd(dataOut, body) }) });
+        current.slug = res.slug; current.body = body; dirty = false;
+        const idx = pages.findIndex((p) => p.slug === slug);
+        const row = { slug, title: dataOut.title || slug, template: dataOut.template || '' };
+        if (idx >= 0) pages[idx] = row; else pages.push(row);
+        setSaveState(t('pageSaved'), 'ok');
+      } catch (e) { setSaveState(e.message, 'err'); }
+    });
+  }
+  drawList();
+}
+
+// ---------------- 站点信息（site.ts · SITE） ----------------
+
+async function renderSite(box, item, data) {
+  const values = { ...data.values };
+  function draw() {
+    box.innerHTML = `
+      <div class="card"><div class="art-fields">
+        ${(item.fields || []).map((f) => {
+          const label = pick(f, 'labelEn', 'label');
+          if (f.type === 'textarea') return `<div class="art-field"><label>${esc(label)}</label><textarea data-site="${esc(f.key)}" rows="4">${esc(values[f.key] || '')}</textarea></div>`;
+          return `<div class="art-field"><label>${esc(label)}</label><input data-site="${esc(f.key)}" value="${esc(values[f.key] || '')}" /></div>`;
+        }).join('')}
+      </div></div>
+      <div class="toolbar" style="margin-top:14px"><button class="btn primary" id="site-save">${t('save')}</button></div>`;
+    box.querySelectorAll('[data-site]').forEach((inp) => inp.addEventListener('input', () => {
+      values[inp.dataset.site] = inp.value;
+      dirty = true; setSaveState(t('unsaved'), 'warn');
+    }));
+    document.getElementById('site-save').addEventListener('click', async () => {
+      try {
+        setSaveState(t('saving'), '');
+        await api('/api/admin/site', { method: 'PUT', body: JSON.stringify({ values }) });
+        dirty = false; setSaveState(t('siteSaved'), 'ok');
+      } catch (e) { setSaveState(e.message, 'err'); }
+    });
+  }
+  draw();
+}
+
+// ---------------- 页头（site.ts · NAV） ----------------
+
+async function renderHeader(box, data) {
+  let seq = 0;
+  const toRows = (nodes, parentId = null, out = []) => {
+    for (const n of nodes) {
+      const row = { _id: ++seq, _parentId: parentId, label: n.label || '', href: n.href || '', hot: Boolean(n.hot) };
+      out.push(row);
+      toRows(n.children || [], row._id, out);
+    }
+    return out;
+  };
+  let rows = toRows(data.nav || []);
+  const find = (id) => rows.find((r) => r._id === id);
+  function chainOf(row) {
+    const chain = [];
+    let cur = row, guard = 0;
+    while (cur && guard++ < 100) { chain.unshift(cur); cur = find(cur._parentId); }
+    return chain;
+  }
+  function descendants(row) {
+    const out = [];
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const r of rows) {
+        if (out.includes(r) || r === row) continue;
+        if (r._parentId === row._id || out.some((x) => x._id === r._parentId)) { out.push(r); changed = true; }
+      }
+    }
+    return out;
+  }
+  function buildTree() {
+    const nodes = new Map(rows.map((r) => [r._id, { label: r.label.trim(), href: r.href.trim(), hot: Boolean(r.hot), children: [] }]));
+    const root = [];
+    for (const r of rows) {
+      const node = nodes.get(r._id);
+      const p = r._parentId ? nodes.get(r._parentId) : null;
+      if (p) p.children.push(node); else root.push(node);
+    }
+    const prune = (list) => list.map((n) => { if (n.children.length) n.children = prune(n.children); else delete n.children; return n; });
+    return prune(root);
+  }
+  function markDirty() { dirty = true; setSaveState(t('unsaved'), 'warn'); const b = document.getElementById('header-save'); if (b) b.disabled = false; }
+  function draw() {
+    box.innerHTML = `
+      <div class="toolbar">
+        <button class="btn-mini primary" id="header-add">+ ${t('headerAdd')}</button>
+        <button class="btn primary" id="header-save" disabled>${t('saveAll')}</button>
+        <span class="count">${rows.length}</span>
+      </div>
+      <div class="hint">${t('headerSaved')}</div>
+      <div class="card"><table class="data-table"><thead><tr>
+        <th>${t('headerLabel')}</th><th>${t('headerHref')}</th><th>${t('headerHot')}</th><th>${t('actions')}</th>
+      </tr></thead><tbody>${rows.map((r) => {
+        const chain = chainOf(r);
+        const sibs = rows.filter((x) => x._parentId === r._parentId);
+        const sibAt = sibs.indexOf(r);
+        return `<tr data-id="${r._id}">
+          <td><div style="padding-left:${(chain.length - 1) * 20}px">${chain.length > 1 ? '<span class="sub">└ </span>' : ''}
+            <span class="row-name" style="display:inline">${esc(r.label || '—')}</span></div></td>
+          <td class="sub">${esc(r.href)}</td>
+          <td>${r.hot ? '<span class="badge">HOT</span>' : '—'}</td>
+          <td class="nowrap actions">
+            <button class="btn-mini" data-act="edit">${t('edit')}</button>
+            <button class="btn-mini" data-act="up" ${sibAt <= 0 ? 'disabled' : ''}>↑</button><button class="btn-mini" data-act="down" ${sibAt >= sibs.length - 1 ? 'disabled' : ''}>↓</button>
+            <button class="btn-mini" data-act="child">${t('catChildShort')}</button>
+            <button class="btn-mini danger" data-act="del">${t('delete')}</button>
+          </td></tr>`;
+      }).join('')}</tbody></table></div>`;
+    document.getElementById('header-add').addEventListener('click', () => {
+      const row = { _id: ++seq, _parentId: null, label: '', href: '', hot: false };
+      rows.push(row); markDirty(); drawHeaderEditor(row);
+    });
+    document.getElementById('header-save').addEventListener('click', save);
+    box.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', () => {
+      const row = find(Number(b.closest('tr').dataset.id));
+      const act = b.dataset.act;
+      if (act === 'edit') return drawHeaderEditor(row);
+      if (act === 'del') {
+        if (!confirm(t('catDeleteConfirm'))) return;
+        const gone = new Set([row._id, ...descendants(row).map((x) => x._id)]);
+        rows = rows.filter((r) => !gone.has(r._id));
+      } else if (act === 'child') {
+        const child = { _id: ++seq, _parentId: row._id, label: '', href: '', hot: false };
+        rows.push(child); markDirty(); drawHeaderEditor(child); return;
+      } else {
+        const sibs = rows.filter((r) => r._parentId === row._parentId);
+        const target = sibs[sibs.indexOf(row) + (act === 'up' ? -1 : 1)];
+        if (!target) return;
+        const mine = [row, ...descendants(row)], theirs = [target, ...descendants(target)];
+        const positions = [...mine, ...theirs].map((x) => rows.indexOf(x)).sort((a, c) => a - c);
+        const ordered = act === 'up' ? [...theirs, ...mine] : [...mine, ...theirs];
+        positions.forEach((pos, i) => { rows[pos] = ordered[i]; });
+      }
+      markDirty(); draw();
+    }));
+  }
+  function drawHeaderEditor(row) {
+    const options = rows.filter((c) => c !== row && !descendants(row).includes(c)).map((c) =>
+      `<option value="${c._id}" ${c._id === row._parentId ? 'selected' : ''}>${esc(chainOf(c).map((x) => x.label || '—').join(' › '))}</option>`).join('');
+    box.innerHTML = `
+      <div class="detail-head"><button class="btn-mini" id="nav-back">← ${t('backList')}</button>
+        <h2>${esc(row.label || t('headerAdd'))}</h2>
+        <span class="badge">${esc(t('headerHref'))}</span>
+        <span class="spacer"></span>
+        <button class="btn primary" id="nav-done">${t('save')}</button></div>
+      <div class="card art-fields">
+        <div class="art-field"><label>${t('headerLabel')}</label><input data-hf="label" value="${esc(row.label)}" /></div>
+        <div class="art-field"><label>${t('headerHref')}</label><input data-hf="href" value="${esc(row.href)}" />
+          <div class="field-hint">${t('headerSaved')}</div></div>
+        <div class="art-field"><label>${t('catParent')}</label>
+          <select data-hf="parent"><option value="" ${!row._parentId ? 'selected' : ''}>${t('catTopLevel')}</option>${options}</select></div>
+        <div class="art-checks"><label><input type="checkbox" data-hf="hot" ${row.hot ? 'checked' : ''} /> ${t('headerHot')}</label></div>
+      </div>`;
+    box.querySelector('#nav-back').addEventListener('click', draw);
+    box.querySelector('#nav-done').addEventListener('click', async () => { await save(); draw(); });
+    box.querySelectorAll('[data-hf]').forEach((inp) => inp.addEventListener(inp.type === 'checkbox' || inp.tagName === 'SELECT' ? 'change' : 'input', () => {
+      const f = inp.dataset.hf;
+      if (f === 'parent') row._parentId = inp.value ? Number(inp.value) : null;
+      else if (f === 'hot') row.hot = inp.checked;
+      else row[f] = inp.value;
+      markDirty();
+    }));
+  }
+  async function save() {
+    for (const r of rows) {
+      if (!r.label.trim() || !r.href.trim()) { setSaveState(t('headerLabel') + ' / ' + t('headerHref'), 'err'); return; }
+    }
+    try {
+      setSaveState(t('saving'), '');
+      await api('/api/admin/nav', { method: 'PUT', body: JSON.stringify({ nav: buildTree() }) });
+      dirty = false; setSaveState(t('headerSaved'), 'ok');
+      const btn = document.getElementById('header-save'); if (btn) btn.disabled = true;
+    } catch (e) { setSaveState(e.message, 'err'); }
+  }
+  draw();
+}
+
+// ---------------- 页脚（site.ts · FOOTER_COLUMNS / SOCIALS） ----------------
+
+async function renderFooter(box, data) {
+  const linksToText = (links) => (links || []).map((l) => `${l.label} | ${l.href}`).join('\n');
+  const textToLinks = (text) => String(text || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line) => {
+    const i = line.indexOf('|');
+    return i < 0 ? { label: line.trim(), href: '' } : { label: line.slice(0, i).trim(), href: line.slice(i + 1).trim() };
+  });
+  const socialsToText = (list) => (list || []).map((s) => `${s.label} | ${s.href} | ${s.icon || ''} | ${s.size || 22} | ${s.type || 'img'}`).join('\n');
+  const textToSocials = (text) => String(text || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line) => {
+    const p = line.split('|').map((x) => x.trim());
+    return { label: p[0] || '', href: p[1] || '', icon: p[2] || undefined, size: Number(p[3]) || 22, type: p[4] === 'rss' ? 'rss' : 'img' };
+  });
+  let columns = (data.columns || []).map((c) => ({
+    title: c.title || '',
+    links: (c.links || []).map((l) => ({ label: l.label || '', href: l.href || '' })),
+  }));
+  let socials = (data.socials || []).map((s) => ({
+    label: s.label || '', href: s.href || '', icon: s.icon || '', size: Number(s.size) || 22, type: s.type || 'img',
+  }));
+  let editing = null; // { kind: 'column'|'social', i }
+  function markDirty() { dirty = true; setSaveState(t('unsaved'), 'warn'); const b = document.getElementById('foot-save'); if (b) b.disabled = false; }
+  function draw() {
+    box.innerHTML = `
+      <div class="toolbar"><button class="btn-mini primary" id="foot-add">+ ${t('footAdd')}</button>
+        <button class="btn-mini" id="foot-social-add">+ ${t('footSocialAdd')}</button>
+        <button class="btn primary" id="foot-save" ${dirty ? '' : 'disabled'}>${t('saveAll')}</button></div>
+      <div class="card">
+        <div class="section-title">${t('footColumns')}</div>
+        ${columns.map((c, i) => `<div class="toolbar" style="margin:0;padding:11px 18px;border-bottom:1px solid var(--border-soft)">
+          <span class="row-name">${esc(c.title || '—')}</span>
+          <span class="sub">${t('footLinkCount', { count: c.links.length })}</span>
+          <span class="spacer" style="flex:1"></span>
+          <button class="btn-mini" data-col-edit="${i}">${t('edit')}</button>
+          <button class="btn-mini danger" data-del-col="${i}">${t('delete')}</button>
+        </div>`).join('') || `<div class="table-empty">${t('blockEmpty')}</div>`}
+      </div>
+      <div class="card" style="margin-top:14px">
+        <div class="section-title">${t('footSocials')}</div>
+        ${socials.map((s, i) => `<div class="toolbar" style="margin:0;padding:11px 18px;border-bottom:1px solid var(--border-soft)">
+          <span class="row-name">${esc(s.label || '—')}</span><span class="sub">${esc(s.href)}</span>
+          <span class="spacer" style="flex:1"></span>
+          <button class="btn-mini" data-social-edit="${i}">${t('edit')}</button>
+          <button class="btn-mini danger" data-social-del="${i}">${t('delete')}</button>
+        </div>`).join('') || `<div class="table-empty">${t('blockEmpty')}</div>`}
+      </div>`;
+    box.querySelector('#foot-add').addEventListener('click', () => {
+      columns.push({ title: '', links: [] }); markDirty(); drawColEditor(columns.length - 1);
+    });
+    box.querySelector('#foot-social-add').addEventListener('click', () => {
+      socials.push({ label: '', href: '', icon: '', size: 22, type: 'img' }); markDirty(); drawSocialEditor(socials.length - 1);
+    });
+    box.querySelector('#foot-save').addEventListener('click', save);
+    box.querySelectorAll('[data-col-edit]').forEach((b) => b.addEventListener('click', () => drawColEditor(Number(b.dataset.colEdit))));
+    box.querySelectorAll('[data-del-col]').forEach((b) => b.addEventListener('click', () => { columns.splice(Number(b.dataset.delCol), 1); markDirty(); draw(); }));
+    box.querySelectorAll('[data-social-edit]').forEach((b) => b.addEventListener('click', () => drawSocialEditor(Number(b.dataset.socialEdit))));
+    box.querySelectorAll('[data-social-del]').forEach((b) => b.addEventListener('click', () => { socials.splice(Number(b.dataset.socialDel), 1); markDirty(); draw(); }));
+  }
+  function drawColEditor(i) {
+    const c = columns[i];
+    box.innerHTML = `
+      <div class="detail-head"><button class="btn-mini" id="foot-back">← ${t('backList')}</button>
+        <h2>${esc(c.title || t('footColumnTitle'))}</h2>
+        <span class="spacer"></span><button class="btn primary" id="foot-done">${t('save')}</button></div>
+      <div class="card art-fields"><div class="art-field"><label>${t('footColumnTitle')}</label><input id="foot-title" value="${esc(c.title)}" /></div></div>
+      <div class="card">
+        <div class="section-title">${t('footLinks')}<button class="btn-mini" id="foot-link-add">+ ${t('add')}</button></div>
+        ${c.links.map((l, n) => `<div class="link-edit-row">
+          <div class="art-field"><label>${t('headerLabel')}</label><input data-link-label="${n}" value="${esc(l.label)}" /></div>
+          <div class="art-field"><label>${t('headerHref')}</label><input data-link-href="${n}" value="${esc(l.href)}" /></div>
+          <button class="btn-mini danger" data-link-del="${n}">${t('delete')}</button></div>`).join('') || `<div class="table-empty">${t('blockEmpty')}</div>`}
+      </div>`;
+    box.querySelector('#foot-back').addEventListener('click', draw);
+    box.querySelector('#foot-done').addEventListener('click', async () => { await save(); draw(); });
+    box.querySelector('#foot-title').addEventListener('input', (e) => { c.title = e.target.value; markDirty(); });
+    box.querySelector('#foot-link-add').addEventListener('click', () => { c.links.push({ label: '', href: '' }); markDirty(); drawColEditor(i); });
+    box.querySelectorAll('[data-link-label]').forEach((inp) => inp.addEventListener('input', () => { c.links[Number(inp.dataset.linkLabel)].label = inp.value; markDirty(); }));
+    box.querySelectorAll('[data-link-href]').forEach((inp) => inp.addEventListener('input', () => { c.links[Number(inp.dataset.linkHref)].href = inp.value; markDirty(); }));
+    box.querySelectorAll('[data-link-del]').forEach((b) => b.addEventListener('click', () => { c.links.splice(Number(b.dataset.linkDel), 1); markDirty(); drawColEditor(i); }));
+  }
+  function drawSocialEditor(i) {
+    const s = socials[i];
+    box.innerHTML = `
+      <div class="detail-head"><button class="btn-mini" id="foot-back">← ${t('backList')}</button>
+        <h2>${esc(s.label || t('footSocialAdd'))}</h2>
+        <span class="spacer"></span><button class="btn primary" id="foot-done">${t('save')}</button></div>
+      <div class="card art-fields">
+        <div class="art-field"><label>${t('headerLabel')}</label><input data-sf="label" value="${esc(s.label)}" /></div>
+        <div class="art-field"><label>${t('headerHref')}</label><input data-sf="href" value="${esc(s.href)}" /></div>
+        <div class="art-field"><label>${t('toolIcon')}</label><input data-sf="icon" value="${esc(s.icon)}" /></div>
+        <div class="art-field"><label>Size</label><input data-sf="size" type="number" value="${esc(s.size)}" /></div>
+        <div class="art-field"><label>Type</label><select data-sf="type"><option value="img" ${s.type !== 'rss' ? 'selected' : ''}>img</option><option value="rss" ${s.type === 'rss' ? 'selected' : ''}>rss</option></select></div>
+      </div>`;
+    box.querySelector('#foot-back').addEventListener('click', draw);
+    box.querySelector('#foot-done').addEventListener('click', async () => { await save(); draw(); });
+    box.querySelectorAll('[data-sf]').forEach((inp) => inp.addEventListener(inp.tagName === 'SELECT' ? 'change' : 'input', () => {
+      s[inp.dataset.sf] = inp.dataset.sf === 'size' ? Number(inp.value) || 22 : inp.value; markDirty();
+    }));
+  }
+  async function save() {
+    try {
+      setSaveState(t('saving'), '');
+      await api('/api/admin/footer', { method: 'PUT', body: JSON.stringify({
+        columns: columns.map((c) => ({ title: c.title.trim(), links: c.links.map((l) => ({ label: l.label.trim(), href: l.href.trim() })) })),
+        socials: socials.map((s) => ({ label: s.label.trim(), href: s.href.trim(), icon: s.icon || undefined, size: Number(s.size) || 22, type: s.type === 'rss' ? 'rss' : 'img' })),
+      }) });
+      dirty = false; setSaveState(t('footSaved'), 'ok');
+      const btn = box.querySelector('#foot-save'); if (btn) btn.disabled = true;
+    } catch (e) { setSaveState(e.message, 'err'); }
+  }
+  draw();
+}
+
+// ---------------- 区块管理器（promos.ts，区块定义来自清单） ----------------
+
+async function renderBlocks(box, data) {
+  let blocks = (data.blocks || []).map((b) => ({ ...b, value: JSON.parse(JSON.stringify(b.value)) }));
+  let tab = blocks[0]?.slug;
+  function current() { return blocks.find((b) => b.slug === tab); }
+  function markDirty() { dirty = true; setSaveState(t('unsaved'), 'warn'); const b = document.getElementById('block-save'); if (b) b.disabled = false; }
+  function draw() {
+    box.innerHTML = `
+      <div class="toolbar">
+        ${blocks.map((b) => `<button class="chip ${b.slug === tab ? 'active' : ''}" data-tab="${esc(b.slug)}">${esc(pick(b, 'nameEn', 'name'))}</button>`).join('')}
+        <button class="btn primary" id="block-save" disabled>${t('saveAll')}</button>
+      </div>
+      <div class="hint">${t('blockSaved')} · <code>${esc(current()?.file || '')}</code></div>
+      <div id="block-body"></div>`;
+    box.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => {
+      if (dirty && !confirm(t('discardLeave'))) return;
+      tab = b.dataset.tab; dirty = false; draw();
+    }));
+    document.getElementById('block-save').addEventListener('click', save);
+    const block = current();
+    if (!block) return;
+    const body = document.getElementById('block-body');
+    if (block.kind === 'list') {
+      const rows = Array.isArray(block.value) ? block.value : [];
+      const labelOf = (r) => String(r.title || r.name || r.label || r.text || r.linkText || r.image || r.link || r.slug || '—').slice(0, 50);
+      body.innerHTML = `
+        <div class="toolbar"><button class="btn-mini primary" id="block-add">+ ${t('blockAdd')}</button><span class="count">${rows.length}</span></div>
+        ${rows.length ? `<div class="card">${rows.map((r, i) => `
+          <div class="toolbar" style="margin:0;padding:10px 18px;border-bottom:1px solid var(--border-soft)">
+            <span class="row-name">${esc(labelOf(r))}</span>
+            <span class="spacer" style="flex:1"></span>
+            <button class="btn-mini" data-edit="${i}">${t('edit')}</button>
+            <button class="btn-mini" data-up="${i}" ${i === 0 ? 'disabled' : ''}>↑</button>
+            <button class="btn-mini" data-down="${i}" ${i === rows.length - 1 ? 'disabled' : ''}>↓</button>
+            <button class="btn-mini danger" data-del="${i}">${t('delete')}</button>
+          </div>`).join('')}</div>` : `<div class="card"><div class="empty small">${t('blockEmpty')}</div></div>`}`;
+      document.getElementById('block-add').addEventListener('click', () => {
+        const row = {}; for (const f of block.fields) row[f.key] = f.type === 'checkbox' ? false : f.type === 'number' ? 0 : '';
+        block.value.push(row); markDirty(); drawBlockItem(block, block.value.length - 1);
+      });
+      body.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => drawBlockItem(block, Number(b.dataset.edit))));
+      body.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => { block.value.splice(Number(b.dataset.del), 1); markDirty(); draw(); }));
+      body.querySelectorAll('[data-up],[data-down]').forEach((b) => b.addEventListener('click', () => {
+        const i = Number(b.dataset.up ?? b.dataset.down);
+        const j = b.dataset.up !== undefined ? i - 1 : i + 1;
+        [block.value[i], block.value[j]] = [block.value[j], block.value[i]];
+        markDirty(); draw();
+      }));
+    } else {
+      body.innerHTML = `<div class="card"><div class="art-fields">${block.fields.map((f) => {
+        const label = esc(pick(f, 'labelEn', 'label'));
+        const v = block.value[f.key];
+        if (f.type === 'checkbox') return `<div class="art-field"><label><input type="checkbox" data-f="${esc(f.key)}" ${v ? 'checked' : ''} /> ${label}</label></div>`;
+        if (f.type === 'textarea') return `<div class="art-field"><label>${label}</label><textarea data-f="${esc(f.key)}" rows="3">${esc(v ?? '')}</textarea></div>`;
+        return `<div class="art-field"><label>${label}</label><input data-f="${esc(f.key)}" type="${f.type === 'number' ? 'number' : 'text'}" value="${esc(v ?? '')}" /></div>`;
+      }).join('')}</div></div>`;
+      body.querySelectorAll('[data-f]').forEach((inp) => inp.addEventListener(inp.type === 'checkbox' ? 'change' : 'input', () => {
+        block.value[inp.dataset.f] = inp.type === 'checkbox' ? inp.checked : (inp.type === 'number' ? Number(inp.value) || 0 : inp.value);
+        markDirty();
+      }));
+    }
+  }
+  function drawBlockItem(block, i) {
+    const row = block.value[i];
+    box.innerHTML = `
+      <div class="detail-head"><button class="btn-mini" id="bi-back">← ${t('backList')}</button>
+        <h2>${esc(pick(block, 'nameEn', 'name'))}</h2>
+        <span class="spacer"></span>
+        <button class="btn primary" id="bi-save">${t('save')}</button></div>
+      <div class="card art-fields">${block.fields.map((f) => {
+        const label = esc(pick(f, 'labelEn', 'label'));
+        if (f.type === 'checkbox') return `<div class="art-field"><label><input data-bf="${esc(f.key)}" type="checkbox" ${row[f.key] ? 'checked' : ''} /> ${label}</label></div>`;
+        if (f.type === 'textarea' || String(row[f.key] ?? '').length > 60)
+          return `<div class="art-field"><label>${label}</label><textarea data-bf="${esc(f.key)}" rows="3">${esc(row[f.key] ?? '')}</textarea></div>`;
+        return `<div class="art-field"><label>${label}</label><input data-bf="${esc(f.key)}" type="${f.type === 'number' ? 'number' : 'text'}" value="${esc(row[f.key] ?? '')}" /></div>`;
+      }).join('')}</div>`;
+    box.querySelector('#bi-back').addEventListener('click', draw);
+    box.querySelector('#bi-save').addEventListener('click', async () => { await save(); draw(); });
+    box.querySelectorAll('[data-bf]').forEach((inp) => inp.addEventListener(inp.type === 'checkbox' ? 'change' : 'input', () => {
+      row[inp.dataset.bf] = inp.type === 'checkbox' ? inp.checked : (inp.type === 'number' ? Number(inp.value) || 0 : inp.value);
+      markDirty();
+    }));
+  }
+  async function save() {
+    const block = current();
+    if (!block) return;
+    try {
+      setSaveState(t('saving'), '');
+      await api('/api/admin/blocks', { method: 'PUT', body: JSON.stringify({ slug: block.slug, value: block.value }) });
+      dirty = false; setSaveState(t('blockSaved'), 'ok');
+      const btn = document.getElementById('block-save'); if (btn) btn.disabled = true;
+    } catch (e) { setSaveState(e.message, 'err'); }
+  }
+  draw();
+}
+
+// ---------------- 分类（一个菜单，类目树 + 标签两个 tab） ----------------
+
+async function renderTaxonomy(box, data) {
+  let seq = 0;
+  const blank = (parentId = null) => ({ _id: ++seq, _parentId: parentId, slug: '', name: '', description: '', legacyPath: '', aliases: [], legacyAliases: [] });
+  const toRows = (nodes, parentId = null, out = []) => {
+    for (const n of nodes) {
+      const row = { ...n, _id: ++seq, _parentId: parentId, aliases: n.aliases || [], legacyAliases: n.legacyAliases || [] };
+      out.push(row);
+      toRows(n.children || [], row._id, out);
+    }
+    return out;
+  };
+  let rows = toRows(data.tree || []);
+  let tags = (data.tags || []).map((x) => ({ ...x }));
+  let tab = 'categories';
+  let query = '';
+  let catEdit = null;  // { mode: 'new'|'edit', row, backup }
+  let tagEdit = null;
+
+  const catCounts = {};
+  const tagCounts = {};
+  try {
+    const arts = await api('/api/admin/articles');
+    for (const a of (arts.articles || [])) {
+      if (a.category) catCounts[a.category] = (catCounts[a.category] || 0) + 1;
+      for (const name of (a.tags || [])) tagCounts[name] = (tagCounts[name] || 0) + 1;
+    }
+  } catch { /* 没配文章数据源时只显示 0 */ }
+
+  const find = (id) => rows.find((r) => r._id === id);
+  function chainOf(row) {
+    const chain = [];
+    let cur = row, guard = 0;
+    while (cur && guard++ < 100) { chain.unshift(cur); cur = find(cur._parentId); }
+    return chain;
+  }
+  function descendants(row) {
+    const out = [];
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const r of rows) {
+        if (out.includes(r) || r === row) continue;
+        if (r._parentId === row._id || out.some((x) => x._id === r._parentId)) { out.push(r); changed = true; }
+      }
+    }
+    return out;
+  }
+  function buildTree() {
+    const nodes = new Map(rows.map((r) => [r._id, {
+      slug: String(r.slug || '').trim(), name: String(r.name || '').trim(),
+      description: String(r.description || '').trim() || undefined,
+      legacyPath: String(r.legacyPath || '').trim() || undefined,
+      legacyAliases: r.legacyAliases?.length ? r.legacyAliases : undefined,
+      aliases: r.aliases?.length ? r.aliases : undefined,
+      children: [],
+    }]));
+    const root = [];
+    for (const r of rows) {
+      const node = nodes.get(r._id);
+      const parent = r._parentId ? nodes.get(r._parentId) : null;
+      if (parent) parent.children.push(node); else root.push(node);
+    }
+    const prune = (list) => list.map((n) => {
+      if (n.children.length) n.children = prune(n.children); else delete n.children;
+      for (const k of Object.keys(n)) if (n[k] === undefined) delete n[k];
+      return n;
+    });
+    return prune(root);
+  }
+
+  /** 写回 taxonomy；成功返回 true。列表里的排序 / 删除 / 详情保存都走这里 */
+  async function persist() {
+    for (const r of rows) {
+      if (!String(r.slug || '').trim()) { setSaveState(t('slugRequired') + ' · ' + (r.name || '—'), 'err'); return false; }
+      if (!String(r.name || '').trim()) { setSaveState(t('catName') + ' · ' + r.slug, 'err'); return false; }
+    }
+    for (const tag of tags) {
+      if (!String(tag.name || '').trim() || !String(tag.slug || '').trim()) { setSaveState(t('tagName') + ' / ' + t('tagSlug'), 'err'); return false; }
+    }
+    try {
+      setSaveState(t('saving'), '');
+      const res = await api('/api/admin/taxonomy', { method: 'PUT', body: JSON.stringify({ tree: buildTree(), tags }) });
+      const fresh = await api('/api/admin/taxonomy');
+      seq = 0; rows = toRows(fresh.tree); tags = fresh.tags.map((x) => ({ ...x }));
+      dirty = false;
+      setSaveState(t('catSaved') + ' · ' + res.categories + ' / ' + res.tags, 'ok');
+      return true;
+    } catch (e) { setSaveState(e.message, 'err'); return false; }
+  }
+
+  function draw() {
+    const tabs = [['categories', 'catTree'], ['tags', 'catTags']];
+    box.innerHTML = `
+      <div class="toolbar">
+        ${tabs.map(([v, k]) => `<button class="chip ${tab === v ? 'active' : ''}" data-tab="${v}">${t(k)}</button>`).join('')}
+        <span class="count" id="tax-count"></span>
+      </div>
+      <div id="tax-body"></div>`;
+    box.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => {
+      if (dirty && !confirm(t('discardLeave'))) return;
+      tab = b.dataset.tab; dirty = false; catEdit = null; tagEdit = null; draw();
+    }));
+    if (tab === 'categories') drawCategories(); else drawTags();
+  }
+
+  function drawCategories() {
+    if (catEdit) return drawCatEditor();
+    const shown = query ? rows.filter((r) => {
+      const chain = chainOf(r).map((x) => x.name || x.slug || '').join(' ').toLowerCase();
+      return (chain + ' ' + (r.slug || '')).includes(query.toLowerCase());
+    }) : rows;
+    const info = paginate('tax-cat', shown);
+    document.getElementById('tax-count').textContent = `${shown.length} / ${rows.length}`;
+    document.getElementById('tax-body').innerHTML = `
+      <div class="toolbar">
+        <button class="btn-mini primary" id="cat-add">+ ${t('catAdd')}</button>
+        <input class="search" id="cat-search" placeholder="${t('search')}" value="${esc(query)}" style="margin-left:auto" />
+      </div>
+      <div class="hint">${t('catSaved')} · ${t('slugTip')}</div>
+      <div class="card"><table class="data-table"><thead><tr>
+        <th>${t('catName')}</th><th>${t('catSlug')}</th><th>${t('catArticles')}</th><th>${t('actions')}</th>
+      </tr></thead><tbody>${info.slice.map((r) => {
+        const chain = chainOf(r);
+        const depth = chain.length - 1;
+        const sibs = rows.filter((x) => x._parentId === r._parentId);
+        const sibAt = sibs.indexOf(r);
+        return `<tr data-id="${r._id}">
+          <td><span class="cat-indent" style="padding-left:${depth * 18}px"></span>${depth > 0 ? '<span class="muted-dash">— </span>' : ''}<span class="row-name" style="display:inline">${esc(r.name || '—')}</span></td>
+          <td><code>${esc(r.slug)}</code></td>
+          <td>${catCounts[r.name] || 0}</td>
+          <td class="nowrap"><button class="btn-mini" data-act="edit">${t('edit')}</button>
+            <button class="btn-mini" data-act="child">${t('catChildShort')}</button>
+            <button class="btn-mini" data-act="up" ${sibAt <= 0 ? 'disabled' : ''}>↑</button>
+            <button class="btn-mini" data-act="down" ${sibAt >= sibs.length - 1 ? 'disabled' : ''}>↓</button>
+            <button class="btn-mini danger" data-act="del">${t('delete')}</button></td>
+        </tr>`;
+      }).join('') || `<tr><td colspan="4"><div class="table-empty">${t('catAddForm')}</div></td></tr>`}</tbody></table></div>
+      ${pagerHtml('tax-cat', info, query ? t('filteredNote', { count: rows.length }) : '')}`;
+    bindPager(box, 'tax-cat', drawCategories);
+    const search = document.getElementById('cat-search');
+    search.addEventListener('input', () => {
+      query = search.value; pageState['tax-cat'] = 1;
+      const pos = search.selectionStart;
+      drawCategories();
+      const s2 = document.getElementById('cat-search');
+      s2.focus(); s2.setSelectionRange(pos, pos);
+    });
+    document.getElementById('cat-add').addEventListener('click', () => {
+      catEdit = { mode: 'new', row: blank() }; drawCatEditor();
+    });
+    box.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', async () => {
+      const row = find(Number(b.closest('tr').dataset.id));
+      const act = b.dataset.act;
+      if (act === 'edit') { catEdit = { mode: 'edit', row, backup: { ...row } }; drawCatEditor(); return; }
+      if (act === 'child') { catEdit = { mode: 'new', row: blank(row._id) }; drawCatEditor(); return; }
+      if (act === 'del') {
+        if (!confirm(t('catDeleteConfirm'))) return;
+        const backup = rows.slice();
+        const gone = new Set([row._id, ...descendants(row).map((x) => x._id)]);
+        rows = rows.filter((r) => !gone.has(r._id));
+        const ok = await persist();
+        if (!ok) rows = backup;
+        drawCategories();
+        return;
+      }
+      const sibs = rows.filter((r) => r._parentId === row._parentId);
+      const target = sibs[sibs.indexOf(row) + (act === 'up' ? -1 : 1)];
+      if (!target) return;
+      const mine = [row, ...descendants(row)];
+      const theirs = [target, ...descendants(target)];
+      const positions = [...mine, ...theirs].map((x) => rows.indexOf(x)).sort((a, c) => a - c);
+      const ordered = act === 'up' ? [...theirs, ...mine] : [...mine, ...theirs];
+      const backup = rows.slice();
+      positions.forEach((pos, i) => { rows[pos] = ordered[i]; });
+      const ok = await persist();
+      if (!ok) rows = backup;
+      drawCategories();
+    }));
+  }
+
+  function drawCatEditor() {
+    const f = catEdit;
+    const r = f.row;
+    const parentOptions = rows.filter((c) => c !== r && !descendants(r).includes(c)).map((c) => {
+      const label = chainOf(c).map((x) => x.name || x.slug || '—').join(' › ');
+      return `<option value="${c._id}" ${c._id === r._parentId ? 'selected' : ''}>${esc(label)}</option>`;
+    }).join('');
+    document.getElementById('tax-body').innerHTML = `
+      <div class="detail-head">
+        <button class="btn-mini" id="cat-back">← ${t('backList')}</button>
+        <h2>${f.mode === 'new' ? t('catAddForm') : t('catEditForm')}</h2>
+        <span class="badge">${esc(r.slug || '')}</span>
+        <span class="spacer"></span>
+        <button class="btn primary" id="cat-save">${t('save')}</button>
+      </div>
+      <div class="card">
+        <div class="art-fields form-grid">
+          <div class="art-field"><label>${t('catName')}</label><input data-caf="name" value="${esc(r.name)}" /></div>
+          <div class="art-field"><label>${t('catSlug')}</label><input data-caf="slug" value="${esc(r.slug)}" /><div class="field-hint">${t('slugTip')}</div></div>
+          <div class="art-field"><label>${t('catParent')}</label>
+            <select data-caf="parent"><option value="" ${!r._parentId ? 'selected' : ''}>${t('catTopLevel')}</option>${parentOptions}</select></div>
+          <div class="art-field full"><label>${t('catDesc')}</label><textarea data-caf="description" rows="3">${esc(r.description || '')}</textarea></div>
+        </div>
+        <div class="art-fields" style="padding-top:0">
+          <details class="wp-advanced"><summary>${t('catAdvanced')}</summary>
+            <div class="art-field"><label>${t('catLegacy')}</label><input data-caf="legacyPath" value="${esc(r.legacyPath || '')}" /></div>
+            <div class="art-field"><label>${t('catAliases')}</label><input data-caf="aliases" value="${esc((r.aliases || []).join(', '))}" /></div>
+            <div class="art-field"><label>${t('catLegacyAliases')}</label><input data-caf="legacyAliases" value="${esc((r.legacyAliases || []).join(', '))}" /></div>
+          </details>
+        </div>
+      </div>`;
+    document.getElementById('cat-back').addEventListener('click', () => {
+      if (f.mode === 'edit') Object.assign(f.row, f.backup);
+      catEdit = null; dirty = false; drawCategories();
+    });
+    document.querySelectorAll('[data-caf]').forEach((inp) => inp.addEventListener(inp.tagName === 'SELECT' ? 'change' : 'input', () => {
+      const k = inp.dataset.caf;
+      if (k === 'parent') r._parentId = inp.value ? Number(inp.value) : null;
+      else if (k === 'aliases' || k === 'legacyAliases') r[k] = inp.value.split(',').map((x) => x.trim()).filter(Boolean);
+      else r[k] = inp.value;
+      dirty = true; setSaveState(t('unsaved'), 'warn');
+    }));
+    document.getElementById('cat-save').addEventListener('click', async () => {
+      if (!String(r.name || '').trim()) { setSaveState(t('catName'), 'err'); return; }
+      if (!String(r.slug || '').trim()) { setSaveState(t('slugRequired'), 'err'); return; }
+      if (f.mode === 'new') rows.push(r);
+      const backup = rows.slice();
+      const ok = await persist();
+      if (!ok) { rows = backup; return; }
+      catEdit = null; dirty = false; drawCategories();
+    });
+  }
+
+  function drawTags() {
+    if (tagEdit) return drawTagEditor();
+    const shown = query ? tags.filter((x) => (x.name + x.slug).toLowerCase().includes(query.toLowerCase())) : tags;
+    const info = paginate('tax-tag', shown);
+    document.getElementById('tax-count').textContent = `${shown.length} / ${tags.length}`;
+    document.getElementById('tax-body').innerHTML = `
+      <div class="toolbar">
+        <button class="btn-mini primary" id="tag-add">+ ${t('tagAdd')}</button>
+        <input class="search" id="tag-search" placeholder="${t('search')}" value="${esc(query)}" style="margin-left:auto" />
+      </div>
+      <div class="hint">${t('slugTip')}</div>
+      <div class="card"><table class="data-table"><thead><tr>
+        <th>${t('tagName')}</th><th>${t('tagSlug')}</th><th>${t('tagCount')}</th><th>${t('actions')}</th>
+      </tr></thead><tbody>${info.slice.map((r) => `<tr data-id="${tags.indexOf(r)}">
+        <td><span class="row-name">${esc(r.name)}</span></td>
+        <td><code>${esc(r.slug)}</code></td>
+        <td>${Math.max(Number(r.count) || 0, tagCounts[r.name] || 0)}</td>
+        <td class="nowrap"><button class="btn-mini" data-edit="${tags.indexOf(r)}">${t('edit')}</button>
+          <button class="btn-mini danger" data-del="${tags.indexOf(r)}">${t('delete')}</button></td>
+      </tr>`).join('') || `<tr><td colspan="4"><div class="table-empty">${t('tagAddForm')}</div></td></tr>`}</tbody></table></div>
+      ${pagerHtml('tax-tag', info, query ? t('filteredNote', { count: tags.length }) : '')}`;
+    bindPager(box, 'tax-tag', drawTags);
+    const search = document.getElementById('tag-search');
+    search.addEventListener('input', () => {
+      query = search.value; pageState['tax-tag'] = 1;
+      const pos = search.selectionStart;
+      drawTags();
+      const s2 = document.getElementById('tag-search');
+      s2.focus(); s2.setSelectionRange(pos, pos);
+    });
+    document.getElementById('tag-add').addEventListener('click', () => {
+      tagEdit = { mode: 'new', row: { name: '', slug: '', count: 0 } }; drawTagEditor();
+    });
+    box.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => {
+      const row = tags[Number(b.dataset.edit)];
+      tagEdit = { mode: 'edit', row, backup: { ...row } }; drawTagEditor();
+    }));
+    box.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => {
+      if (!confirm(t('tagDeleteConfirm'))) return;
+      const backup = tags.slice();
+      tags.splice(Number(b.dataset.del), 1);
+      const ok = await persist();
+      if (!ok) tags = backup;
+      drawTags();
+    }));
+  }
+
+  function drawTagEditor() {
+    const f = tagEdit;
+    const tg = f.row;
+    document.getElementById('tax-body').innerHTML = `
+      <div class="detail-head">
+        <button class="btn-mini" id="tag-back">← ${t('backList')}</button>
+        <h2>${f.mode === 'new' ? t('tagAddForm') : t('tagEditForm')}</h2>
+        <span class="badge">${esc(tg.slug || '')}</span>
+        <span class="spacer"></span>
+        <button class="btn primary" id="tag-save">${t('save')}</button>
+      </div>
+      <div class="card">
+        <div class="art-fields">
+          <div class="art-field"><label>${t('tagName')}</label><input data-tgf="name" value="${esc(tg.name)}" /></div>
+          <div class="art-field"><label>${t('tagSlug')}</label><input data-tgf="slug" value="${esc(tg.slug)}" /><div class="field-hint">${t('slugTip')}</div></div>
+          <div class="art-field"><label>${t('tagCount')}</label><input value="${Math.max(Number(tg.count) || 0, tagCounts[tg.name] || 0)}" readonly /></div>
+        </div>
+      </div>`;
+    document.getElementById('tag-back').addEventListener('click', () => {
+      if (f.mode === 'edit') Object.assign(f.row, f.backup);
+      tagEdit = null; dirty = false; drawTags();
+    });
+    document.querySelectorAll('[data-tgf]').forEach((inp) => inp.addEventListener('input', () => {
+      tg[inp.dataset.tgf] = inp.value; dirty = true; setSaveState(t('unsaved'), 'warn');
+    }));
+    document.getElementById('tag-save').addEventListener('click', async () => {
+      if (!String(tg.name || '').trim() || !String(tg.slug || '').trim()) { setSaveState(t('tagName') + ' / ' + t('tagSlug'), 'err'); return; }
+      if (f.mode === 'new') tags.push(tg);
+      const backup = tags.slice();
+      const ok = await persist();
+      if (!ok) { tags = backup; return; }
+      tagEdit = null; dirty = false; drawTags();
+    });
   }
   draw();
 }
@@ -1074,44 +2730,78 @@ async function renderTools(box, data) {
 
 async function renderComments(box, data) {
   let status = 'all';
-  const boxEl = box;
+  let source = 'all';
+  let list = data.comments || [];
+  const titles = {};
+  try {
+    const arts = await api('/api/admin/articles');
+    for (const a of (arts.articles || [])) titles[a.slug] = a.title;
+  } catch { /* 项目没配文章时只显示 slug */ }
+
+  function filtered() {
+    return list.filter((c) => source === 'all'
+      || (source === 'guestbook' ? c.slug === GUESTBOOK_SLUG : c.slug !== GUESTBOOK_SLUG));
+  }
+  function pageLabel(c) {
+    if (c.slug === GUESTBOOK_SLUG) return t('sourceGuestbook');
+    return c.page_title || titles[c.slug] || c.slug;
+  }
+  function pageHref(c) {
+    return c.slug === GUESTBOOK_SLUG ? '/faq-leave-message/' : ('/' + c.slug + '/');
+  }
   async function refresh() {
     const d = await api('/api/admin/comments?status=' + status);
-    draw(d.comments);
+    list = d.comments || [];
+    draw();
+    refreshPendingCount();
   }
-  function draw(comments) {
+  function draw() {
+    const info = paginate('comments', filtered());
     const filters = [['all', 'statusAll'], ['pending', 'statusPending'], ['approved', 'statusApproved'], ['spam', 'statusSpam']];
-    if (!comments.length) {
-      boxEl.innerHTML = `<div class="toolbar">${filters.map(([v, k]) => `<button class="chip ${status === v ? 'active' : ''}" data-status="${v}">${t(k)}</button>`).join('')}</div>
-        <div class="card"><div class="empty small">${t('noComments')}</div></div>`;
-    } else {
-      boxEl.innerHTML = `<div class="toolbar">${filters.map(([v, k]) => `<button class="chip ${status === v ? 'active' : ''}" data-status="${v}">${t(k)}</button>`).join('')}<span class="count">${comments.length}</span></div>
-        <div class="card"><table class="data-table"><thead><tr>
-          <th>${t('page')}</th><th>${t('who')}</th><th>${t('content')}</th><th>${t('date')}</th><th>${t('status')}</th><th>${t('actions')}</th>
-        </tr></thead><tbody>${comments.map((c) => `
-          <tr data-key="${esc(c.key)}">
-            <td><code>${esc(c.slug)}</code></td>
-            <td>${esc(c.name)}${c.isAdmin ? ' <span class="badge">站长</span>' : ''}<div class="sub">${esc(c.email || '')}</div></td>
-            <td><div class="comment-body">${esc(c.content)}</div>${c.reply_to ? '<div class="sub">↳ 回复</div>' : ''}</td>
-            <td class="nowrap">${esc(String(c.created || '').slice(0, 16).replace('T', ' '))}</td>
-            <td><span class="status status-${esc(c.status)}">${t('status' + c.status.charAt(0).toUpperCase() + c.status.slice(1))}</span></td>
-            <td class="nowrap actions">
-              ${c.status !== 'approved' ? `<button class="btn-mini" data-act="approve">${t('approve')}</button>` : ''}
-              ${c.status !== 'spam' ? `<button class="btn-mini" data-act="spam">${t('spam')}</button>` : ''}
-              <button class="btn-mini" data-act="reply">${t('reply')}</button>
-              <button class="btn-mini danger" data-act="delete">${t('delete')}</button>
-            </td>
-          </tr>`).join('')}</tbody></table></div>`;
-    }
-    boxEl.querySelectorAll('[data-status]').forEach((b) => b.addEventListener('click', () => { status = b.dataset.status; refresh(); }));
-    boxEl.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', () => onCommentAction(b)));
+    box.innerHTML = `
+      <div class="toolbar">
+        ${filters.map(([v, k]) => `<button class="chip ${status === v ? 'active' : ''}" data-status="${v}">${t(k)}</button>`).join('')}
+        <select id="cm-source" aria-label="${t('sourceAll')}">
+          <option value="all" ${source === 'all' ? 'selected' : ''}>${t('sourceAll')}</option>
+          <option value="guestbook" ${source === 'guestbook' ? 'selected' : ''}>${t('sourceGuestbook')}</option>
+          <option value="article" ${source === 'article' ? 'selected' : ''}>${t('sourceArticle')}</option>
+        </select>
+        <button class="btn-mini" id="cm-refresh">${t('refresh')}</button>
+        <span class="count">${info.count}</span>
+      </div>
+      ${info.count ? `<div class="card"><table class="data-table"><thead><tr>
+        <th>${t('who')}</th><th>${t('content')}</th><th>${t('page')}</th><th>${t('date')}</th><th>${t('status')}</th><th>${t('actions')}</th>
+      </tr></thead><tbody>${info.slice.map((c) => `
+        <tr data-key="${esc(c.key)}">
+          <td class="nowrap">${avatarHtml(c.name)}${esc(c.name)}${c.isAdmin ? ` <span class="badge">${t('siteOwner')}</span>` : ''}<div class="sub">${esc(c.email || '')}</div></td>
+          <td><div class="comment-body">${esc(c.content)}</div>${c.reply_to ? `<div class="sub">${t('replyMark')}</div>` : ''}</td>
+          <td><a href="${esc(pageHref(c))}" target="_blank" rel="noopener">${esc(pageLabel(c))}</a></td>
+          <td class="nowrap">${esc(String(c.created || '').slice(0, 16).replace('T', ' '))}</td>
+          <td><span class="status status-${esc(c.status)}">${t('status' + c.status.charAt(0).toUpperCase() + c.status.slice(1))}</span></td>
+          <td class="nowrap actions">
+            ${c.status !== 'approved' ? `<button class="btn-mini" data-act="approve">${t('approve')}</button>` : ''}
+            ${c.status !== 'spam' ? `<button class="btn-mini" data-act="spam">${t('spam')}</button>` : ''}
+            <button class="btn-mini" data-act="reply">${t('reply')}</button>
+            <button class="btn-mini danger" data-act="delete">${t('delete')}</button>
+          </td>
+        </tr>`).join('')}</tbody></table></div>`
+      : `<div class="card"><div class="empty small">${t('noComments')}</div></div>`}
+      ${pagerHtml('comments', info)}`;
+    box.querySelectorAll('[data-status]').forEach((b) => b.addEventListener('click', () => {
+      status = b.dataset.status; pageState.comments = 1; refresh();
+    }));
+    box.querySelector('#cm-source').addEventListener('change', (e) => {
+      source = e.target.value; pageState.comments = 1; draw();
+    });
+    box.querySelector('#cm-refresh').addEventListener('click', refresh);
+    bindPager(box, 'comments', draw);
+    box.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', () => onCommentAction(b)));
   }
   async function onCommentAction(btn) {
-    const tr = btn.closest('tr');
-    const key = tr.dataset.key;
+    const key = btn.closest('tr').dataset.key;
     const act = btn.dataset.act;
-    if (act === 'delete' && !confirm(lang === 'en' ? 'Delete this comment?' : '确定删除这条评论？')) return;
-    let body = { key, action: act };
+    if (act === 'delete' && !confirm(t('deleteCommentConfirm'))) return;
+    const body = { key, action: act };
     if (act === 'reply') {
       const content = prompt(t('replyPlaceholder'));
       if (!content) return;
@@ -1123,82 +2813,389 @@ async function renderComments(box, data) {
       await refresh();
     } catch (e) { setSaveState(e.message, 'err'); }
   }
-  draw(data.comments);
+  draw();
+}
+
+// ---------------- 联盟产品：products/*.json / products.ts（列表 + 详情编辑） ----------------
+
+const PRODUCT_LABELS = {
+  slug: ['slug', 'Slug'], name: ['产品名', 'Name'], brand: ['品牌', 'Brand'], platform: ['平台', 'Platform'],
+  categories: ['分类', 'Categories'], price: ['价格', 'Price'], regularPrice: ['原价', 'Regular price'],
+  currency: ['币种', 'Currency'], affiliate_url: ['联盟链接', 'Affiliate URL'], officialUrl: ['官网链接', 'Official URL'],
+  officialLabel: ['官网按钮文字', 'Official label'], demoUrl: ['演示链接', 'Demo URL'],
+  image: ['图片', 'Image'], image_url: ['主图', 'Image'], images: ['图库', 'Gallery'], gallery: ['图库', 'Gallery'],
+  short: ['简介', 'Short'], summary: ['简介', 'Summary'], description: ['详细描述', 'Description'],
+  shortDescription: ['短描述', 'Short description'], features: ['特点', 'Features'], specs: ['规格', 'Specs'],
+  pros: ['优点', 'Pros'], cons: ['缺点', 'Cons'], detailBlocks: ['详情块', 'Detail blocks'],
+  rating: ['评分', 'Rating'], rating_count: ['评价数', 'Rating count'], badge: ['角标', 'Badge'],
+  featured: ['精选', 'Featured'], date: ['日期', 'Date'], discount: ['折扣', 'Discount'],
+  sale_price: ['促销价', 'Sale price'], availability: ['库存', 'Availability'], campaign: ['联盟计划', 'Campaign'],
+  impact_id: ['Impact ID', 'Impact ID'], replacement_slug: ['替换 slug', 'Replacement slug'],
+  sourceUrl: ['来源链接', 'Source URL'], sourceImage: ['来源图片', 'Source image'],
+  originalName: ['原站标题', 'Original name'], noticeChannel: ['购买渠道名称', 'Notice channel'],
+  legacySlugs: ['旧 slug', 'Legacy slugs'], _file: ['来源文件', 'Source file'],
+};
+function productLabel(key) {
+  const v = PRODUCT_LABELS[key];
+  return v ? (lang === 'en' ? v[1] : v[0]) : key;
+}
+const PRODUCT_LONG_KEYS = new Set(['description', 'shortDescription', 'summary', 'short', 'features', 'specs', 'pros', 'cons', 'detailBlocks', 'images', 'gallery']);
+const PRODUCT_META_KEYS = ['slug', 'name', 'brand', 'platform', 'categories', 'price', 'regularPrice', 'currency', 'campaign', 'date', 'badge', 'featured', 'rating', 'rating_count'];
+const PRODUCT_LINK_KEYS = ['officialUrl', 'officialLabel', 'affiliate_url', 'demoUrl', 'image', 'image_url', 'sourceImage', 'sourceUrl'];
+const PRODUCT_CONTENT_KEYS = ['short', 'summary', 'description', 'shortDescription', 'features', 'specs', 'pros', 'cons', 'detailBlocks'];
+
+async function renderProducts(box, data, fieldDefs) {
+  let rows = (data.products || []).map((p) => ({ ...p }));
+  const defs = (fieldDefs || []).map((f) => typeof f === 'string' ? { key: f } : f);
+  const nameKey = defs.find((f) => /name|title/i.test(f.key))?.key || 'name';
+  const slugKey = defs.find((f) => /slug/i.test(f.key))?.key || 'slug';
+  let query = '';
+  let editing = null;
+  let editIndex = -1;
+
+  const isComplex = (v) => v && typeof v === 'object' && !Array.isArray(v);
+  const isObjArray = (v) => Array.isArray(v) && v.some((x) => x && typeof x === 'object');
+  const valueText = (v) => Array.isArray(v) && !isObjArray(v) ? v.join(', ') : (v && typeof v === 'object' ? JSON.stringify(v, null, 2) : String(v ?? ''));
+
+  function drawList() {
+    const q = query.trim().toLowerCase();
+    const shown = q ? rows.filter((r) => Object.values(r).some((v) => valueText(v).toLowerCase().includes(q))) : rows;
+    const info = paginate('products', shown);
+    box.innerHTML = `
+      <div class="toolbar">
+        <input class="search" id="prod-search" placeholder="${t('search')}" value="${esc(query)}" />
+        <button class="btn-mini primary" id="prod-add">+ ${t('addProduct')}</button>
+        <button class="btn primary" id="prod-save" ${dirty ? '' : 'disabled'}>${t('saveAll')}</button>
+        <span class="count">${shown.length} / ${rows.length}</span>
+      </div>
+      <div class="hint">${t('productHint')}</div>
+      <div class="card"><table class="data-table"><thead><tr>
+        <th>${esc(productLabel(nameKey))}</th><th>slug</th><th>${t('productPrice')}</th><th>${t('productFile')}</th><th>${t('actions')}</th>
+      </tr></thead><tbody>${info.slice.map((r) => {
+        const idx = rows.indexOf(r);
+        return `<tr data-idx="${idx}">
+          <td><span class="row-name">${esc(r[nameKey] || r.slug || '—')}</span>
+            <span class="row-sub">${esc(r.brand || r.platform || '')}</span></td>
+          <td><code>${esc(r[slugKey] || '')}</code></td>
+          <td>${esc(r.price || r.startPrice || '')}</td>
+          <td class="sub nowrap">${esc(r._file || '')}</td>
+          <td class="nowrap"><button class="btn-mini" data-edit="${idx}">${t('edit')}</button>
+            <button class="btn-mini danger" data-del="${idx}">${t('delete')}</button></td>
+        </tr>`;
+      }).join('')}</tbody></table></div>
+      ${pagerHtml('products', info, q ? t('filteredNote', { count: rows.length }) : '')}`;
+    bindPager(box, 'products', drawList);
+    const search = box.querySelector('#prod-search');
+    search.addEventListener('input', () => { query = search.value; pageState.products = 1; const pos = search.selectionStart; drawList(); const s2 = box.querySelector('#prod-search'); s2.focus(); s2.setSelectionRange(pos, pos); });
+    box.querySelector('#prod-add').addEventListener('click', () => {
+      const row = {};
+      for (const f of defs) row[f.key] = ['categories', 'legacySlugs', 'features', 'gallery', 'images', 'pros', 'cons', 'specs'].includes(f.key) ? [] : '';
+      if (!('description' in row)) row.description = '';
+      editing = row; editIndex = -1; drawEditor();
+    });
+    box.querySelector('#prod-save').addEventListener('click', save);
+    box.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => {
+      editIndex = Number(b.dataset.edit);
+      editing = { ...rows[editIndex] }; drawEditor();
+    }));
+    box.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => {
+      rows.splice(Number(b.dataset.del), 1); markDirty(); drawList();
+    }));
+  }
+
+  function drawEditor() {
+    const r = editing;
+    const has = (k) => Object.prototype.hasOwnProperty.call(r, k);
+    const brandKey = has('platform') ? 'platform' : (has('brand') ? 'brand' : null);
+    const shortKey = has('short') ? 'short' : (has('summary') ? 'summary' : null);
+    const descKey = has('description') ? 'description' : null;
+    const imageKey = has('image') ? 'image' : (has('image_url') ? 'image_url' : null);
+    const fields = [];
+    const add = (key, label, opts = {}) => { if (key && has(key)) fields.push({ key, label, ...opts }); };
+    add(slugKey, 'slug', { hint: t('slugTip') });
+    add(brandKey, brandKey === 'platform' ? t('productPlatform') : t('productBrand'));
+    add('price', t('productPrice'));
+    add('categories', t('productCats'), { hint: t('toolCatsHint') });
+    add('campaign', t('productCampaign'));
+    add(imageKey, t('productImage'));
+    add('officialUrl', t('productOfficialUrl'));
+    add('affiliate_url', t('productAffUrl'));
+    box.innerHTML = `
+      <div class="detail-head">
+        <button class="btn-mini" id="prod-back">← ${t('backList')}</button>
+        <h2>${t('productDetail')}</h2>
+        <span class="badge">${esc(r[nameKey] || r[slugKey] || t('add'))}</span>
+        <span class="spacer"></span>
+        <button class="btn primary" id="prod-apply">${t('save')}</button>
+      </div>
+      <div class="art-grid">
+        <div class="art-main">
+          <div class="card">
+            <div class="art-fields">
+              <div class="art-field"><label>${t('productName')}</label><input data-pk="${esc(nameKey)}" value="${esc(r[nameKey] || '')}" /></div>
+              ${shortKey ? `<div class="art-field"><label>${t('productShort')}</label><textarea data-pk="${esc(shortKey)}" rows="3">${esc(r[shortKey] || '')}</textarea></div>` : ''}
+              ${descKey ? `<div class="art-field"><label>${t('productDescription')}</label><textarea data-pk="${esc(descKey)}" rows="14">${esc(r[descKey] || '')}</textarea></div>` : ''}
+            </div>
+          </div>
+        </div>
+        <aside class="art-side">
+          <div class="card">
+            <div class="section-title">${t('productMain')}</div>
+            <div class="art-fields">${fields.map((f) => `<div class="art-field"><label>${f.label}</label>
+              ${Array.isArray(r[f.key])
+                ? `<input data-pk="${esc(f.key)}" value="${esc((r[f.key] || []).join(', '))}" />`
+                : `<input data-pk="${esc(f.key)}" value="${esc(r[f.key] ?? '')}" />`}
+              ${f.hint ? `<div class="field-hint">${f.hint}</div>` : ''}</div>`).join('')}
+            ${has('_file') ? `<div class="art-field"><label>${t('productFile')}</label><input value="${esc(r._file)}" readonly /></div>` : ''}
+            </div>
+          </div>
+          <div class="hint" style="margin-top:14px">${esc(t('productKeepHint'))}</div>
+        </aside>
+      </div>`;
+    box.querySelector('#prod-back').addEventListener('click', () => {
+      if (dirty && !confirm(t('discardLeave'))) return;
+      dirty = false; editing = null; drawList();
+    });
+    const apply = () => {
+      box.querySelectorAll('[data-pk]').forEach((inp) => {
+        const k = inp.dataset.pk;
+        if (Array.isArray(r[k])) r[k] = inp.value.split(',').map((x) => x.trim()).filter(Boolean);
+        else r[k] = inp.value;
+      });
+      if (!String(r[slugKey] || '').trim()) { setSaveState(t('emptyProductSlug'), 'err'); return; }
+      if (editIndex >= 0) rows[editIndex] = { ...r }; else rows.push({ ...r });
+      editing = null; markDirty();
+      save(true);
+    };
+    box.querySelector('#prod-apply').addEventListener('click', apply);
+  }
+  function markDirty() { dirty = true; setSaveState(t('unsaved'), 'warn'); }
+  async function save(backToList = false) {
+    for (const r of rows) {
+      if (!String(r[slugKey] || '').trim()) { setSaveState(t('emptyProductSlug'), 'err'); return; }
+    }
+    setSaveState(t('saving'), '');
+    try {
+      await api('/api/admin/products', { method: 'PUT', body: JSON.stringify({ products: rows }) });
+      dirty = false;
+      setSaveState(t('productSaved'), 'ok');
+      if (backToList) drawList();
+      else {
+        const btn = box.querySelector('#prod-save'); if (btn) btn.disabled = true;
+        const fresh = await api('/api/admin/products');
+        rows = (fresh.products || []).map((p) => ({ ...p }));
+      }
+    } catch (e) { setSaveState(e.message, 'err'); }
+  }
+  drawList();
 }
 
 // ---------------- 联盟链接 ----------------
 
 async function renderLinks(box, data) {
-  let rows = Object.entries(data.links).map(([slug, v]) => ({ slug, title: v.title || '', note: v.note || '', url: v.url || '' }));
+  let rows = Object.entries(data.links).map(([slug, v]) => ({
+    slug, title: v.title || '', note: v.note || '', url: v.url || '', _orig: slug, _slugTouched: true,
+  }));
   const clicks = data.clicks || {};
   let query = '';
+  const clickCount = (slug) => Number(clicks[slug] ?? clicks[String(slug).replace(/[^a-zA-Z0-9]/g, '_')] ?? 0);
+  const gotoPath = (slug) => '/goto/' + slug + '/';
+  const gotoUrl = (slug) => location.origin + gotoPath(slug);
+  const toRows = (d) => Object.entries(d.links || {}).map(([slug, v]) => ({
+    slug, title: v.title || '', note: v.note || '', url: v.url || '', _orig: slug, _slugTouched: true,
+  }));
+
+  let editing = null;
 
   function draw() {
-    const shown = query ? rows.filter((r) => (r.slug + r.title + r.url).toLowerCase().includes(query.toLowerCase())) : rows;
+    const q = query.trim().toLowerCase();
+    const shown = q ? rows.filter((r) => (r.slug + r.title + r.url + r.note).toLowerCase().includes(q)) : rows;
+    const info = paginate('links', shown);
     box.innerHTML = `
       <div class="toolbar">
         <input class="search" id="link-search" placeholder="${t('search')}" value="${esc(query)}" />
+        <button class="btn-mini" id="link-search-clear" ${query ? '' : 'hidden'}>${t('cancel')}</button>
         <button class="btn-mini" id="link-add">+ ${t('addLink')}</button>
-        <button class="btn-mini" id="link-import">${t('import')}</button>
+        <button class="btn-mini" id="link-refresh">${t('refresh')}</button>
+        <button class="btn-mini" id="link-export-json">${t('exportJson')}</button>
+        <button class="btn-mini" id="link-export-csv">${t('exportCsv')}</button>
         <button class="btn primary" id="link-save" ${dirty ? '' : 'disabled'}>${t('saveAll')}</button>
-        <span class="count">${shown.length} / ${rows.length}</span>
+        <span class="count">${shown.length} / ${rows.length}</span><span class="sub">${t('linkHint')}</span>
       </div>
-      <div class="card"><table class="data-table editable"><thead><tr>
-        <th>${t('linkSlug')}</th><th>${t('title')}</th><th>${t('note')}</th><th>${t('url')}</th><th>${t('clicks')}</th><th>${t('actions')}</th>
-      </tr></thead><tbody>${shown.map((r, i) => `
-        <tr data-idx="${rows.indexOf(r)}">
-          <td><input data-f="slug" value="${esc(r.slug)}" /></td>
-          <td><input data-f="title" value="${esc(r.title)}" /></td>
-          <td><input data-f="note" value="${esc(r.note)}" /></td>
-          <td><input data-f="url" value="${esc(r.url)}" class="wide" /></td>
-          <td class="nowrap">${clicks[r.slug] || 0}</td>
-          <td><button class="btn-mini danger" data-del="${rows.indexOf(r)}">${t('delete')}</button></td>
-        </tr>`).join('')}</tbody></table></div>`;
+      <div class="card"><table class="data-table"><thead><tr>
+        <th>${t('title')}</th><th>${t('linkSlug')}</th><th>${t('clicks')}</th><th>${t('actions')}</th>
+      </tr></thead><tbody>${info.slice.map((r) => {
+        const idx = rows.indexOf(r);
+        return `<tr data-idx="${idx}">
+          <td><span class="row-name">${esc(r.title || r.slug)}</span>
+            <span class="row-sub">${esc(r.note || r.url || '')}</span></td>
+          <td><code>${esc(gotoPath(r.slug || '—'))}</code>
+            <button class="btn-mini" data-act="copy-path" title="${t('copyPath')}">${t('linkCopy')}</button></td>
+          <td class="nowrap">${clickCount(r.slug)}</td>
+          <td class="nowrap"><button class="btn-mini" data-edit="${idx}">${t('edit')}</button>
+            <button class="btn-mini danger" data-del="${idx}">${t('delete')}</button></td>
+        </tr>`;
+      }).join('')}</tbody></table></div>
+      ${pagerHtml('links', info, query ? t('filteredNote', { count: rows.length }) : '')}
+      <div class="card" style="padding:14px;margin-top:14px">
+        <div class="toolbar"><strong>${t('import')}</strong><span class="sub">${t('importHint')}</span></div>
+        <textarea id="link-io" class="import-box" placeholder="shopify,https://shopify.pxf.io/Vye0EO,Shopify,首页 Hero"></textarea>
+        <div class="toolbar">
+          <input type="file" id="link-io-file" accept=".csv,.json,.txt" hidden />
+          <select id="link-io-format"><option value="csv">CSV</option><option value="json">JSON</option></select>
+          <button class="btn-mini" id="link-io-file-btn">${t('importFromFile')}</button>
+          <button class="btn-mini primary" id="link-io-import">${t('import')}</button>
+        </div>
+      </div>`;
     bind();
   }
-  function bind() {
-    const search = document.getElementById('link-search');
-    search.addEventListener('input', () => { query = search.value; const pos = search.selectionStart; draw(); const s2 = document.getElementById('link-search'); s2.focus(); s2.setSelectionRange(pos, pos); });
-    document.getElementById('link-add').addEventListener('click', () => { rows.push({ slug: '', title: '', note: '', url: '' }); markDirty(); draw(); });
-    document.getElementById('link-import').addEventListener('click', () => {
-      const text = prompt(t('importHint'));
-      if (!text) return;
-      api('/api/admin/links/import', { method: 'POST', body: JSON.stringify({ text, format: text.trim().startsWith('{') ? 'json' : 'csv' }) })
-        .then(() => api('/api/admin/links')).then((d) => { rows = Object.entries(d.links).map(([slug, v]) => ({ slug, title: v.title || '', note: v.note || '', url: v.url || '' })); setSaveState(t('saved'), 'ok'); draw(); })
-        .catch((e) => setSaveState(e.message, 'err'));
+  function drawEditor() {
+    const r = editing;
+    box.innerHTML = `
+      <div class="detail-head">
+        <button class="btn-mini" id="link-back">← ${t('backList')}</button>
+        <h2>${r._orig ? t('edit') : t('addLink')}</h2>
+        <span class="badge">${esc(r.slug || '')}</span>
+        <span class="spacer"></span>
+        <button class="btn primary" id="link-apply">${t('save')}</button>
+      </div>
+      <div class="card art-fields">
+        <div class="art-field"><label>${t('title')}</label><input data-lf="title" value="${esc(r.title)}" /></div>
+        <div class="art-field"><label>${t('linkSlug')}</label><input data-lf="slug" value="${esc(r.slug)}" />
+          <div class="goto-cell"><code>${esc(gotoPath(r.slug || '—'))}</code>
+          <button class="btn-mini" id="link-copy-path">${t('linkCopy')}</button>
+          <button class="btn-mini" id="link-gen-slug">${t('genSlug')}</button></div></div>
+        <div class="art-field"><label>${t('url')}</label><input data-lf="url" value="${esc(r.url)}" /></div>
+        <div class="art-field"><label>${t('note')}</label><input data-lf="note" value="${esc(r.note)}" /></div>
+        <div class="toolbar" style="margin-top:14px">
+          <button class="btn primary" id="link-apply2">${t('save')}</button>
+          <button class="btn-mini" id="link-copy-url">${t('copyUrl')}</button>
+        </div>
+      </div>`;
+    box.querySelectorAll('[data-lf]').forEach((inp) => inp.addEventListener('input', () => {
+      r[inp.dataset.lf] = inp.value;
+      if (inp.dataset.lf === 'title' && !r._slugTouched) r.slug = slugify(inp.value);
+    }));
+    box.querySelector('#link-gen-slug').addEventListener('click', () => {
+      r.slug = slugify(r.title); r._slugTouched = true; drawEditor();
     });
-    document.getElementById('link-save').addEventListener('click', save);
-    box.querySelectorAll('input[data-f]').forEach((inp) => inp.addEventListener('input', () => {
-      const idx = Number(inp.closest('tr').dataset.idx);
-      rows[idx][inp.dataset.f] = inp.value;
-      markDirty();
-      document.getElementById('link-save').disabled = false;
+    box.querySelector('#link-copy-path').addEventListener('click', () => copyText(gotoPath(r.slug)));
+    box.querySelector('#link-copy-url').addEventListener('click', () => copyText(gotoUrl(r.slug)));
+    box.querySelector('#link-back').addEventListener('click', () => {
+      if (dirty && !confirm(t('discardLeave'))) return;
+      editing = null; draw();
+    });
+    const applyLink = () => {
+      if (!r.slug.trim()) { setSaveState(t('emptyLinkSlug'), 'err'); return; }
+      if (!/^[a-zA-Z0-9_-]+$/.test(r.slug)) { setSaveState(t('linkSlugBad'), 'err'); return; }
+      if (!/^https?:\/\//i.test(r.url)) { setSaveState(t('linkUrlBad'), 'err'); return; }
+      const at = rows.findIndex((x) => x === editing || (r._orig && x.slug === r._orig));
+      if (at >= 0) rows[at] = { ...r }; else rows.push({ ...r });
+      editing = null; markDirty(); draw();
+    };
+    box.querySelector('#link-apply').addEventListener('click', applyLink);
+    box.querySelector('#link-apply2').addEventListener('click', applyLink);
+  }
+  function bind() {
+    const search = box.querySelector('#link-search');
+    search.addEventListener('input', () => {
+      query = search.value; box.querySelector('#link-search-clear').hidden = !query;
+      pageState.links = 1;
+      const pos = search.selectionStart;
+      draw();
+      const s2 = box.querySelector('#link-search'); s2.focus(); s2.setSelectionRange(pos, pos);
+    });
+    box.querySelector('#link-search-clear').addEventListener('click', () => {
+      query = ''; pageState.links = 1; draw(); box.querySelector('#link-search').focus();
+    });
+    box.querySelector('#link-add').addEventListener('click', () => {
+      editing = { slug: '', title: '', note: '', url: '', _orig: '', _slugTouched: false }; drawEditor();
+    });
+    box.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => {
+      editing = { ...rows[Number(b.dataset.edit)] }; drawEditor();
+    }));
+    box.querySelector('#link-refresh').addEventListener('click', async () => {
+      try { rows = toRows(await api('/api/admin/links')); query = ''; dirty = false; setSaveState(''); draw(); }
+      catch (e) { setSaveState(e.message, 'err'); }
+    });
+    box.querySelector('#link-export-json').addEventListener('click', () => {
+      const obj = {};
+      for (const r of rows) if (r.slug) obj[r.slug] = { title: r.title || r.slug, note: r.note || '', url: r.url || '' };
+      downloadText('goto-links.json', JSON.stringify(obj, null, 2), 'application/json');
+    });
+    box.querySelector('#link-export-csv').addEventListener('click', () => {
+      const q = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+      const lines = ['title,slug,url,note'];
+      for (const r of [...rows].filter((x) => x.slug).sort((a, b) => (a.slug < b.slug ? -1 : 1))) {
+        lines.push([q(r.title || r.slug), q(r.slug), q(r.url || ''), q(r.note || '')].join(','));
+      }
+      downloadText('goto-links.csv', '\uFEFF' + lines.join('\r\n'), 'text/csv;charset=utf-8');
+    });
+    box.querySelector('#link-save').addEventListener('click', save);
+    box.querySelectorAll('[data-act="copy-path"]').forEach((b) => b.addEventListener('click', () => {
+      copyText(gotoPath(rows[Number(b.closest('tr').dataset.idx)].slug));
     }));
     box.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => {
       rows.splice(Number(b.dataset.del), 1); markDirty(); draw();
     }));
+    bindPager(box, 'links', draw);
+    box.querySelector('#link-io-file-btn').addEventListener('click', () => box.querySelector('#link-io-file').click());
+    box.querySelector('#link-io-file').addEventListener('change', async (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      const text = await f.text();
+      box.querySelector('#link-io').value = text.replace(/^\uFEFF/, '').trim();
+      const ext = (f.name.split('.').pop() || '').toLowerCase();
+      box.querySelector('#link-io-format').value = ext === 'json' ? 'json' : 'csv';
+      e.target.value = '';
+      await doImport();
+    });
+    box.querySelector('#link-io-import').addEventListener('click', doImport);
+  }
+  async function doImport() {
+    const text = box.querySelector('#link-io').value.trim();
+    if (!text) return;
+    const format = box.querySelector('#link-io-format').value;
+    try {
+      const res = await api('/api/admin/links/import', { method: 'POST', body: JSON.stringify({ text, format }) });
+      rows = toRows(await api('/api/admin/links'));
+      query = ''; dirty = false;
+      box.querySelector('#link-io').value = '';
+      setSaveState(t('imported') + ' ' + res.imported, 'ok');
+      draw();
+    } catch (e) { setSaveState(e.message, 'err'); }
   }
   function markDirty() { dirty = true; setSaveState(t('unsaved'), 'warn'); }
   async function save() {
     const obj = {};
+    const seen = new Set();
     for (const r of rows) {
-      const slug = r.slug.trim();
-      if (!slug) { setSaveState(lang === 'en' ? 'Empty slug' : '标识不能为空', 'err'); return; }
-      obj[slug] = { title: r.title.trim(), note: r.note.trim(), url: r.url.trim() };
+      const slug = String(r.slug || '').trim();
+      if (!slug) { setSaveState(t('emptyLinkSlug'), 'err'); return; }
+      if (!/^[a-zA-Z0-9_-]+$/.test(slug)) { setSaveState(t('linkSlugBad'), 'err'); return; }
+      if (seen.has(slug)) { setSaveState(t('linkSlugDup', { slug }), 'err'); return; }
+      const url = String(r.url || '').trim();
+      if (!/^https?:\/\//i.test(url)) { setSaveState(t('linkUrlBad'), 'err'); return; }
+      seen.add(slug);
+      obj[slug] = { title: String(r.title || '').trim() || slug, note: String(r.note || '').trim(), url };
+    }
+    // 改了 slug 的旧记录要删掉，否则会多出一条
+    for (const r of rows) {
+      if (r._orig && r._orig !== String(r.slug || '').trim() && !seen.has(r._orig)) delete obj[r._orig];
     }
     async function submit(force) {
       setSaveState(t('saving'), '');
       const res = await api('/api/admin/links', { method: 'PUT', body: JSON.stringify({ links: obj, force }) });
+      for (const r of rows) r._orig = String(r.slug || '').trim();
       dirty = false;
       setSaveState(t('saved') + ' · ' + res.count, 'ok');
-      document.getElementById('link-save').disabled = true;
+      box.querySelector('#link-save').disabled = true;
     }
     try {
       await submit(false);
     } catch (e) {
-      if (/骤降/.test(e.message) && confirm(lang === 'en'
-        ? `Amount dropped sharply (${e.message}). Delete that many anyway?`
-        : `${e.message}。确定要继续删除吗？`)) {
+      if (e.status === 409 && e.data?.before != null && e.data?.after != null
+        && confirm(t('dropConfirm', { before: e.data.before, after: e.data.after }))) {
         try { await submit(true); } catch (e2) { setSaveState(e2.message, 'err'); }
       } else { setSaveState(e.message, 'err'); }
     }
@@ -1209,45 +3206,102 @@ async function renderLinks(box, data) {
 // ---------------- 跳转规则 ----------------
 
 async function renderRedirects(box, data) {
-  let rules = data.redirects.slice();
+  // _orig 记住落盘时的来源路径：改了 from 再保存，要先把旧规则删掉，否则会多出一条
+  let rules = data.redirects.map((r) => ({ ...r, _orig: r.from }));
   function draw() {
+    const info = paginate('rd', rules);
     box.innerHTML = `
-      <div class="toolbar"><button class="btn-mini" id="red-add">+ ${t('addRedirect')}</button><span class="count">${rules.length}</span></div>
-      <div class="card"><table class="data-table editable"><thead><tr>
+      <div class="card" style="margin-bottom:16px">
+        <div class="section-title">${t('addRedirect')}<span class="sub">${t('redirectHint')}</span></div>
+        <div class="art-fields form-grid">
+          <div class="art-field"><label>${t('from')}</label><input id="rd-from" placeholder="/old-path/" /></div>
+          <div class="art-field"><label>${t('to')}</label><input id="rd-to" placeholder="https://... /new-path" /></div>
+          <div class="art-field"><label>${t('code')}</label><select id="rd-code" style="width:100%;box-sizing:border-box;border:1px solid var(--border);border-radius:6px;padding:7px 10px;font:inherit;font-size:13px"><option>301</option><option>302</option></select></div>
+        </div>
+        <div class="form-actions">
+          <button class="btn primary" id="red-add">+ ${t('addRedirect')}</button>
+          <button class="btn-mini" id="red-refresh">${t('refresh')}</button>
+        </div>
+      </div>
+      <div class="toolbar"><span class="count">${info.count}</span></div>
+      <div class="card"><table class="data-table"><thead><tr>
         <th>${t('from')}</th><th>${t('to')}</th><th>${t('code')}</th><th>${t('hits')}</th><th>${t('actions')}</th>
-      </tr></thead><tbody>${rules.map((r, i) => `
-        <tr data-idx="${i}">
-          <td><input data-f="from" value="${esc(r.from)}" /></td>
-          <td><input data-f="to" value="${esc(r.to)}" class="wide" /></td>
-          <td><input data-f="code" type="number" value="${esc(r.code)}" class="tiny" /></td>
-          <td class="nowrap">${r.hits}</td>
-          <td><button class="btn-mini primary" data-save="${i}">${t('save')}</button> <button class="btn-mini danger" data-del="${i}">${t('delete')}</button></td>
-        </tr>`).join('')}</tbody></table></div>`;
-    box.querySelectorAll('input[data-f]').forEach((inp) => inp.addEventListener('input', () => {
-      rules[Number(inp.closest('tr').dataset.idx)][inp.dataset.f] = inp.value;
-    }));
-    box.querySelectorAll('[data-save]').forEach((b) => b.addEventListener('click', async () => {
-      const r = rules[Number(b.dataset.save)];
-      try {
-        await api('/api/admin/redirects', { method: 'PUT', body: JSON.stringify(r) });
-        setSaveState(t('saved'), 'ok');
-      } catch (e) { setSaveState(e.message, 'err'); }
-    }));
+      </tr></thead><tbody>${info.slice.map((r) => {
+        const idx = rules.indexOf(r);
+        return `<tr data-idx="${idx}">
+          <td><span class="row-name">${esc(r.from)}</span></td>
+          <td class="sub">${esc(r.to)}</td>
+          <td>${r.code}</td>
+          <td class="nowrap"><span class="status">${r.hits}</span></td>
+          <td class="nowrap"><button class="btn-mini" data-edit="${idx}">${t('edit')}</button>
+            <button class="btn-mini danger" data-del="${idx}">${t('delete')}</button></td>
+        </tr>`;
+      }).join('')}</tbody></table></div>
+      ${pagerHtml('rd', info)}`;
+    box.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => drawRedirectEditor(rules[Number(b.dataset.edit)])));
     box.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => {
-      const r = rules[Number(b.dataset.del)];
-      if (!confirm(`${t('delete')} ${r.from}?`)) return;
+      const idx = Number(b.dataset.del);
+      const r = rules[idx];
+      if (!confirm(`${t('delete')} ${r.from || '—'}?`)) return;
       try {
-        await api('/api/admin/redirects', { method: 'DELETE', body: JSON.stringify({ from: r.from }) });
-        rules.splice(Number(b.dataset.del), 1);
+        // 新增但没保存过的行，_orig 为空，直接本地移除
+        if (r._orig) await api('/api/admin/redirects', { method: 'DELETE', body: JSON.stringify({ from: r._orig }) });
+        rules.splice(idx, 1);
         setSaveState(t('saved'), 'ok');
         draw();
       } catch (e) { setSaveState(e.message, 'err'); }
     }));
-    document.getElementById('red-add').addEventListener('click', () => {
-      rules.push({ from: '', to: '', code: 301, hits: 0 });
-      draw();
-      const rows = box.querySelectorAll('tbody tr');
-      rows[rows.length - 1]?.scrollIntoView({ block: 'nearest' });
+    box.querySelector('#red-add').addEventListener('click', async () => {
+      const from = box.querySelector('#rd-from').value.trim();
+      const to = box.querySelector('#rd-to').value.trim();
+      const code = Number(box.querySelector('#rd-code').value) || 301;
+      if (!from.startsWith('/')) { setSaveState(t('redirectFromBad'), 'err'); return; }
+      if (!to) { setSaveState(t('redirectToRequired'), 'err'); return; }
+      try {
+        setSaveState(t('saving'), '');
+        const res = await api('/api/admin/redirects', { method: 'PUT', body: JSON.stringify({ from, to, code }) });
+        rules.push({ ...res.rule, _orig: res.rule.from });
+        box.querySelector('#rd-from').value = ''; box.querySelector('#rd-to').value = '';
+        pageState.rd = 1;
+        setSaveState(t('saved'), 'ok'); draw();
+      } catch (e) { setSaveState(e.message, 'err'); }
+    });
+    box.querySelector('#red-refresh').addEventListener('click', async () => {
+      try {
+        rules = (await api('/api/admin/redirects')).redirects.map((r) => ({ ...r, _orig: r.from }));
+        setSaveState(''); draw();
+      } catch (e) { setSaveState(e.message, 'err'); }
+    });
+    bindPager(box, 'rd', draw);
+  }
+  function drawRedirectEditor(r) {
+    box.innerHTML = `
+      <div class="detail-head"><button class="btn-mini" id="rd-back">← ${t('backList')}</button>
+        <h2>${esc(r.from)}</h2>
+        <span class="spacer"></span>
+        <button class="btn primary" id="rdf-save">${t('save')}</button></div>
+      <div class="card">
+        <div class="art-fields form-grid">
+          <div class="art-field"><label>${t('from')}</label><input id="rdf-from" value="${esc(r.from)}" /></div>
+          <div class="art-field"><label>${t('to')}</label><input id="rdf-to" value="${esc(r.to)}" /></div>
+          <div class="art-field"><label>${t('code')}</label><select id="rdf-code"><option ${r.code == 301 ? 'selected' : ''}>301</option><option ${r.code == 302 ? 'selected' : ''}>302</option></select></div>
+          <div class="art-field"><label>${t('hits')}</label><input value="${r.hits}" disabled /></div>
+        </div>
+      </div>`;
+    box.querySelector('#rd-back').addEventListener('click', draw);
+    box.querySelector('#rdf-save').addEventListener('click', async () => {
+      const from = box.querySelector('#rdf-from').value.trim();
+      const to = box.querySelector('#rdf-to').value.trim();
+      const code = Number(box.querySelector('#rdf-code').value) || 301;
+      if (!from.startsWith('/')) { setSaveState(t('redirectFromBad'), 'err'); return; }
+      if (!to) { setSaveState(t('redirectToRequired'), 'err'); return; }
+      try {
+        setSaveState(t('saving'), '');
+        if (r._orig && r._orig !== from) await api('/api/admin/redirects', { method: 'DELETE', body: JSON.stringify({ from: r._orig }) });
+        const res = await api('/api/admin/redirects', { method: 'PUT', body: JSON.stringify({ from, to, code }) });
+        Object.assign(r, res.rule, { _orig: res.rule.from });
+        setSaveState(t('saved'), 'ok'); draw();
+      } catch (e) { setSaveState(e.message, 'err'); }
     });
   }
   draw();
@@ -1258,13 +3312,20 @@ async function renderRedirects(box, data) {
 async function renderNotFounds(box, data) {
   let items = data.notfounds.slice();
   function draw() {
+    const info = paginate('nf', items);
     box.innerHTML = `
-      <div class="toolbar"><button class="btn-mini" id="nf-clear">${t('clearOld')}</button><span class="count">${items.length}</span></div>
+      <div class="toolbar"><button class="btn-mini" id="nf-clear">${t('clearOld')}</button>
+        <button class="btn-mini" id="nf-refresh">${t('refresh')}</button><span class="count">${info.count}</span></div>
       <div class="card"><table class="data-table"><thead><tr>
         <th>${t('path')}</th><th>${t('count')}</th><th>${t('last')}</th><th>${t('actions')}</th>
-      </tr></thead><tbody>${items.map((r, i) => `
-        <tr><td><code>${esc(r.path)}</code></td><td>${r.count}</td><td class="nowrap">${esc(String(r.last || '').slice(0, 16).replace('T', ' '))}</td>
-        <td><button class="btn-mini danger" data-del="${i}">${t('delete')}</button></td></tr>`).join('')}</tbody></table></div>`;
+      </tr></thead><tbody>${info.slice.map((r) => {
+        const idx = items.indexOf(r);
+        return `<tr><td><a href="${esc(r.path)}" target="_blank" rel="noopener">${esc(r.path)}</a></td>
+          <td>${r.count}</td><td class="nowrap">${esc(String(r.last || '').slice(0, 16).replace('T', ' '))}</td>
+          <td class="nowrap"><button class="btn-mini" data-rd="${idx}">${t('toRedirect')}</button>
+          <button class="btn-mini danger" data-del="${idx}">${t('delete')}</button></td></tr>`;
+      }).join('')}</tbody></table></div>
+      ${pagerHtml('nf', info)}`;
     box.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => {
       const r = items[Number(b.dataset.del)];
       try {
@@ -1274,15 +3335,38 @@ async function renderNotFounds(box, data) {
         draw();
       } catch (e) { setSaveState(e.message, 'err'); }
     }));
-    document.getElementById('nf-clear').addEventListener('click', async () => {
-      if (!confirm(lang === 'en' ? 'Clear old 404 records?' : '确定清理 180 天前的记录？')) return;
+    box.querySelectorAll('[data-rd]').forEach((b) => b.addEventListener('click', async () => {
+      const r = items[Number(b.dataset.rd)];
+      const to = prompt(t('redirectPrompt', { path: r.path }));
+      if (!to) return;
       try {
-        const res = await api('/api/admin/notfounds', { method: 'POST', body: JSON.stringify({ action: 'clear-old' }) });
+        await api('/api/admin/redirects', { method: 'PUT', body: JSON.stringify({ from: r.path, to, code: 301 }) });
+        await api('/api/admin/notfounds', { method: 'POST', body: JSON.stringify({ path: r.path }) });
+        items.splice(Number(b.dataset.rd), 1);
+        setSaveState(t('saved'), 'ok');
+        draw();
+      } catch (e) { setSaveState(e.message, 'err'); }
+    }));
+    box.querySelector('#nf-refresh').addEventListener('click', async () => {
+      try { items = (await api('/api/admin/notfounds')).notfounds; setSaveState(''); draw(); }
+      catch (e) { setSaveState(e.message, 'err'); }
+    });
+    box.querySelector('#nf-clear').addEventListener('click', async () => {
+      const cutoff = Date.now() - 180 * 86400000;
+      const oldCount = items.filter((n) => {
+        const ts = new Date(n.last).getTime();
+        return Number.isFinite(ts) && ts < cutoff;
+      }).length;
+      if (!oldCount) { setSaveState(t('noOldRecords'), 'ok'); return; }
+      if (!confirm(t('clearOldCountConfirm', { count: oldCount }))) return;
+      try {
+        const res = await api('/api/admin/notfounds', { method: 'POST', body: JSON.stringify({ action: 'clear-old', days: 180 }) });
         setSaveState(t('saved') + ' · -' + res.removed, 'ok');
-        items = await api('/api/admin/notfounds').then((d) => d.notfounds);
+        items = (await api('/api/admin/notfounds')).notfounds;
         draw();
       } catch (e) { setSaveState(e.message, 'err'); }
     });
+    bindPager(box, 'nf', draw);
   }
   draw();
 }
@@ -1295,6 +3379,7 @@ function setLang(next) {
   applyStaticI18n();
   renderProjectSelect();
   renderNav();
+  refreshPendingCount();
   if (activeSlug) showItem(manifest.items.find((x) => x.slug === activeSlug));
 }
 document.querySelectorAll('.lang-btn').forEach((b) => b.addEventListener('click', () => setLang(b.dataset.lang)));
@@ -1315,6 +3400,7 @@ async function bootData() {
     renderProjectSelect();
     applyStaticI18n();
     renderNav();
+    refreshPendingCount();
     const slug = decodeURIComponent(location.hash.replace(/^#/, ''));
     if (slug && manifest.items.some((x) => x.slug === slug && x.enabled)) navigate(slug);
   } catch (e) {

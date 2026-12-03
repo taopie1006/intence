@@ -10,36 +10,29 @@
       "nameEn": "Site info",
       "group": "当前项目",
       "groupEn": "Current project",
-      "kind": "json",
-      "file": "data/site.json",
+      "kind": "site",
+      "api": "/api/admin/site",
       "source": "src/data/site.ts · SITE",
-      "enabled": false,
+      "enabled": true,
       "fields": [
         { "key": "name", "label": "站名", "labelEn": "Site name", "type": "text" },
         { "key": "author", "label": "作者", "labelEn": "Author", "type": "text" },
-        { "key": "url", "label": "网址", "labelEn": "URL", "type": "text" }
+        { "key": "url", "label": "网址", "labelEn": "URL", "type": "text" },
+        { "key": "tagline", "label": "标语", "labelEn": "Tagline", "type": "text" },
+        { "key": "description", "label": "站点描述", "labelEn": "Description", "type": "textarea" },
+        { "key": "logo", "label": "Logo 路径", "labelEn": "Logo path", "type": "text" },
+        { "key": "favicon", "label": "Favicon 路径", "labelEn": "Favicon path", "type": "text" }
       ]
     },
     {
-      "slug": "content-comments",
-      "name": "评论",
-      "nameEn": "Comments",
-      "group": "内容",
-      "groupEn": "Content",
-      "kind": "json",
-      "api": "/api/admin/comments",
-      "source": "data/store.json · comments",
-      "enabled": true
-    },
-    {
-      "slug": "content-affiliate",
-      "name": "联盟",
-      "nameEn": "Affiliate links",
-      "group": "内容",
-      "groupEn": "Content",
-      "kind": "json",
-      "api": "/api/admin/links",
-      "source": "data/store.json · links",
+      "slug": "config-authors",
+      "name": "作者管理",
+      "nameEn": "Authors",
+      "group": "当前项目",
+      "groupEn": "Current project",
+      "kind": "json-list",
+      "api": "/api/admin/authors",
+      "source": "dataDir/authors.json · slug / 昵称 / 简介",
       "enabled": true
     },
     {
@@ -55,12 +48,23 @@
       "frontmatter": ["title", "description", "pubDate", "category", "tags", "draft"]
     },
     {
+      "slug": "content-pages",
+      "name": "页面",
+      "nameEn": "Pages",
+      "group": "内容",
+      "groupEn": "Content",
+      "kind": "md",
+      "api": "/api/admin/pages",
+      "source": "src/content/pages/*.md",
+      "enabled": true
+    },
+    {
       "slug": "content-deals",
       "name": "优惠活动",
       "nameEn": "Deals",
       "group": "内容",
       "groupEn": "Content",
-      "kind": "csv-list",
+      "kind": "csv",
       "api": "/api/admin/deals",
       "source": "src/data/deals.csv",
       "enabled": true
@@ -71,10 +75,136 @@
       "nameEn": "Tools",
       "group": "内容",
       "groupEn": "Content",
-      "kind": "json-list",
+      "kind": "json",
       "api": "/api/admin/tools",
       "source": "src/data/tools.ts",
       "enabled": true
+    },
+    {
+      "slug": "content-affiliate",
+      "name": "联盟",
+      "nameEn": "Affiliate",
+      "group": "内容",
+      "groupEn": "Content",
+      "kind": "tabs",
+      "source": "联盟只管联盟产品 + 联盟链接",
+      "enabled": true,
+      "tabs": [
+        { "slug": "products", "name": "联盟产品", "nameEn": "Affiliate products", "api": "/api/admin/products", "source": "src/data/products.ts · PRODUCTS", "fields": [
+          { "key": "slug", "label": "slug", "labelEn": "Slug" },
+          { "key": "name", "label": "产品名", "labelEn": "Name" },
+          { "key": "platform", "label": "平台", "labelEn": "Platform" },
+          { "key": "price", "label": "价格", "labelEn": "Price" },
+          { "key": "officialUrl", "label": "官网链接", "labelEn": "Official URL" },
+          { "key": "image", "label": "图片", "labelEn": "Image" },
+          { "key": "short", "label": "简介", "labelEn": "Short" }
+        ] },
+        { "slug": "affiliate", "name": "联盟链接", "nameEn": "Affiliate links", "api": "/api/admin/links", "source": "data/store.json · links" }
+      ]
+    },
+    {
+      "slug": "content-taxonomy",
+      "name": "分类",
+      "nameEn": "Taxonomy",
+      "group": "内容",
+      "groupEn": "Content",
+      "kind": "tabs",
+      "api": "/api/admin/taxonomy",
+      "source": "src/data/categories.ts · TREE + src/data/tags.ts · TAGS",
+      "enabled": true,
+      "tabs": [
+        { "slug": "categories", "name": "类目", "nameEn": "Categories" },
+        { "slug": "tags", "name": "标签", "nameEn": "Tags" }
+      ]
+    },
+    {
+      "slug": "content-comments",
+      "name": "评论",
+      "nameEn": "Comments",
+      "group": "内容",
+      "groupEn": "Content",
+      "kind": "json",
+      "api": "/api/admin/comments",
+      "source": "data/store.json · comments",
+      "enabled": true
+    },
+    {
+      "slug": "content-types",
+      "name": "内容类型",
+      "nameEn": "Content types",
+      "group": "内容",
+      "groupEn": "Content",
+      "kind": "cpt",
+      "api": "/api/admin/types",
+      "source": "dataDir/content-types.json · 自建类型定义与记录；内置项不在这里",
+      "enabled": true
+    },
+    {
+      "slug": "appearance-header",
+      "name": "页头",
+      "nameEn": "Header",
+      "group": "外观",
+      "groupEn": "Appearance",
+      "kind": "json-tree",
+      "api": "/api/admin/nav",
+      "source": "src/data/site.ts · NAV",
+      "enabled": true
+    },
+    {
+      "slug": "appearance-footer",
+      "name": "页脚",
+      "nameEn": "Footer",
+      "group": "外观",
+      "groupEn": "Appearance",
+      "kind": "json",
+      "api": "/api/admin/footer",
+      "source": "src/data/site.ts · FOOTER_COLUMNS / SOCIALS",
+      "enabled": true
+    },
+    {
+      "slug": "appearance-blocks",
+      "name": "区块",
+      "nameEn": "Blocks",
+      "group": "外观",
+      "groupEn": "Appearance",
+      "kind": "block-manager",
+      "api": "/api/admin/blocks",
+      "source": "src/data/promos.ts",
+      "enabled": true,
+      "blocks": [
+        {
+          "slug": "sidebar-promos",
+          "name": "侧栏推广",
+          "nameEn": "Sidebar promos",
+          "sourceKey": "promosFile",
+          "varName": "sidebarBlocks",
+          "kind": "list",
+          "fields": [
+            { "key": "title", "label": "标题", "labelEn": "Title", "type": "text" },
+            { "key": "text", "label": "文字", "labelEn": "Text", "type": "text" },
+            { "key": "image", "label": "图片路径", "labelEn": "Image path", "type": "text" },
+            { "key": "imageAlt", "label": "图片替代文字", "labelEn": "Image alt", "type": "text" },
+            { "key": "link", "label": "链接", "labelEn": "Link", "type": "text" },
+            { "key": "linkText", "label": "链接文字", "labelEn": "Link text", "type": "text" }
+          ]
+        },
+        {
+          "slug": "deals-banner",
+          "name": "活动横幅",
+          "nameEn": "Deals banner",
+          "sourceKey": "promosFile",
+          "varName": "dealsBannerData",
+          "kind": "object",
+          "fields": [
+            { "key": "enabled", "label": "启用", "labelEn": "Enabled", "type": "checkbox" },
+            { "key": "image", "label": "图片路径", "labelEn": "Image path", "type": "text" },
+            { "key": "alt", "label": "替代文字", "labelEn": "Alt", "type": "text" },
+            { "key": "link", "label": "链接（可空）", "labelEn": "Link (optional)", "type": "text" },
+            { "key": "width", "label": "原始宽度", "labelEn": "Width", "type": "number" },
+            { "key": "height", "label": "原始高度", "labelEn": "Height", "type": "number" }
+          ]
+        }
+      ]
     },
     {
       "slug": "system-redirects",

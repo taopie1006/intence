@@ -12,6 +12,7 @@ projects.local.json
 # 依赖与临时
 node_modules/
 *.log
+.tmp-*/
 .DS_Store
 Thumbs.db
 desktop.ini

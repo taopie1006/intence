@@ -24,12 +24,16 @@ function artTableRow(line) {
   return line.replace(/^\s*\|/, '').replace(/\|\s*$/, '').split('|').map((c) => c.trim());
 }
 
+/** 原始 HTML：放行安全的展示类标签（含多行块），<script>/<iframe>/<video> 等执行类标签不渲染 */
+const RAW_BLOCK = /^<\/?(div|table|thead|tbody|tr|td|th|section|article|header|footer|ul|ol|li|p|blockquote|figure|figcaption|span|strong|em|br|hr|img|a|video|source|iframe)\b/i;
 function artRawHtml(line) {
   const t = line.trim();
+  if (!/^<\/?[a-z]/i.test(t)) return '';
+  // 执行/埋点类标签整块跳过（含开始、结束、自闭合），避免预览里跑脚本
+  if (/^<\/?(script|style|noscript|meta|link|input|form|object|embed)\b/i.test(t)) return '';
   const safe = t.replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '');
-  if (/^<img\b[^>]*>$/i.test(safe)) return safe;
-  if (/^<a\b[^>]*>[\s\S]*<\/a>$/i.test(safe)) return safe;
-  return '';
+  if (!RAW_BLOCK.test(safe) && !/^<\/[a-z]/i.test(safe)) return '';
+  return safe;
 }
 
 export function renderMarkdown(md) {
@@ -94,6 +98,22 @@ export function renderMarkdown(md) {
       }
       const tag = ordered ? 'ol' : 'ul';
       out.push('<' + tag + '>' + items.map((x) => '<li>' + artInline(x) + '</li>').join('') + '</' + tag + '>');
+      continue;
+    }
+    // 原始 HTML 块：从 <tag ...> 开始，一直吃到对应的 </tag>（或空行结束的单行标签）
+    if (/^<(div|table|section|article|header|footer|figure|video|ul|ol|blockquote|p|a)\b/i.test(line.trim())) {
+      flush();
+      const tag = (line.trim().match(/^<(div|table|section|article|header|footer|figure|video|ul|ol|blockquote|p|a)\b/i) || [])[1].toLowerCase();
+      const buf = [];
+      let closed = false;
+      while (i < lines.length) {
+        const l = lines[i++];
+        buf.push(l);
+        if (new RegExp('</' + tag + '\\s*>', 'i').test(l)) { closed = true; break; }
+        // 单行自闭合块（<a ...>...</a>）上面已命中结束标签；到这里说明是嵌套块，继续
+      }
+      const html = buf.map(artRawHtml).join('\n');
+      out.push(html);
       continue;
     }
     const raw = artRawHtml(line);

@@ -185,7 +185,7 @@ td { color: var(--muted-2); }
   border: 1px solid var(--border); border-radius: 7px; padding: 6px 11px;
   font: inherit; font-size: 13px; min-width: 180px; background: var(--surface); color: var(--text);
 }
-.search:focus, .data-table input:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent-border); }
+.search:focus, .data-table input:focus, .data-table select:focus, .data-table textarea:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent-border); }
 .data-table td { color: var(--text); vertical-align: middle; }
 .data-table .sub { font-size: 11px; color: var(--muted-2); margin-top: 2px; }
 .data-table .nowrap { white-space: nowrap; }
@@ -203,6 +203,13 @@ td { color: var(--muted-2); }
 .data-table input:hover { border-color: var(--border); }
 .data-table input.wide { min-width: 240px; }
 .data-table input.tiny { width: 64px; min-width: 64px; }
+.data-table select, .data-table textarea {
+  width: 100%; min-width: 90px; border: 1px solid var(--border); background: var(--surface);
+  font: inherit; font-size: 12px; padding: 5px 7px; border-radius: 5px; color: var(--text);
+}
+.data-table input[type="checkbox"] { width: auto; min-width: 0; }
+.field-grid input { width: 100%; border: 1px solid var(--border); border-radius: 6px; padding: 7px 9px; font: inherit; font-size: 13px; background: var(--surface); color: var(--text); }
+.field-grid input[readonly] { background: var(--bg); color: var(--muted); }
 .data-table code, .hint code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
 .empty.small { padding: 40px; font-size: 13px; }
 .hint.error { border-left-color: #b91c1c; color: #b91c1c; }
@@ -243,6 +250,9 @@ td { color: var(--muted-2); }
   .topbar { padding: 0 14px; }
   .data-table { display: block; overflow-x: auto; }
   .art-grid { grid-template-columns: 1fr; }
+  .wp-grid { grid-template-columns: 1fr; }
+  .form-grid { grid-template-columns: 1fr; }
+  .type-choice { grid-template-columns: 1fr; }
 }
 
 /* ===== 文章编辑器（照搬老后台布局思路，Intence 配色） ===== */
@@ -356,3 +366,107 @@ td { color: var(--muted-2); }
 .data-table input.tiny2 { width: 110px; min-width: 110px; }
 .data-table input.date { width: 92px; min-width: 92px; }
 .data-table textarea.grow { width: 200px; min-width: 160px; font: inherit; }
+
+/* 老后台四块增强：分页 / 头像 / goto 地址 / 批量导入 */
+.pager { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
+.pager-info { font-size: 11px; color: var(--muted); margin-right: 4px; }
+.pager-gap { color: var(--muted); padding: 0 2px; }
+.nav-item { position: relative; }
+.nav-badge {
+  margin-left: auto; min-width: 18px; text-align: center;
+  font-size: 10px; line-height: 18px; height: 18px; padding: 0 5px;
+  border-radius: 999px; background: #b91c1c; color: #fff;
+}
+.cm-avatar {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; border-radius: 50%; color: #fff;
+  font-size: 11px; margin-right: 6px; vertical-align: middle;
+}
+.goto-cell { display: flex; align-items: center; gap: 4px; margin-top: 4px; }
+/* 列表里的名称：默认就是普通正文，不加蓝、不加下划线；只在 hover 时给提示 */
+.linklike {
+  border: 0; background: none; padding: 0; cursor: pointer;
+  font: inherit; font-size: 13px; color: var(--text); text-decoration: none;
+  text-align: left; word-break: break-word;
+}
+.linklike:hover { text-decoration: underline; text-underline-offset: 2px; }
+.linklike.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+.row-name { display: block; color: var(--text); font-size: 13px; }
+.row-sub { display: block; margin-top: 2px; font-size: 11px; color: var(--muted-2); }
+.muted-dash { color: var(--muted-2); }
+
+/* ===== 列表 + 详情：统一的编辑页 ===== */
+.detail-head {
+  display: flex; align-items: center; gap: 10px; margin-bottom: 16px;
+  padding-bottom: 14px; border-bottom: 1px solid var(--border);
+}
+.detail-head h2 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -.01em; }
+.detail-head .spacer { flex: 1; }
+.section-title {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 12px 18px; border-bottom: 1px solid var(--border-soft);
+  font-size: 12px; font-weight: 600; color: var(--text);
+}
+.section-title .sub { font-weight: 400; }
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 18px; }
+.form-grid .art-field.full { grid-column: 1 / -1; }
+.form-actions { display: flex; align-items: center; gap: 8px; padding: 14px 18px; border-top: 1px solid var(--border-soft); }
+.art-field select, .art-field input[readonly] {
+  width: 100%; box-sizing: border-box; border: 1px solid var(--border);
+  border-radius: 6px; padding: 7px 10px; font: inherit; font-size: 13px;
+  background: var(--surface); color: var(--text);
+}
+.art-field input[readonly] { background: var(--bg); color: var(--muted); }
+.art-field .field-hint { margin-top: 4px; font-size: 11px; color: var(--muted); line-height: 1.5; }
+.link-card { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 4px 14px 14px; margin-bottom: 14px; }
+.link-card .art-field:first-of-type { margin-top: 12px; }
+.link-card.active-type { border-color: var(--accent-border); background: #fbfbff; }
+.type-choice { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.type-choice label {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  border: 1px solid var(--border); border-radius: 6px; padding: 7px 4px;
+  font-size: 12px; color: var(--muted); cursor: pointer; background: var(--surface);
+}
+.type-choice label.on { border-color: var(--accent-border); background: var(--accent-soft); color: var(--accent); font-weight: 500; }
+.type-choice input { width: auto; margin: 0; }
+
+/* WordPress 简化版：左表单 + 右列表 */
+.wp-grid { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 16px; align-items: start; }
+.wp-side, .wp-main { min-width: 0; }
+.wp-main .card { overflow-x: auto; }
+.wp-main td, .wp-main th { padding-left: 12px; padding-right: 12px; }
+.wp-side .card { padding: 16px 18px; }
+.wp-side h3 { margin: 0 0 14px; font-size: 14px; font-weight: 600; }
+.wp-advanced { margin-top: 14px; border-top: 1px dashed var(--border); padding-top: 12px; }
+.wp-advanced summary { cursor: pointer; font-size: 12px; color: var(--muted); }
+.wp-advanced[open] summary { margin-bottom: 10px; }
+.cat-indent { display: inline-block; }
+.table-empty { padding: 44px 18px; text-align: center; color: var(--muted); font-size: 13px; }
+.desc-sub { max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.data-table td .btn-mini { margin: 1px 0; }
+.data-table code { white-space: nowrap; }
+.link-edit-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) auto;
+  gap: 10px; align-items: end; padding: 12px 18px;
+  border-bottom: 1px solid var(--border-soft);
+}
+.link-edit-row:last-child { border-bottom: 0; }
+.link-edit-row .art-field { margin-bottom: 0; }
+.link-edit-row .btn-mini { margin-bottom: 1px; }
+/* 复选框不要被 art-field 的 width:100% 拉满 */
+.art-field input[type="checkbox"], .art-checks input[type="checkbox"] { width: auto; min-width: 0; }
+.art-field label:has(> input[type="checkbox"]) { display: flex; align-items: center; gap: 8px; }
+.pager-size { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); }
+.pager-size select {
+  border: 1px solid var(--border); border-radius: 6px; padding: 2px 6px;
+  font: inherit; font-size: 11px; background: var(--surface); color: var(--text);
+}
+.import-box {
+  width: 100%; min-height: 90px; resize: vertical; box-sizing: border-box;
+  border: 1px solid var(--border); border-radius: 7px; padding: 8px 10px;
+  font: inherit; font-size: 12px; color: var(--text); background: var(--surface);
+}
+.toolbar select {
+  border: 1px solid var(--border); border-radius: 7px; padding: 5px 8px;
+  font: inherit; font-size: 12px; background: var(--surface); color: var(--text);
+}
