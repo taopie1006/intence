@@ -20,7 +20,9 @@ const I18N = {
     articleTitle: '标题', articleSlug: 'slug（即 URL）', slugHint: '按标题生成',
     description: '摘要（留空自动取正文前 120 字）', image: '封面图路径（可空）',
     body: '正文 Markdown（不含 frontmatter）', pubDate: '发布时间（UTC+8）', updatedDate: '更新时间（可空）',
-    category: '主分类', categories: '附加分类（逗号分隔）', tags: '标签（逗号分隔）',
+    category: '主类目', categories: '附加类目', tags: '标签（逗号分隔）',
+    selectCategory: '选择类目…', searchCategory: '输入关键字筛选类目…', noCategoryMatch: '无匹配类目',
+    selectedCategories: '已选附加类目', removeCategory: '移除',
     keywords: '关键词（逗号分隔）', author: '作者', seoTitle: 'SEO 标题（可空）',
     sidebar: '显示侧栏', draftFlag: '存为草稿（不生成前台页面）',
     status: '状态', statePublished: '已发布', stateDraft: '草稿', stateLocal: '本地',
@@ -57,7 +59,9 @@ const I18N = {
     articleTitle: 'Title', articleSlug: 'Slug (URL)', slugHint: 'Generate from title',
     description: 'Summary (auto from body if empty)', image: 'Cover image path (optional)',
     body: 'Body Markdown (no frontmatter)', pubDate: 'Publish date (UTC+8)', updatedDate: 'Updated date (optional)',
-    category: 'Main category', categories: 'Extra categories (comma separated)', tags: 'Tags (comma separated)',
+    category: 'Main category', categories: 'Extra categories', tags: 'Tags (comma separated)',
+    selectCategory: 'Select a category…', searchCategory: 'Type to filter categories…', noCategoryMatch: 'No match',
+    selectedCategories: 'Selected extra categories', removeCategory: 'Remove',
     keywords: 'Keywords (comma separated)', author: 'Author', seoTitle: 'SEO title (optional)',
     sidebar: 'Show sidebar', draftFlag: 'Save as draft (no front-end page)',
     status: 'Status', statePublished: 'Published', stateDraft: 'Draft', stateLocal: 'Local',
@@ -329,6 +333,10 @@ async function renderArticles(box, data) {
   const projectInfo = await api('/api/project');
   const mode = projectInfo.articles?.mode || 'github';
   const isLocal = mode === 'local';
+  let taxonomy = { categories: [], tags: [] };
+  try { taxonomy = await api('/api/taxonomy'); } catch { /* 没配类目也能用，退化成自由输入 */ }
+  // 编辑态：主类目（单选）与附加类目（多选）共用这份数据
+  let extraCats = [];
 
   function drawList() {
     const shown = query ? articles.filter((a) => (a.title + a.slug).toLowerCase().includes(query.toLowerCase())) : articles;
@@ -430,9 +438,29 @@ async function renderArticles(box, data) {
           <div class="card art-fields">
             <div class="art-field"><label>${t('pubDate')}</label><input id="a-pubdate" value="${esc(d.pubDate || '')}" /></div>
             <div class="art-field"><label>${t('updatedDate')}</label><input id="a-updated" value="${esc(d.updatedDate || '')}" /></div>
-            <div class="art-field"><label>${t('category')}</label><input id="a-category" value="${esc(d.category || '')}" /></div>
-            <div class="art-field"><label>${t('categories')}</label><input id="a-categories" value="${esc(arr(d.categories))}" /></div>
-            <div class="art-field"><label>${t('tags')}</label><input id="a-tags" value="${esc(arr(d.tags))}" /></div>
+            <div class="art-field">
+              <label>${t('category')}</label>
+              <div class="cat-picker" data-kind="primary">
+                <input class="cat-search" id="a-category" autocomplete="off" placeholder="${t('selectCategory')}" value="${esc(d.category || '')}" />
+                <div class="cat-menu"></div>
+              </div>
+            </div>
+            <div class="art-field">
+              <label>${t('categories')}</label>
+              <div class="chips" id="extra-cat-chips"></div>
+              <div class="cat-picker" data-kind="extra">
+                <input class="cat-search" id="a-categories" autocomplete="off" placeholder="${t('searchCategory')}" value="" />
+                <div class="cat-menu"></div>
+              </div>
+            </div>
+            <div class="art-field">
+              <label>${t('tags')}</label>
+              <div class="chips" id="tag-chips"></div>
+              <div class="cat-picker" data-kind="tag">
+                <input class="cat-search" id="a-tags" autocomplete="off" placeholder="${t('searchCategory')}" value="" />
+                <div class="cat-menu"></div>
+              </div>
+            </div>
             <div class="art-field"><label>${t('keywords')}</label><input id="a-keywords" value="${esc(arr(d.keywords))}" /></div>
             <div class="art-field"><label>${t('author')}</label><input id="a-author" value="${esc(d.author || '')}" /></div>
             <div class="art-field"><label>${t('seoTitle')}</label><input id="a-seotitle" value="${esc(d.seoTitle || '')}" /></div>
@@ -445,6 +473,85 @@ async function renderArticles(box, data) {
       </div>`;
 
     document.getElementById('art-back').addEventListener('click', () => { if (dirty && !confirm(t('unsaved') + '?')) return; dirty = false; drawList(); });
+
+    // ---- 类目 / 标签点选（主类目单选、附加类目与标签多选，同一套控件） ----
+    extraCats = Array.isArray(d.categories) ? d.categories.slice() : [];
+    let selectedTags = Array.isArray(d.tags) ? d.tags.slice() : [];
+    function renderChips() {
+      const ec = document.getElementById('extra-cat-chips');
+      const tc = document.getElementById('tag-chips');
+      if (ec) ec.innerHTML = extraCats.map((name, i) => `<span class="chip-selected">${esc(name)}<button type="button" data-ec="${i}" title="${t('removeCategory')}">×</button></span>`).join('');
+      if (tc) tc.innerHTML = selectedTags.map((name, i) => `<span class="chip-selected tag">${esc(name)}<button type="button" data-tg="${i}" title="${t('removeCategory')}">×</button></span>`).join('');
+      ec?.querySelectorAll('[data-ec]').forEach((b) => b.addEventListener('click', () => { extraCats.splice(Number(b.dataset.ec), 1); dirty = true; renderChips(); }));
+      tc?.querySelectorAll('[data-tg]').forEach((b) => b.addEventListener('click', () => { selectedTags.splice(Number(b.dataset.tg), 1); dirty = true; renderChips(); }));
+    }
+    renderChips();
+    box.querySelectorAll('.cat-picker').forEach((picker) => {
+      const kind = picker.dataset.kind;
+      const input = picker.querySelector('.cat-search');
+      const menu = picker.querySelector('.cat-menu');
+      const pool = kind === 'tag' ? taxonomy.tags.map((x) => typeof x === 'string' ? x : x.name) : taxonomy.categories.map((x) => ({ name: x.name, label: (x.path || [x.name]).join(' › '), aliases: x.aliases || [] }));
+      function drawMenu() {
+        const q = input.value.trim().toLowerCase();
+        let items = pool;
+        if (q) {
+          items = pool.filter((x) => {
+            const name = typeof x === 'string' ? x : x.name;
+            const label = typeof x === 'string' ? x : (x.label || x.name);
+            const aliases = typeof x === 'string' ? [] : (x.aliases || []);
+            return name.toLowerCase().includes(q) || label.toLowerCase().includes(q) || aliases.some((a) => a.toLowerCase().includes(q));
+          });
+        }
+        items = items.slice(0, 40);
+        menu.innerHTML = items.length
+          ? items.map((x) => {
+              const name = typeof x === 'string' ? x : x.name;
+              const label = typeof x === 'string' ? x : (x.label || x.name);
+              return `<div class="cat-item" data-name="${esc(name)}">${esc(label)}</div>`;
+            }).join('')
+          : `<div class="cat-item muted">${t('noCategoryMatch')}</div>`;
+        menu.classList.add('open');
+        menu.querySelectorAll('[data-name]').forEach((it) => it.addEventListener('mousedown', (e) => {
+          e.preventDefault();
+          pick(it.dataset.name);
+        }));
+      }
+      function pick(name) {
+        if (kind === 'primary') {
+          input.value = name;
+          menu.classList.remove('open');
+        } else if (kind === 'extra') {
+          if (!extraCats.includes(name)) extraCats.push(name);
+          renderChips();
+          input.value = '';
+          menu.classList.remove('open');
+        } else {
+          if (!selectedTags.includes(name)) selectedTags.push(name);
+          renderChips();
+          input.value = '';
+          menu.classList.remove('open');
+        }
+        dirty = true;
+      }
+      input.addEventListener('input', drawMenu);
+      input.addEventListener('focus', drawMenu);
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') { menu.classList.remove('open'); return; }
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          const first = menu.querySelector('[data-name]');
+          if (first) pick(first.dataset.name);
+          else if (kind === 'tag' && input.value.trim()) { pick(input.value.trim()); }
+        }
+      });
+    });
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.cat-picker')) box.querySelectorAll('.cat-menu.open').forEach((m) => m.classList.remove('open'));
+    });
+    // 保存时从这里取多选值；collectMd 用闭包变量
+    function getExtraCats() { return extraCats; }
+    function getTags() { return selectedTags; }
+
     document.getElementById('a-gen').addEventListener('click', () => {
       document.getElementById('a-slug').value = artSlugFromTitle(document.getElementById('a-title').value);
     });
@@ -476,7 +583,8 @@ async function renderArticles(box, data) {
         description: document.getElementById('a-desc').value.trim(),
         pubDate: document.getElementById('a-pubdate').value.trim(),
         category: document.getElementById('a-category').value.trim(),
-        tags: split(document.getElementById('a-tags').value),
+        categories: getExtraCats(),
+        tags: getTags(),
         keywords: split(document.getElementById('a-keywords').value),
         author: document.getElementById('a-author').value.trim(),
         sidebar: document.getElementById('a-sidebar').checked,
@@ -484,8 +592,6 @@ async function renderArticles(box, data) {
       };
       const updated = document.getElementById('a-updated').value.trim();
       if (updated) data.updatedDate = updated;
-      const cats = split(document.getElementById('a-categories').value);
-      if (cats.length) data.categories = cats;
       const img = document.getElementById('a-image').value.trim();
       if (img) data.image = img;
       const seo = document.getElementById('a-seotitle').value.trim();

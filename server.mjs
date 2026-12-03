@@ -209,6 +209,24 @@ async function handleApi(req, res, url) {
 
   if (route === 'health') return json(res, { ok: true });
 
+  // 类目 / 标签：给文章编辑器的类目点选控件用
+  if (route === 'taxonomy') {
+    const p = registry.projects.find((x) => x.id === currentProject(url));
+    const candidates = [];
+    if (p?.taxonomyFile) {
+      candidates.push(path.isAbsolute(p.taxonomyFile) ? p.taxonomyFile : path.resolve(__dirname, p.taxonomyFile));
+    }
+    const dataDir = path.isAbsolute(p?.dataDir || 'data') ? p.dataDir : path.resolve(__dirname, p?.dataDir || 'data');
+    candidates.push(path.join(dataDir, 'categories.json'));
+    for (const file of candidates) {
+      if (!fs.existsSync(file)) continue;
+      try {
+        return json(res, JSON.parse(fs.readFileSync(file, 'utf8')));
+      } catch { /* 继续试下一个 */ }
+    }
+    return json(res, { categories: [], tags: [] });
+  }
+
   // 项目信息（含数据目录，供界面显示"写到哪"）
   if (route === 'project') {
     const p = registry.projects.find((x) => x.id === currentProject(url));
