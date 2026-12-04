@@ -310,7 +310,7 @@ for s in Qingsongb2c HouseScenery; do ./upgrade.sh "$s" 0.4.0 || break; done
 - [x] `https://www.qingsongb2c.com/managercenter/` 200 且是新登录页；app.js 200
 - [x] token 正确→登录成功（返回 `bootstrapRequired: true`）；错误→401（v0.4.2 上线后复验）
 - [ ] 读到真实数据：links=379、comments=344（需带 token 的接口，本轮只读健康探针未取数）
-- [ ] 写测试：改一条链接 → 前台/接口可读到（**写测试前先单独征得同意**）
+- [x] 写测试：改一条链接 → 前台/接口可读到（2026-12-04 14:26 经用户同意后执行；临时改 `115pan` 标题，Intence 与 Astro 两侧均读到测试值，恢复后 379 条 links 的 MD5 与测试前备份完全一致，无残留）
 - [x] 前台回归：首页 200、`/api/comments` 200；`/goto/<不存在的slug>` 404（符合预期）
 - [x] 无 502 / 无权限错误日志（`journalctl -u intence@Qingsongb2c -u qingsong`）
 - [ ] `users.json` bootstrap：持 token 登录后在页面创建首个管理员（**留给用户操作**，当前 `users.json` 不存在，token 登录可用）
