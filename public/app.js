@@ -95,7 +95,7 @@ const I18N = {
     pagePath: '自定义路径', pageComponent: '组件', pageSaved: '已保存页面，前台 pnpm dev 即时生效',
     pageBodyPlaceholder: '页面正文 Markdown。源码 / 预览切换，不做所见即所得。',
     systemPages: '模板页', systemPagesHint: '模板页的版式写在 Astro 模板里，后台只改会变的文案；保存后要构建 / 发布才在线上生效。',
-    tplPageBadge: '模板页',
+    tplPageBadge: '模板页', mdPageBadge: 'md',
     tplPagesHint: '带「模板页」标记的页面版式写在 Astro 模板里，只能改文案字段；保存后要构建 / 发布才在线上生效。',
     tplEditorHint: '版式在 Astro 模板里，这里只编辑会变的文案，保存写入 data/systemPages.json。',
     tplSaved: '已保存模板页文案',
@@ -275,7 +275,7 @@ const I18N = {
     pagePath: 'Custom path', pageComponent: 'Component', pageSaved: 'Page saved; front-end updates instantly',
     pageBodyPlaceholder: 'Page body Markdown. Switch between source / preview; no WYSIWYG.',
     systemPages: 'Template pages', systemPagesHint: 'Template pages are laid out in Astro templates; only the copy is editable here, and it goes live after a build / publish.',
-    tplPageBadge: 'Template',
+    tplPageBadge: 'Template', mdPageBadge: 'md',
     tplPagesHint: 'Pages marked "Template" are laid out in Astro templates; only copy fields are editable, and changes go live after a build / publish.',
     tplEditorHint: 'Layout lives in the Astro template; edit only the copy here. Saving writes data/systemPages.json.',
     tplSaved: 'Template page copy saved',
@@ -2541,12 +2541,12 @@ async function renderPages(box, data) {
       <div class="card"><table class="data-table"><thead><tr>
         <th class="col-title">${t('articleTitle')}</th><th>slug</th><th>${t('pageTemplate')}</th><th>${t('actions')}</th>
       </tr></thead><tbody>${info.slice.map((p) => `<tr data-slug="${esc(p.slug)}">
-        <td class="col-title"><a class="row-name" href="${esc(frontHref(pagePath(p)))}" target="_blank" rel="noopener" title="${esc(t('openFrontend'))}">${esc(p.title)}</a>${p.path ? `<span class="row-sub"><code>${esc(p.path)}</code></span>` : ''}</td>
-        <td><code>${esc(p.slug)}</code></td><td>${esc(p.template || '—')}${p.component ? ` <span class="badge">${t('componentPage')}</span>` : ''}</td>
+        <td class="col-title"><a class="row-name" href="${esc(frontHref(pagePath(p)))}" target="_blank" rel="noopener" title="${esc(t('openFrontend'))}">${esc(p.title)}</a><span class="badge">${t('mdPageBadge')}</span>${p.component ? `<span class="badge">${t('componentPage')}</span>` : ''}${p.path ? `<span class="row-sub"><code>${esc(p.path)}</code></span>` : ''}</td>
+        <td><code>${esc(p.slug)}</code></td><td>${esc(p.template || '—')}</td>
         <td class="nowrap actions"><button class="btn-mini" data-act="edit">${t('edit')}</button><a class="row-link" href="${esc(frontHref(pagePath(p)))}" target="_blank" rel="noopener">${t('viewFrontend')} ↗</a><button class="btn-mini danger" data-act="del">${t('delete')}</button></td>
       </tr>`).join('')}</tbody>
       ${tplShown.length ? `<tbody>${tplShown.map((p) => `<tr data-tpl="${esc(p.id)}">
-        <td class="col-title"><a class="row-name" href="${esc(frontHref(p.path))}" target="_blank" rel="noopener" title="${esc(t('openFrontend'))}">${esc(tplTitle(p))}</a> <span class="badge">${t('tplPageBadge')}</span></td>
+        <td class="col-title"><a class="row-name" href="${esc(frontHref(p.path))}" target="_blank" rel="noopener" title="${esc(t('openFrontend'))}">${esc(tplTitle(p))}</a><span class="badge">${t('tplPageBadge')}</span></td>
         <td><code>${esc(p.path)}</code></td>
         <td>${t('templatePage')}</td>
         <td class="nowrap actions"><button class="btn-mini" data-tpl-act="edit">${t('edit')}</button><a class="row-link" href="${esc(frontHref(p.path))}" target="_blank" rel="noopener">${t('viewFrontend')} ↗</a></td>
