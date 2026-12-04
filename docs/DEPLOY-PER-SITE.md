@@ -314,7 +314,7 @@ for s in Qingsongb2c HouseScenery; do ./upgrade.sh "$s" 0.4.0 || break; done
 - [x] 前台回归：首页 200、`/api/comments` 200；`/goto/<不存在的slug>` 404（符合预期）
 - [x] 无 502 / 无权限错误日志（`journalctl -u intence@Qingsongb2c -u qingsong`）
 - [ ] `users.json` bootstrap：持 token 登录后在页面创建首个管理员（**留给用户操作**，当前 `users.json` 不存在，token 登录可用）
-- [ ] 回滚演练：切回上一版本 + 重启，页面仍可用（备份已留，未实际演练）
+- [x] 回滚演练：切回上一版本 + 重启，页面仍可用（2026-12-04 14:40 执行：current→0.4.1 重启，session 显示 version 0.4.1、页面/接口/app.js 全 200、goto 404 正常、零错误、users.json MD5 不变；再切回 0.4.2 复验全部 200、零错误）
 
 ## 11. 已知未验证 / 风险
 
