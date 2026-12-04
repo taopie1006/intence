@@ -428,6 +428,8 @@ function kindLabel(kind) {
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
+// 单层 <p>…</p> 包裹：编辑时剥壳显示，保存时补回（前台按 HTML 渲染）
+const P_WRAP_RE = /^\s*<p(?:\s[^>]*)?>\s*([\s\S]*?)\s*<\/p>\s*$/i;
 
 // ---------------- 老后台四块通用工具：分页 / slug / 头像 / 复制 / 下载 ----------------
 
@@ -520,7 +522,7 @@ function applyStaticI18n() {
   document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
   document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
   elPill.textContent = t('connected');
-  elLogout.textContent = t('logout');
+  // 「退出」文案由 [data-i18n] 统一处理，这里不能再 textContent 覆盖（会清掉内层 span）
   document.querySelectorAll('.lang-btn').forEach((b) => b.classList.toggle('active', b.dataset.lang === lang));
   // 登录页文案/输入框随鉴权方式切换，品牌取服务端配置（各站 .env 各配一份）
   applyLoginChrome();
@@ -2607,7 +2609,7 @@ async function renderPages(box, data) {
     const fieldInput = ([key, label], opts = {}) => {
       const value = key === 'slug' ? current.slug : (d[key] || '');
       const control = opts.area
-        ? `<textarea rows="3" data-page="${key}">${esc(value)}</textarea>`
+        ? `<textarea rows="2" data-page="${key}">${esc(value)}</textarea>`
         : `<input data-page="${key}" ${key === 'image' ? 'data-media-input' : ''} ${opts.readonly ? 'readonly' : ''} value="${esc(value)}" />`;
       return `<div class="art-field"><label>${esc(label)}</label>${control}</div>`;
     };
@@ -2721,8 +2723,18 @@ async function renderPages(box, data) {
       }).join('') : `<div class="empty small">${t('tplListEmpty')}</div>`;
       return `<div class="card tpl-list">${head}${hint ? `<p class="hint">${esc(hint)}</p>` : ''}${body}</div>`;
     }
+    // 长文本字段默认 2 行就够，字段想高一点在 schema 里写 rows；span 让问题/答案这类占满一行
+    const rowCount = Number(f.rows) > 0 ? Number(f.rows) : 2;
+    const spanAttr = f.span === 'full' ? ' style="grid-column:1 / -1"'
+      : Number(f.span) > 1 ? ` style="grid-column:span ${Number(f.span)}"` : '';
     let control;
-    if (f.type === 'textarea') control = `<textarea rows="4" data-f="${esc(path)}">${esc(String(value ?? ''))}</textarea>`;
+    if (f.type === 'textarea') {
+      const raw = String(value ?? '');
+      // 答案这类值外层包着一层 <p>（前台按 HTML 渲染），编辑时剥掉壳，保存时原样补回
+      const shown = f.unwrapP ? raw.replace(P_WRAP_RE, '$1') : raw;
+      const wrapped = f.unwrapP && shown !== raw ? ' data-wrap-p="1"' : '';
+      control = `<textarea rows="${rowCount}" data-f="${esc(path)}"${wrapped}>${esc(shown)}</textarea>`;
+    }
     else if (f.type === 'select') {
       const src = f.optionsFrom ? (doc[f.optionsFrom] || []) : [];
       const opts = Array.isArray(f.options) && f.options.length
@@ -2732,7 +2744,7 @@ async function renderPages(box, data) {
       control = `<select data-f="${esc(path)}">${opts.length ? '' : `<option value="">${t('tplSelectEmpty')}</option>`}${opts.map((o) => `<option value="${esc(o.value)}" ${o.value === cur ? 'selected' : ''}>${esc(o.label || o.value)}</option>`).join('')}</select>`;
     } else if (f.media) control = `<div class="image-row"><input data-f="${esc(path)}" data-media-input value="${esc(String(value ?? ''))}" /></div>`;
     else control = `<input data-f="${esc(path)}" value="${esc(String(value ?? ''))}" />`;
-    return `<div class="art-field"><label>${esc(label)}</label>${control}${hint ? `<div class="field-hint">${esc(hint)}</div>` : ''}</div>`;
+    return `<div class="art-field"${spanAttr}><label>${esc(label)}</label>${control}${hint ? `<div class="field-hint">${esc(hint)}</div>` : ''}</div>`;
   }
 
   /** 折叠行的副标题：列表项里若有 select（如 FAQ 的所属分组），把所选值翻成中文标签 */
@@ -2819,7 +2831,10 @@ async function renderPages(box, data) {
     host.querySelectorAll('[data-f]').forEach((inp) => {
       const ev = inp.tagName === 'SELECT' ? 'change' : 'input';
       inp.addEventListener(ev, () => {
-        pathSet(current.values, inp.dataset.f, inp.value);
+        let v = inp.value;
+        // 剥过 <p> 壳的字段：用户没自己写段落标签时，保存前把壳补回去，前台结构不变
+        if (inp.dataset.wrapP === '1' && v.trim() && !/<p[\s>]/i.test(v)) v = `<p>${v}</p>`;
+        pathSet(current.values, inp.dataset.f, v);
         dirty = true; setSaveState(t('unsaved'), 'warn');
       });
     });
