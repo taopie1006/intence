@@ -2543,13 +2543,13 @@ async function renderPages(box, data) {
       </tr></thead><tbody>${info.slice.map((p) => `<tr data-slug="${esc(p.slug)}">
         <td class="col-title"><a class="row-name" href="${esc(frontHref(pagePath(p)))}" target="_blank" rel="noopener" title="${esc(t('openFrontend'))}">${esc(p.title)}</a><span class="badge">${t('mdPageBadge')}</span>${p.component ? `<span class="badge">${t('componentPage')}</span>` : ''}${p.path ? `<span class="row-sub"><code>${esc(p.path)}</code></span>` : ''}</td>
         <td><code>${esc(p.slug)}</code></td><td>${esc(p.template || '—')}</td>
-        <td class="nowrap actions"><button class="btn-mini" data-act="edit">${t('edit')}</button><a class="row-link" href="${esc(frontHref(pagePath(p)))}" target="_blank" rel="noopener">${t('viewFrontend')} ↗</a><button class="btn-mini danger" data-act="del">${t('delete')}</button></td>
+        <td class="nowrap actions"><button class="btn-mini" data-act="edit">${t('edit')}</button><button class="btn-mini danger" data-act="del">${t('delete')}</button></td>
       </tr>`).join('')}</tbody>
       ${tplShown.length ? `<tbody>${tplShown.map((p) => `<tr data-tpl="${esc(p.id)}">
         <td class="col-title"><a class="row-name" href="${esc(frontHref(p.path))}" target="_blank" rel="noopener" title="${esc(t('openFrontend'))}">${esc(tplTitle(p))}</a><span class="badge">${t('tplPageBadge')}</span></td>
         <td><code>${esc(p.path)}</code></td>
         <td>${t('templatePage')}</td>
-        <td class="nowrap actions"><button class="btn-mini" data-tpl-act="edit">${t('edit')}</button><a class="row-link" href="${esc(frontHref(p.path))}" target="_blank" rel="noopener">${t('viewFrontend')} ↗</a></td>
+        <td class="nowrap actions"><button class="btn-mini" data-tpl-act="edit">${t('edit')}</button></td>
       </tr>`).join('')}</tbody>` : ''}
       </table></div>
       ${pagerHtml('pages', info, query ? t('filteredNote', { count: pages.length }) : '')}
