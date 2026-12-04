@@ -123,10 +123,10 @@ data/
 
 ### 2026-12-04 实施状态
 
-- **代码已完成**：Intence v0.4.5 新增 `POST /api/admin/publish`（仅管理员，支持 `dryRun`），用 Git tree/blob sha 比对 `dataFiles` 指定 JSON、已发布文章 md 镜像与上传图片，差异一次 commit 到 qingsong main；CRLF 按 `.gitattributes` 归一化为 LF。`public/app.js` 概览页新增「发布到前台」按钮。
+- **代码已完成**：Intence v0.4.6 新增 `POST /api/admin/publish`（仅管理员，支持 `dryRun`），用 Git tree/blob sha 比对 `dataFiles` 指定 JSON、已发布文章 md 镜像与上传图片，差异一次 commit 到 qingsong main；CRLF 按 `.gitattributes` 归一化为 LF，图片按二进制处理。`public/app.js` 概览页新增「发布到前台」按钮。
 - **文章缺失已修**：线上 `articlesRepoDir` 原先误指向草稿缓存 `data/articles/`，只显示 1 篇；现在 318 篇已发布 md 从 `src/content/articles/` 同步到主机 `data/published-articles/`，后台 `articlesDir` 指向该镜像，草稿继续留在 `data/articles/`。青松 CI 与 `deploy.sh` 会同步这个镜像，避免部署覆盖。
 - **发布配置**：主机 `shared/.env` 使用独立 `INTENCE_GITHUB_TOKEN`，不复用其他服务令牌，也不写仓库；`shared/projects.local.json` 配 `github` / `publish` / `uploadRepoDir`。
-- **线上验收**：Intence `current → releases/0.4.5`，后台读到 318 篇文章；发布预览 0 个差异；修改一篇文章后发布得到一次 commit，CI 构建后由主机 cron 拉取。
+- **线上验收**：Intence `current → releases/0.4.6`，后台读到 318 篇文章；发布预览扫描 2472 个文件（8 JSON + 318 文章 + 2146 图片）、0 个差异；修改一篇文章后发布得到一次 commit，CI 构建后由主机 cron 拉取。
 
 ---
 
