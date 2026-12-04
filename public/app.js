@@ -40,6 +40,7 @@ const I18N = {
     hasDraft: '有草稿', noArticles: '没有文章', genSlug: '按标题生成',
     modeLocalHint: '本地模式：保存即写入项目 md 文件，前台 pnpm dev 即时生效，不走 GitHub。',
     modeGithubHint: '线上模式：保存草稿后点「发布」提交 GitHub，CI 构建后约 2–4 分钟生效。',
+    modeLocalShort: '本地即时生效', modeGithubShort: 'GitHub 提交发布', modeD1Short: 'D1 数据源',
     importMd: '导入 MD', uploadCover: '上传…', insertImage: '插入图片',
     bodyPlaceholder: '正文 Markdown。可 Ctrl+V 粘贴截图 / 拖入图片文件（自动压缩上传）；粘贴整篇含 frontmatter 的 md 会自动拆到表单',
     importMdFail: '解析 md 失败：', importMdConfirm: '当前内容未保存，导入会覆盖，确定吗？',
@@ -201,6 +202,7 @@ const I18N = {
     hasDraft: 'Has draft', noArticles: 'No articles', genSlug: 'Generate from title',
     modeLocalHint: 'Local mode: save writes the md file directly, front-end updates instantly.',
     modeGithubHint: 'Online mode: save draft then publish to GitHub, live in ~2-4 min.',
+    modeLocalShort: 'Local · instant', modeGithubShort: 'GitHub · commit to publish', modeD1Short: 'D1 data source',
     importMd: 'Import MD', uploadCover: 'Upload…', insertImage: 'Insert image',
     bodyPlaceholder: 'Body Markdown. Paste a screenshot (Ctrl+V) or drop image files to compress & upload; paste a full md with frontmatter to split into fields',
     importMdFail: 'Failed to parse md: ', importMdConfirm: 'Unsaved changes will be overwritten by the import. Continue?',
@@ -457,7 +459,10 @@ function applyStaticI18n() {
   document.getElementById('login-submit').textContent = t('login');
   if (currentProjectInfo) {
     elProjectName.textContent = lang === 'en' ? (currentProjectInfo.nameEn || currentProjectInfo.name) : currentProjectInfo.name;
-    elProjectPath.textContent = currentProjectInfo.id + ' · ' + (currentProjectInfo.note || '');
+    const modeKey = currentProjectInfo.publishMode === 'local' ? 'modeLocalShort'
+      : currentProjectInfo.publishMode === 'github' ? 'modeGithubShort'
+      : currentProjectInfo.source === 'd1' ? 'modeD1Short' : 'modeLocalShort';
+    elProjectPath.textContent = currentProjectInfo.id + ' · ' + t(modeKey);
   }
 }
 
