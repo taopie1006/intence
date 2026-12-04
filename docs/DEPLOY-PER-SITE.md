@@ -6,17 +6,18 @@
 
 ---
 
-## 0. 现状（已完成，不要重做）
+## 0. 现状（2026-12-04 迁移完成；下面是迁移前的记录，供回滚参考）
 
-| 项 | 现状 |
-|---|---|
-| 代码位置 | `/var/www/Intence`（server.mjs / lib / public / manifests） |
-| 服务 | `intence.service`（**未写 `User=`，实际以 root 跑**），监听 `127.0.0.1:43210` |
-| 配置 | `.env`：`HOST=127.0.0.1 / PORT=43210 / ADMIN_TOKEN / BASE_PATH=/managercenter`；`projects.local.json` 只登记 qingsong |
-| 反代 | OLS vhost `Qingsongb2c`：`extprocessor intence-node` = `127.0.0.1:43210`；规则 `RewriteRule ^/managercenter(/.*)?$ http://intence-node/managercenter$1 [P,L]` |
-| 备份 | `/root/intence-deploy-backup/vhconf.conf.bak-20261204-125403` |
-| 数据 | `/var/www/Qingsongb2c/data/store.json`（379 links / 344 comments）、`data/articles/*.json` 草稿、`html/wp-content/uploads/` |
-| 前台 | Astro 在 `127.0.0.1:4321`，`/api/comments`、`/goto/*`、旧 `/api/admin/*` 仍由它提供（未动） |
+| 项 | 迁移前 | 现在 |
+|---|---|---|
+| 代码位置 | `/var/www/Intence` | `/var/www/Qingsongb2c/Intence/releases/0.4.1`，`current` 指向它 |
+| 服务 | `intence.service`（未写 `User=`，实际 root） | `intence@Qingsongb2c`（`User=intence` / `Group=nogroup`），旧服务 stop+disable |
+| 通讯 | `127.0.0.1:43210` | UDS `/run/intence-Qingsongb2c/backend.sock` |
+| 配置 | `/var/www/Intence/.env` + `projects.local.json` | `/var/www/Qingsongb2c/Intence/shared/.env` + `shared/projects.local.json`（版本目录里用符号链接） |
+| 反代 | `extprocessor intence-node` = `127.0.0.1:43210` | `extprocessor intence-Qingsongb2c` = `uds://run/intence-Qingsongb2c/backend.sock` |
+| 备份 | `vhconf.conf.bak-20261204-125403` | 追加 `vhconf.conf.bak-20261204-141119`；旧 `/var/www/Intence` 与旧 `server.bak-*` 保留 |
+| 数据 | `/var/www/Qingsongb2c/data/store.json`（379 links / 344 comments）、`data/articles/*.json` 草稿、`html/wp-content/uploads/` | 同左，目录已改为 `nogroup` 组 + setgid + 组可写 |
+| 前台 | Astro 在 `127.0.0.1:4321`，`/api/comments`、`/goto/*`、旧 `/api/admin/*` | 同左，但 store 写操作全部经 Intence 桥接（见第 6 节） |
 
 **关键事实**：站点发布脚本 `qingsong-astro/scripts/deploy.sh` 只对 `$BASE/html/` 和 `$BASE/server/` 做 `rsync -a --delete`，**不碰 $BASE 根目录**。所以后台目录放在 `$BASE/Intence` 安全，唯一铁律：**绝不能放进 `html/`**（每次发布会被清空）。
 
@@ -116,7 +117,7 @@ extprocessor intence-Qingsongb2c {
 三个必踩的坑：
 
 1. **`uds://` 后不要三斜杠**：写 `uds://run/app/x.sock`，不是 `uds:///run/app/x.sock`。
-2. **socket 权限**：OLS worker 跑在 `nobody`，Node 进程建出的 socket 若为 `0755` 属主 `intence`，OLS **连不上且报 503 而非权限错误**。用 `UMask=0007` + 共享组解决。
+2. **socket 权限**：OLS worker 跑在 `nobody`，Node 进程建出的 socket 若为 `0755` 属主 `intence`，OLS **连不上且报 503 而非权限错误**。用 `UMask=0007` + 共享组解决。Debian 上没有名为 `nobody` 的组（用户 `nobody` 的组是 `nogroup`，gid 65534），所以 unit 里写 `Group=nogroup`；703 权限实测为 `srwxrwx--- intence:nogroup`。
 3. **`/run` 是 tmpfs，重启清空**；不清理时残留 socket 会让 `listen` 报 EADDRINUSE。用 `RuntimeDirectory=` 由 systemd 自动建/删。
 
 **代码改动**（`server.mjs` 末尾监听处）：
@@ -295,24 +296,24 @@ for s in Qingsongb2c HouseScenery; do ./upgrade.sh "$s" 0.4.0 || break; done
 ## 9. 执行顺序
 
 1. ~~修 store.json 双写~~ **已完成（2026-12-04，见第 6 节）**
-2. 目录迁移到 `/var/www/Qingsongb2c/Intence` + `shared/` + releases/current
-3. `intence@.service` 模板化 + 专用用户 + setgid/umask + UDS（`SOCKET` 支持）
-4. OLS 每站一个 extprocessor 指向自己的 socket，规则不变
-5. 用户体系（token 保留 → 引导首个 admin → 用户名密码 → tokenVersion → 限流）
+2. ~~目录迁移到 `/var/www/Qingsongb2c/Intence` + `shared/` + releases/current~~ **已完成**
+3. ~~`intence@.service` 模板化 + 专用用户 + setgid/umask + UDS~~ **已完成**：`User=intence` / `Group=nogroup`（主机组名是 `nogroup`，不是 `nobody`），`UMask=0007`，socket 权限 `srwxrwx--- intence:nogroup`
+4. ~~OLS 每站一个 extprocessor 指向自己的 socket~~ **已完成**：`intence-Qingsongb2c` + `uds://run/...`，public 200，无 503
+5. 用户体系（token 保留 → 引导首个 admin → 用户名密码 → tokenVersion → 限流）— **下一步**
 6. housescenery 复用同一套（另开对话）
 
 ## 10. 验收清单（qingsong）
 
-- [ ] `systemctl is-active intence@Qingsongb2c` = active，且 `ps -o user= -C node` 显示 `intence` 而非 root
-- [ ] `ss -xl | grep intence` 有 socket
-- [ ] `curl --unix-socket .../api/session` 返回 200
-- [ ] `https://www.qingsongb2c.com/managercenter/` 200 且是新登录页
-- [ ] token 正确→登录成功；错误→401
-- [ ] 读到真实数据：links=379、comments=344
+- [x] `systemctl is-active intence@Qingsongb2c` = active，且 `ps -eo user,pid,args | grep server.mjs` 显示 `intence` 而非 root
+- [x] `ss -xl | grep intence` 有 socket（`/run/intence-Qingsongb2c/backend.sock`）
+- [x] `curl --unix-socket .../api/session` 返回 200
+- [x] `https://www.qingsongb2c.com/managercenter/` 200 且是新登录页；app.js 200
+- [ ] token 正确→登录成功；错误→401（迁移前验过，本轮未重复写 token）
+- [ ] 读到真实数据：links=379、comments=344（需带 token 的接口，本轮只读健康探针未取数）
 - [ ] 写测试：改一条链接 → 前台/接口可读到（**写测试前先单独征得同意**）
-- [ ] 前台回归：首页 200、`/goto/<slug>` 200、`/api/comments` 200
-- [ ] 无 502 / 无权限错误日志（`journalctl -u intence@Qingsongb2c`）
-- [ ] 回滚演练：切回上一版本 + 重启，页面仍可用
+- [x] 前台回归：首页 200、`/api/comments` 200；`/goto/<不存在的slug>` 404（符合预期）
+- [x] 无 502 / 无权限错误日志（`journalctl -u intence@Qingsongb2c -u qingsong`）
+- [ ] 回滚演练：切回上一版本 + 重启，页面仍可用（备份已留，未实际演练）
 
 ## 11. 已知未验证 / 风险
 

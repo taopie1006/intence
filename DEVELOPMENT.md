@@ -196,13 +196,14 @@ B4. **上线后记录**
 
 B 阶段验收：浏览器打开正式 `/managercenter/`，qingsong 真实数据只读可见，登录和菜单正常，部署记录写清。
 
-**B 阶段上线状态（2026-12-04 完成，v0.4.0）**
+**B 阶段上线状态（2026-12-04，v0.4.1）**
 
-- 部署路径 `/var/www/Intence`，systemd `intence.service`，监听 `127.0.0.1:43210`，`BASE_PATH=/managercenter`。
-- OLS vhost `Qingsongb2c` 加 `extprocessor intence-node` + `RewriteRule ^/managercenter(/.*)?$ http://intence-node/managercenter$1 [P,L]`，**未动 `/api/*`**；备份 `/root/intence-deploy-backup/vhconf.conf.bak-20261204-125403`。
-- 回滚：`systemctl stop intence.service` + 还原 vhost 备份 + `systemctl restart lsws`（旧 Astro 后台仍在 4321，代码未删）。
-- **线上那份改动原先只在部署副本里**，2026-12-04 已回灌主线并发布 `v0.4.0`（tag 已推 GitHub，克隆验证可启动）。
-- 目标的目录形态与升级方式见 `docs/DEPLOY-PER-SITE.md`：一项目一实例、`releases/` + `current`、`intence@.service` 模板、UDS 替代端口。**尚未迁移**，现网仍是单目录直放。
+- 部署路径 `/var/www/Qingsongb2c/Intence`：`releases/0.4.1` + `current` 符号链接 + `shared/`（`.env`、`projects.local.json`、`backup/`）。旧 `/var/www/Intence` 保留作回滚，不再启用。
+- systemd `intence@Qingsongb2c`（模板 `intence@.service`）：`User=intence` / `Group=nogroup`、`UMask=0007`、`RuntimeDirectory=intence-Qingsongb2c`，监听 UDS `/run/intence-Qingsongb2c/backend.sock`；旧 `intence.service` 已 stop + disable。
+- OLS vhost `Qingsongb2c`：`extprocessor intence-Qingsongb2c` 指向 `uds://run/intence-Qingsongb2c/backend.sock`，规则 `RewriteRule ^/managercenter(/.*)?$ http://intence-Qingsongb2c/managercenter$1 [P,L]`，**未动 `/api/*`**；备份 `/root/intence-deploy-backup/vhconf.conf.bak-20261204-141119`。
+- 前台 Astro 的 store 写操作改走 Intence 桥接（`/api/store/ops` + `STORE_SECRET`），Astro 不再写 `store.json`；读侧 mtime 刷新，双写丢数据问题已修。
+- 回滚：停 `intence@Qingsongb2c`，恢复 vhconf 备份 + `systemctl restart lsws`，必要时重启旧 `intence.service`；Astro 侧去掉 `INTENCE_STORE_SOCKET` 后重启。旧 Astro 后台仍在 4321，代码未删。
+- tag `v0.4.1` 已推 GitHub；`v0.4.0` 是回灌主机线上改动的基线版本。
 
 #### C 阶段：housescenery 项目（默认搁置，B 完成后另开对话）
 
