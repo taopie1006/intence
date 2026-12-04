@@ -26,6 +26,7 @@ import { createTools } from './lib/tools.mjs';
 import { createTaxonomy } from './lib/taxonomy.mjs';
 import { createAppearance } from './lib/appearance.mjs';
 import { createPages } from './lib/pages.mjs';
+import { createSystemPages, schemaForProject } from './lib/systempages.mjs';
 import { createProducts, productsDirFor } from './lib/products.mjs';
 import { createContentTypes } from './lib/contenttypes.mjs';
 import { createAuthors } from './lib/authors.mjs';
@@ -53,6 +54,54 @@ function arg(name, fallback) {
   const i = process.argv.indexOf(`--${name}`);
   return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : fallback;
 }
+
+// 读 .env（KEY=VALUE，支持 # 注释与成对引号）。已存在的环境变量优先，
+// 不会被文件覆盖——方便 systemd EnvironmentFile / export / CI 注入。
+// 顺序：本目录 .env 全量 → 向上最多 4 层的第一个 .env 只补缺失键。
+// 向上层（通常是站点根目录的 .env）跳过监听类变量，避免把站点的 PORT/HOST 带进来抢端口。
+(function loadDotEnv() {
+  const SKIP_UPWARD = new Set(['PORT', 'HOST', 'SOCKET', 'BASE_PATH', 'NODE_ENV', 'NODE_OPTIONS']);
+
+  function apply(file, skip) {
+    const keys = [];
+    for (const raw of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
+      const line = raw.trim();
+      if (!line || line.startsWith('#')) continue;
+      const m = line.match(/^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/);
+      if (!m) continue;
+      const key = m[1];
+      if (skip?.has(key) || key.startsWith('PUBLIC_')) continue;
+      if (process.env[key] !== undefined) continue;
+      let val = m[2].trim();
+      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+        val = val.slice(1, -1);
+      }
+      process.env[key] = val;
+      keys.push(key);
+    }
+    return keys;
+  }
+
+  try {
+    const own = path.join(__dirname, '.env');
+    if (fs.existsSync(own)) apply(own);
+
+    let dir = path.dirname(__dirname);
+    for (let i = 0; i < 4; i++) {
+      const file = path.join(dir, '.env');
+      if (fs.existsSync(file)) {
+        const keys = apply(file, SKIP_UPWARD);
+        if (keys.length) console.log(`[env] 从 ${file} 补充 ${keys.length} 个变量（监听类已跳过）`);
+        break;
+      }
+      const parent = path.dirname(dir);
+      if (parent === dir) break;
+      dir = parent;
+    }
+  } catch (e) {
+    console.error('[env] 读取 .env 失败:', e.message);
+  }
+})();
 
 const PORT = Number(arg('port', process.env.PORT || '43210'));
 const HOST = arg('host', process.env.HOST || '127.0.0.1');
@@ -315,7 +364,7 @@ function publisherFor(projectId) {
   if (!publisherStores.has(p.id)) {
     const dataDir = path.isAbsolute(p.dataDir || 'data') ? p.dataDir : path.resolve(__dirname, p.dataDir || 'data');
     const contentFiles = Object.entries(p.dataFiles || {})
-      .filter(([key]) => ['site', 'categories', 'tags', 'deals', 'tools', 'products', 'promos', 'pages'].includes(key))
+      .filter(([key]) => ['site', 'categories', 'tags', 'deals', 'tools', 'products', 'promos', 'pages', 'systemPages'].includes(key))
       .map(([key, file]) => ({ local: resolveInProject(p.id, file), repo: `data/${String(file).replace(/^.*[\\/]/, '')}`, label: key }));
     publisherStores.set(p.id, createPublisher({
       github,
@@ -357,6 +406,19 @@ function pagesFor(projectId) {
   if (!pagesDir && !pagesFile) return null;
   if (!pageStores.has(projectId)) pageStores.set(projectId, createPages({ pagesDir, pagesFile }));
   return pageStores.get(projectId);
+}
+
+/** projectId -> 模板页实例（data/systemPages.json，文案字段来自字段 schema） */
+const systemPageStores = new Map();
+function systemPagesFor(projectId) {
+  const p = registry.projects.find((x) => x.id === projectId) || registry.projects[0];
+  const file = dataFileFor(projectId, 'systemPages', 'systemPagesFile');
+  const schema = schemaForProject(p);
+  if (!file || !schema.length) return null;
+  if (!systemPageStores.has(projectId)) {
+    systemPageStores.set(projectId, createSystemPages({ file, schema }));
+  }
+  return systemPageStores.get(projectId);
 }
 
 /** projectId -> 外观实例（site.json / promos.json，兼容旧 site.ts / promos.ts） */
@@ -853,9 +915,15 @@ async function handleApi(req, res, url) {
           if (!arts) throw new Error('该项目未配置 articlesDir');
           arts.restore(slug, old.content);
         } else if (type === 'pages') {
-          const pages = pagesFor(pid);
-          if (!pages) throw new Error('该项目未配置 dataFiles.pages / pagesDir');
-          pages.save(slug, old.content);
+          if (slug.startsWith('template-')) {
+            const sys = systemPagesFor(pid);
+            if (!sys) throw new Error('该项目没有模板页');
+            sys.save(slug.slice('template-'.length), JSON.parse(old.content));
+          } else {
+            const pages = pagesFor(pid);
+            if (!pages) throw new Error('该项目未配置 dataFiles.pages / pagesDir');
+            pages.save(slug, old.content);
+          }
         } else if (type === 'deals') {
           const deals = dealsFor(pid);
           if (!deals) throw new Error('该项目未配置 dataFiles.deals / dealsFile');
@@ -1016,28 +1084,46 @@ async function handleApi(req, res, url) {
     }
   }
 
-  // ---- 页面：读写项目 data/pages.json（兼容旧 src/content/pages/*.md） ----
+  // ---- 页面：读写项目 data/pages.json（兼容旧 src/content/pages/*.md）+ 模板页文案 ----
   if (sub.startsWith('pages')) {
-    const pages = pagesFor(currentProject(url));
-    if (!pages) return json(res, { error: '该项目未配置 dataFiles.pages / pagesDir，不能管理页面' }, 400);
+    const pid = currentProject(url);
+    const pages = pagesFor(pid);
+    const sys = systemPagesFor(pid);
+    if (!pages && !sys) return json(res, { error: '该项目未配置 dataFiles.pages / pagesDir，不能管理页面' }, 400);
     try {
       if (req.method === 'GET') {
+        const tpl = url.searchParams.get('template');
+        if (tpl) {
+          if (!sys) return json(res, { error: '该项目没有模板页' }, 404);
+          return json(res, sys.read(tpl));
+        }
         const slug = url.searchParams.get('slug');
         if (slug) {
+          if (!pages) return json(res, { error: '该项目未配置 dataFiles.pages / pagesDir' }, 400);
           const found = pages.read(slug);
           return found ? json(res, { slug, ...found }) : json(res, { error: '页面不存在' }, 404);
         }
-        return json(res, { pages: pages.list() });
+        return json(res, { pages: pages ? pages.list() : [], templatePages: sys ? sys.list() : [] });
+      }
+      // 模板页（首页 / 简介 / 常见问题）：字段化编辑 data/systemPages.json
+      if (req.method === 'PUT' && sub === 'pages/template') {
+        const body = await readBody(req);
+        if (!sys) return json(res, { error: '该项目没有模板页' }, 404);
+        const before = sys.read(body.id);
+        revisionsFor(pid).snapshot('pages', 'template-' + body.id, JSON.stringify(before.values, null, 2), 'json');
+        return json(res, sys.save(body.id, body.values || {}));
       }
       if (req.method === 'POST' && sub === 'pages') {
         const body = await readBody(req);
+        if (!pages) return json(res, { error: '该项目未配置 dataFiles.pages / pagesDir' }, 400);
         if (!body.slug || !body.md) return json(res, { error: 'slug 和 md 必填' }, 400);
         const before = pages.read(body.slug);
-        if (before?.md) revisionsFor(currentProject(url)).snapshot('pages', body.slug, before.md, 'md');
+        if (before?.md) revisionsFor(pid).snapshot('pages', body.slug, before.md, 'md');
         return json(res, pages.save(body.slug, body.md));
       }
       if (req.method === 'DELETE' && sub === 'pages') {
         const body = await readBody(req);
+        if (!pages) return json(res, { error: '该项目未配置 dataFiles.pages / pagesDir' }, 400);
         if (!body.slug) return json(res, { error: 'slug 必填' }, 400);
         return json(res, { ok: true, removed: pages.remove(body.slug) });
       }

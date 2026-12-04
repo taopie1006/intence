@@ -19,7 +19,7 @@
 | 类型 | 能做什么 |
 |---|---|
 | 站点信息 | 站名 / 作者 / 网址 / 标语 / Logo 等 |
-| 文章、页面 | Markdown 源码+预览、草稿与发布、图片上传、导入 MD |
+| 文章、页面 | Markdown 源码+预览、草稿与发布、图片上传、导入 MD；模板页（首页 / 简介 / FAQ 这类版式在 Astro 模板里的页面）并入同一列表，按字段编辑文案 |
 | 内容类型 | 多 Tab：优惠活动（CSV）、联盟产品（青松单 TS 数组 / HouseScenery 多 JSON 文件，保留未编辑字段）、联盟链接（JSON/CSV 合并导入） |
 | 分类 | 一个菜单两个 Tab：类目树、标签；文章编辑器点选同步 |
 | 工具 | 工具目录表格编辑、分类树、全量保存 |
@@ -47,6 +47,8 @@ node server.mjs
 ```bash
 node server.mjs --port 8080 --host 127.0.0.1
 ```
+
+配置写在同目录 `.env` 里（复制 `.env.example` 改），启动时自动加载；已经在 shell 里 export 的同名变量优先，不会被文件覆盖。
 
 ### 接入你的项目
 
@@ -157,6 +159,7 @@ systemctl enable --now intence@<站点目录名>
 server.mjs                  HTTP 服务：静态文件 + 登录 + /api/*
 lib/store.mjs               动态数据层工厂，每项目独立实例
 lib/articles.mjs / pages.mjs  Markdown 内容（文章 / 页面）
+lib/systempages.mjs         模板页文案字段（data/systemPages.json + 字段 schema）
 lib/taxonomy.mjs            类目树 + 标签
 lib/appearance.mjs          站点信息 / 页头 / 页脚 / 区块
 lib/deals.mjs / tools.mjs   CSV 优惠活动 / 工具目录

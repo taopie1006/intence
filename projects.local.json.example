@@ -18,7 +18,7 @@
       "productsFile": "D:/path/to/my-site/src/data/products.ts",
       "productsVar": "PRODUCTS",
       "productsDir": "D:/path/to/my-site/src/data/products",
-      "note": "dataDir 存动态数据，其余路径按站点实际有的数据文件填；没有对应文件就不配，菜单里也不会显示。联盟产品两种格式二选一：productsFile 是单个 TS 数组（如 export const PRODUCTS = [...]），productsDir 是多个 *.json 的目录；两个都配时优先 productsFile。都写回项目目录，项目自己 push 部署"
+      "note": "dataDir 存动态数据，其余路径按站点实际有的数据文件填；没有对应文件就不配，菜单里也不会显示。联盟产品两种格式二选一：productsFile 是单个 TS 数组（如 export const PRODUCTS = [...]），productsDir 是多个 *.json 的目录；两个都配时优先 productsFile。都写回项目目录，项目自己 push 部署。模板页（首页 / 简介 / FAQ）的文案用 dataFiles.systemPages 指向 data/systemPages.json，字段 schema 见 lib/systempages.mjs"
     },
     {
       "id": "second-site",

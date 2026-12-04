@@ -727,14 +727,15 @@ housescenery 项目是 `source: "d1"`：切到它会直接读写**线上 D1**，
 5. **区块复选框**：`.art-field input` 的 `width:100%` 把 checkbox 拉满整行，导致「启用」在左、勾在极右。已加 `input[type=checkbox] { width:auto }`，勾回到文字旁边。
 6. **每页条数**：所有列表页统一 `30 / 50 / 100`，默认 30，超过自动分页；分页条一直显示条数和每页选择器。已接入：文章、页面、优惠活动、工具、联盟产品、联盟链接、作者、分类（类目/标签）、评论、跳转规则、404。树形菜单（页头）不分页。
 
-### 待确认：区块自动发现
+### 已定：首页 / 简介 / FAQ 的可变文案走「页面 → 模板页」，不做区块自动发现
 
-用户希望区块管理器自动列出站点各 section（包括首页），按「首页 → 区块」分组。当前 qingsong 首页的 `featuredTabs`、`builderCards`、Hero 文案都是**写死在 `src/pages/index.astro` 里的 const 数组**，不是数据文件；要自动识别并编辑，有两条路：
+2026-12-04 用户明确：**非 md 的模板页（首页、青松简介、常见问题和留言）放进「页面」列表里编辑，「区块」只管全站公共区块**。所以上面「区块自动发现」那条按不做了结：
 
-- **推荐**：把这些数组一次性迁到 `src/data/home.ts`，`index.astro` 改成 import。之后区块管理器按清单加「首页」页签，列出并编辑这些 block。需要动 qingsong 前台源码，做之前要用户点头。
-- 备选：写 `.astro` 源码扫描器，直接解析 frontmatter 里的 const。能少改前台，但只能处理简单字面量，组件 props / 条件渲染识别不了，容易写坏。
-
-本轮只修了复选框样式，没有改区块数据来源。
+- 只抽「会变的文案」，版式继续留在 Astro 模板里。数据落在项目 `data/systemPages.json`，构建时 `scripts/json2data.mjs` 生成 `src/data/systemPages.ts`，模板 import 后按字段渲染。
+- 字段 schema 写在 `lib/systempages.mjs`（`QINGSONG_SCHEMA`，项目配置 `systemPages` 可覆盖），字段类型 `text / textarea / list / select`；`select` 支持 `optionsFrom` 从同文档的 list 取选项（FAQ 的问答条目选所属分组）。
+- 接口：`GET /api/admin/pages` 多返回 `templatePages`（含字段定义）；`GET /api/admin/pages?template=<id>` 读值；`PUT /api/admin/pages/template` 写值（写前快照 `pages / template-<id>`，回滚写回 JSON）。
+- 后台界面：模板页与 md 页面同列表（标「模板页」，不可删除，带「查看前台」），编辑器按 schema 渲染，列表字段可加/删/上下移。
+- 新增一个模板页的完整链路：`lib/systempages.mjs` 加 schema → 模板页 import `SYSTEM_PAGES.<id>` → 项目 `dataFiles.systemPages` 指向 JSON。少任何一环都会退回「没有模板页」。
 
 ### 验证
 

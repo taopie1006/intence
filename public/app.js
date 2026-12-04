@@ -89,15 +89,22 @@ const I18N = {
     footColumns: '页脚栏目', footLinks: '链接', footSocials: '社交按钮', footLinkCount: '{count} 条链接',
     footColumnTitle: '栏目名称', footAdd: '加一栏', footSocialAdd: '加社交按钮', footSaved: '已写回 site.ts · FOOTER_COLUMNS / SOCIALS',
     blockSaved: '已写回 promos.ts', blockAdd: '加一个区块', blockEmpty: '这个区块还没有内容',
+    blocksScopeHint: '这里只放全站公共区块（侧栏推广、促销横幅等）；单页文案请到「页面」里改。',
     // 页面
     newPage: '新建页面', pageTemplate: '模板', pageCrumb: '面包屑', pageLead: '导语',
     pagePath: '自定义路径', pageComponent: '组件', pageSaved: '已保存页面，前台 pnpm dev 即时生效',
     pageBodyPlaceholder: '页面正文 Markdown。源码 / 预览切换，不做所见即所得。',
-    systemPages: '系统页面（只读）', systemPagesHint: '首页、青松简介、常见问题等页面的内容写在 Astro 模板里，后台暂不支持编辑；可打开前台查看。',
+    systemPages: '模板页', systemPagesHint: '模板页的版式写在 Astro 模板里，后台只改会变的文案；保存后要构建 / 发布才在线上生效。',
+    tplPageBadge: '模板页',
+    tplPagesHint: '带「模板页」标记的页面版式写在 Astro 模板里，只能改文案字段；保存后要构建 / 发布才在线上生效。',
+    tplEditorHint: '版式在 Astro 模板里，这里只编辑会变的文案，保存写入 data/systemPages.json。',
+    tplSaved: '已保存模板页文案',
+    tplListAdd: '加一条', tplListEmpty: '还没有内容', tplSelectEmpty: '先加分组', tplDeleteRow: '删除这一条？',
     homePage: '首页', aboutPage: '青松简介', faqPage: '常见问题和留言',
     templatePage: '模板页面', componentPage: '组件页面',
     componentPageHint: '该页面正文由前台组件渲染，后台只编辑标题、描述等基础字段；内容数据请到对应面板管理。',
     viewFrontend: '查看前台', manageTools: '去工具面板',
+    openFrontend: '打开前台页面', tplExpandAll: '全部展开', tplCollapseAll: '全部收起',
     // 评论
     statusAll: '全部', statusPending: '待审核', statusApproved: '已通过', statusSpam: '垃圾',
     approve: '通过', spam: '标垃圾', reply: '回复', replyPlaceholder: '以站长身份回复…',
@@ -181,7 +188,7 @@ const I18N = {
     // 用户与修订
     users: '用户', userNew: '新建用户', userName: '用户名', userPassword: '密码（新建必填，编辑留空不改）',
     userRole: '角色', roleAdmin: '管理员', roleEditor: '编辑', userHint: '用户即作者：展示名用于文章署名与站点「管理」；admin 全权，editor 不能进站点信息 / 外观 / 工具 / 联盟 / 内容类型 / 跳转规则，也不能删媒体。',
-    displayName: '展示名（作者署名）', bio: '简介',
+    displayName: '展示名（作者署名）', bio: '简介', userEmail: '邮箱', userEmailHint: '选填，用于联系与通知，不参与登录',
     userDenied: '当前角色没有权限', history: '历史', historyEmpty: '还没有历史版本', historyRestore: '恢复此版本',
     historyRestoreConfirm: '确定恢复这个版本？恢复前会先保存当前版本。', historyDiff: '行级对比', historyLoadFail: '读取历史失败：',
     auditSaved: '已写入操作日志',
@@ -262,15 +269,22 @@ const I18N = {
     footColumns: 'Footer columns', footLinks: 'Links', footSocials: 'Social buttons', footLinkCount: '{count} link(s)',
     footColumnTitle: 'Column title', footAdd: 'Add column', footSocialAdd: 'Add social button', footSaved: 'Written back to site.ts · FOOTER_COLUMNS / SOCIALS',
     blockSaved: 'Written back to promos.ts', blockAdd: 'Add block', blockEmpty: 'This block is empty',
+    blocksScopeHint: 'Only site-wide blocks live here (sidebar promo, deals banner…). Per-page copy belongs in Pages.',
     // Pages
     newPage: 'New page', pageTemplate: 'Template', pageCrumb: 'Breadcrumb', pageLead: 'Lead',
     pagePath: 'Custom path', pageComponent: 'Component', pageSaved: 'Page saved; front-end updates instantly',
     pageBodyPlaceholder: 'Page body Markdown. Switch between source / preview; no WYSIWYG.',
-    systemPages: 'System pages (read-only)', systemPagesHint: 'Home, About and FAQ are rendered from Astro templates and are not editable here yet. Open the live page to view them.',
+    systemPages: 'Template pages', systemPagesHint: 'Template pages are laid out in Astro templates; only the copy is editable here, and it goes live after a build / publish.',
+    tplPageBadge: 'Template',
+    tplPagesHint: 'Pages marked "Template" are laid out in Astro templates; only copy fields are editable, and changes go live after a build / publish.',
+    tplEditorHint: 'Layout lives in the Astro template; edit only the copy here. Saving writes data/systemPages.json.',
+    tplSaved: 'Template page copy saved',
+    tplListAdd: 'Add row', tplListEmpty: 'Nothing here yet', tplSelectEmpty: 'Add a group first', tplDeleteRow: 'Delete this row?',
     homePage: 'Home', aboutPage: 'About', faqPage: 'FAQ & messages',
     templatePage: 'Template page', componentPage: 'Component page',
     componentPageHint: 'This page body is rendered by a front-end component. Only basic fields are editable here; manage the data in the matching panel.',
     viewFrontend: 'View live page', manageTools: 'Open Tools',
+    openFrontend: 'Open live page', tplExpandAll: 'Expand all', tplCollapseAll: 'Collapse all',
     statusAll: 'All', statusPending: 'Pending', statusApproved: 'Approved', statusSpam: 'Spam',
     approve: 'Approve', spam: 'Spam', reply: 'Reply', replyPlaceholder: 'Reply as site owner…',
     page: 'Page', who: 'Visitor', content: 'Content', date: 'Date', status: 'Status', actions: 'Actions',
@@ -345,7 +359,9 @@ const I18N = {
     mediaUsage: 'Used in', mediaNoUsage: 'Not referenced',
     // Users & revisions
     users: 'Users', userNew: 'New user', userName: 'Username', userPassword: 'Password (required on create, blank to keep)',
-    displayName: 'Display name (byline)', bio: 'Bio',
+    displayName: 'Display name (byline)', bio: 'Bio', userEmail: 'Email', userEmailHint: 'Optional; for contact and notifications, not used to sign in',
+    userRole: 'Role', roleAdmin: 'Admin', roleEditor: 'Editor',
+    userHint: 'A user is an author: the display name is the byline and the site "manager". Admin has full access; editors cannot open site info / appearance / tools / affiliate / content types / redirects, and cannot delete media.',
     userDenied: 'Your role has no access to this page', history: 'History', historyEmpty: 'No revisions yet', historyRestore: 'Restore this version',
     historyRestoreConfirm: 'Restore this version? The current version will be saved first.', historyDiff: 'Line diff', historyLoadFail: 'Failed to load history: ',
     auditSaved: 'Written to the audit log',
@@ -1095,15 +1111,16 @@ async function renderUsers(box, data) {
         <span class="count">${rows.length}</span></div>
       <div class="hint">${esc(t('userHint'))}</div>
       <div class="card"><table class="data-table"><thead><tr>
-        <th>${t('userName')}</th><th>${t('displayName')}</th><th>${t('userRole')}</th><th>${t('date')}</th><th>${t('actions')}</th>
+        <th>${t('userName')}</th><th>${t('displayName')}</th><th>${t('userEmail')}</th><th>${t('userRole')}</th><th>${t('date')}</th><th>${t('actions')}</th>
       </tr></thead><tbody>${rows.map((u, i) => `<tr>
         <td>${avatarHtml(u.username)}<span class="row-name" style="display:inline">${esc(u.username)}</span></td>
         <td>${esc(u.name || u.username)}</td>
+        <td class="sub">${u.email ? `<a class="row-link" href="mailto:${esc(u.email)}">${esc(u.email)}</a>` : '—'}</td>
         <td>${roleName(u.role)}</td><td class="sub">${esc(String(u.createdAt || '').slice(0, 10))}</td>
         <td class="nowrap"><button class="btn-mini" data-ue="${i}">${t('edit')}</button>
           <button class="btn-mini danger" data-ud="${i}">${t('delete')}</button></td>
       </tr>`).join('')}</tbody></table></div>`;
-    box.querySelector('#user-add').addEventListener('click', () => { editing = { username: '', password: '', role: 'editor', name: '', bio: '' }; drawEditor(); });
+    box.querySelector('#user-add').addEventListener('click', () => { editing = { username: '', password: '', role: 'editor', name: '', bio: '', email: '' }; drawEditor(); });
     box.querySelectorAll('[data-ue]').forEach((b) => b.addEventListener('click', () => {
       editing = { ...rows[Number(b.dataset.ue)], password: '' }; drawEditor();
     }));
@@ -1126,6 +1143,7 @@ async function renderUsers(box, data) {
       <div class="card art-fields" style="max-width:520px;margin-top:16px">
         <div class="art-field"><label>${t('userName')}</label><input id="u-name" value="${esc(u.username)}" ${u.username ? 'readonly' : ''} /></div>
         <div class="art-field"><label>${t('displayName')}</label><input id="u-display" value="${esc(u.name || '')}" placeholder="${esc(u.username || t('displayName'))}" /></div>
+        <div class="art-field"><label>${t('userEmail')}</label><input id="u-email" type="email" value="${esc(u.email || '')}" placeholder="name@example.com" /><div class="field-hint">${t('userEmailHint')}</div></div>
         <div class="art-field"><label>${t('bio')}</label><textarea id="u-bio" rows="3">${esc(u.bio || '')}</textarea></div>
         <div class="art-field"><label>${t('userPassword')}</label><input type="password" id="u-pass" value="" /></div>
         <div class="art-field"><label>${t('userRole')}</label><select id="u-role">
@@ -1136,6 +1154,7 @@ async function renderUsers(box, data) {
     const save = async () => {
       const payload = { username: document.getElementById('u-name').value.trim(),
         name: document.getElementById('u-display').value.trim(),
+        email: document.getElementById('u-email').value.trim(),
         bio: document.getElementById('u-bio').value.trim(),
         password: document.getElementById('u-pass').value, role: document.getElementById('u-role').value };
       try {
@@ -2494,51 +2513,45 @@ function pageMakeMd(data, body) {
 
 async function renderPages(box, data) {
   let pages = data.pages || [];
+  const templatePages = Array.isArray(data.templatePages) ? data.templatePages : [];
   let query = '';
   let current = null;
   let mode = 'preview';
-  // 系统页面写在 Astro 模板里，后台只读；优先用项目配置的 systemPages，其次用青松默认三页
-  const systemPages = Array.isArray(currentProjectInfo?.systemPages) && currentProjectInfo.systemPages.length
-    ? currentProjectInfo.systemPages.map((p, i) => ({ key: 'sys' + i, title: String(p.title || p.path || ''), path: String(p.path || '/') }))
-    : (currentProjectInfo?.id === 'qingsong'
-      ? [
-        { key: 'home', title: t('homePage'), path: '/' },
-        { key: 'about', title: t('aboutPage'), path: '/about/' },
-        { key: 'faq', title: t('faqPage'), path: '/faq-leave-message/' },
-      ]
-      : []);
   const siteBase = currentProjectInfo?.siteUrl || location.origin;
   const frontHref = (path) => {
     try { return new URL(path || '/', siteBase).href; } catch { return path || '/'; }
   };
+  const tplTitle = (p) => (lang === 'en' ? (p.titleEn || p.title) : p.title);
+  const hit = (text, q) => !q || String(text).toLowerCase().includes(q.toLowerCase());
+  /** md 页前台地址：frontmatter.path 可覆盖文件名（与 [slug].astro 的规则一致） */
+  const pagePath = (p) => String(p.path || `/${p.slug}/`);
 
   function drawList() {
-    const shown = query ? pages.filter((p) => (p.slug + p.title + (p.template || '')).toLowerCase().includes(query.toLowerCase())) : pages;
+    const shown = query ? pages.filter((p) => hit(`${p.slug} ${p.title} ${p.template || ''}`, query)) : pages;
+    const tplShown = templatePages.filter((p) => hit(`${p.title} ${p.titleEn || ''} ${p.path}`, query));
     const info = paginate('pages', shown);
     box.innerHTML = `
       <div class="toolbar">
         <input class="search" id="page-search" placeholder="${t('filterTitleSlug')}" value="${esc(query)}" />
         <button class="btn-mini primary" id="page-new">+ ${t('newPage')}</button>
-        <span class="count">${shown.length} / ${pages.length}</span>
+        <span class="count">${shown.length + tplShown.length} / ${pages.length + templatePages.length}</span>
       </div>
       <div class="card"><table class="data-table"><thead><tr>
         <th class="col-title">${t('articleTitle')}</th><th>slug</th><th>${t('pageTemplate')}</th><th>${t('actions')}</th>
       </tr></thead><tbody>${info.slice.map((p) => `<tr data-slug="${esc(p.slug)}">
-        <td class="col-title">${esc(p.title)}</td><td><code>${esc(p.slug)}</code></td><td>${esc(p.template || '—')}${p.component ? ` <span class="badge">${t('componentPage')}</span>` : ''}</td>
-        <td class="nowrap actions"><button class="btn-mini" data-act="edit">${t('edit')}</button><button class="btn-mini danger" data-act="del">${t('delete')}</button></td>
-      </tr>`).join('')}</tbody></table></div>
+        <td class="col-title"><a class="row-name" href="${esc(frontHref(pagePath(p)))}" target="_blank" rel="noopener" title="${esc(t('openFrontend'))}">${esc(p.title)}</a>${p.path ? `<span class="row-sub"><code>${esc(p.path)}</code></span>` : ''}</td>
+        <td><code>${esc(p.slug)}</code></td><td>${esc(p.template || '—')}${p.component ? ` <span class="badge">${t('componentPage')}</span>` : ''}</td>
+        <td class="nowrap actions"><button class="btn-mini" data-act="edit">${t('edit')}</button><a class="row-link" href="${esc(frontHref(pagePath(p)))}" target="_blank" rel="noopener">${t('viewFrontend')} ↗</a><button class="btn-mini danger" data-act="del">${t('delete')}</button></td>
+      </tr>`).join('')}</tbody>
+      ${tplShown.length ? `<tbody>${tplShown.map((p) => `<tr data-tpl="${esc(p.id)}">
+        <td class="col-title"><a class="row-name" href="${esc(frontHref(p.path))}" target="_blank" rel="noopener" title="${esc(t('openFrontend'))}">${esc(tplTitle(p))}</a> <span class="badge">${t('tplPageBadge')}</span></td>
+        <td><code>${esc(p.path)}</code></td>
+        <td>${t('templatePage')}</td>
+        <td class="nowrap actions"><button class="btn-mini" data-tpl-act="edit">${t('edit')}</button><a class="row-link" href="${esc(frontHref(p.path))}" target="_blank" rel="noopener">${t('viewFrontend')} ↗</a></td>
+      </tr>`).join('')}</tbody>` : ''}
+      </table></div>
       ${pagerHtml('pages', info, query ? t('filteredNote', { count: pages.length }) : '')}
-      ${systemPages.length ? `<div class="card system-pages-card">
-        <h2>${t('systemPages')}</h2>
-        <p class="hint">${t('systemPagesHint')}</p>
-        <table class="data-table"><tbody>
-          ${systemPages.map((p) => `<tr>
-            <td>${esc(p.title)} <span class="badge">${t('templatePage')}</span></td>
-            <td><code>${esc(p.path)}</code></td>
-            <td class="nowrap actions"><a class="row-link" href="${esc(frontHref(p.path))}" target="_blank" rel="noopener">${t('viewFrontend')} ↗</a></td>
-          </tr>`).join('')}
-        </tbody></table>
-      </div>` : ''}`;
+      ${templatePages.length ? `<p class="hint">${t('tplPagesHint')}</p>` : ''}`;
     bindPager(box, 'pages', drawList);
     const search = document.getElementById('page-search');
     search.addEventListener('input', () => {
@@ -2556,6 +2569,11 @@ async function renderPages(box, data) {
         pages = pages.filter((p) => p.slug !== slug); setSaveState(t('saved'), 'ok'); drawList();
       } catch (e) { setSaveState(e.message, 'err'); }
     }));
+    box.querySelectorAll('[data-tpl-act]').forEach((b) => b.addEventListener('click', () => {
+      if (dirty && !confirm(t('discardLeave'))) return;
+      dirty = false;
+      openTemplateEditor(b.closest('tr').dataset.tpl);
+    }));
   }
 
   async function openEditor(slug) {
@@ -2570,34 +2588,44 @@ async function renderPages(box, data) {
     try { parsed = artParse(md); }
     catch (e) { setSaveState(e.message, 'err'); return; }
     current = { slug: slug || '', source: slug ? 'repo' : 'none', data: parsed.data, body: parsed.body };
-    mode = parsed.body.trim() ? 'preview' : 'source';
+    mode = parsed.body.trim() || parsed.data.component ? 'preview' : 'source';
     drawEditor();
   }
 
   function drawEditor() {
     const d = current.data;
+    const isComponent = Boolean(d.component);
     const fields = [
       ['title', t('articleTitle')], ['slug', t('articleSlug')], ['description', t('description')],
       ['seoTitle', t('seoTitle')], ['lead', t('pageLead')], ['template', t('pageTemplate')], ['crumb', t('pageCrumb')],
       ['path', t('pagePath')], ['component', t('pageComponent')], ['image', t('image')],
     ];
-    const sideFields = fields.filter(([key]) => key !== 'title');
+    // 组件页（正文由前台组件渲染）只留页头文案，不再放一个空的 Markdown 编辑器
+    const mainKeys = isComponent ? ['title', 'description', 'lead', 'crumb'] : ['title'];
+    const mainFields = fields.filter(([key]) => mainKeys.includes(key));
+    const sideFields = fields.filter(([key]) => !mainKeys.includes(key));
+    const fieldInput = ([key, label], opts = {}) => {
+      const value = key === 'slug' ? current.slug : (d[key] || '');
+      const control = opts.area
+        ? `<textarea rows="3" data-page="${key}">${esc(value)}</textarea>`
+        : `<input data-page="${key}" ${key === 'image' ? 'data-media-input' : ''} ${opts.readonly ? 'readonly' : ''} value="${esc(value)}" />`;
+      return `<div class="art-field"><label>${esc(label)}</label>${control}</div>`;
+    };
+    const front = frontHref(pagePath({ slug: current.slug, path: d.path }));
     box.innerHTML = `
       <div class="art-head">
         <button class="btn-mini" id="page-back">← ${t('backList')}</button>
         <button class="btn-mini" id="page-history">${t('history')}</button>
         <span class="badge">${esc(current.slug || t('newPage'))}</span>
         <span class="spacer"></span>
+        ${current.slug ? `<a class="btn-mini" href="${esc(front)}" target="_blank" rel="noopener">${t('viewFrontend')} ↗</a>` : ''}
         <button class="btn primary" id="page-save">${t('save')}</button>
       </div>
       <div class="art-grid">
         <div class="art-main">
-          ${d.component ? `<div class="hint">${t('componentPageHint')} <code>${esc(d.component)}</code>${d.component === 'tools-directory' ? ` · <a class="row-link" href="#content-tools">${t('manageTools')}</a>` : ''} · <a class="row-link" href="${esc(frontHref(d.path || '/'))}" target="_blank" rel="noopener">${t('viewFrontend')} ↗</a></div>` : ''}
-          <div class="card art-fields">
-            <div class="art-field"><label>${t('articleTitle')}</label>
-              <input id="page-title" data-page="title" value="${esc(d.title || '')}" /></div>
-          </div>
-          <div class="art-body-card">
+          ${isComponent ? `<div class="hint">${t('componentPageHint')} <code>${esc(d.component)}</code>${d.component === 'tools-directory' ? ` · <a class="row-link" href="#content-tools">${t('manageTools')}</a>` : ''}</div>` : ''}
+          <div class="card art-fields">${mainFields.map((f) => fieldInput(f, { area: ['description', 'lead'].includes(f[0]) })).join('')}</div>
+          ${isComponent ? '' : `<div class="art-body-card">
             <div class="art-body-head">
               <div class="art-modes">
                 <button class="chip ${mode === 'preview' ? 'active' : ''}" data-mode="preview">${t('preview')}</button>
@@ -2605,14 +2633,15 @@ async function renderPages(box, data) {
               </div>
             </div>
             <div id="page-body-box"></div>
-          </div>
+          </div>`}
         </div>
         <aside class="art-side">
-          <div class="card art-fields">${sideFields.map(([key, label]) => `<div class="art-field"><label>${esc(label)}</label><input data-page="${key}" ${key === 'image' ? 'data-media-input' : ''} value="${esc(key === 'slug' ? current.slug : (d[key] || ''))}" /></div>`).join('')}</div>
+          <div class="card art-fields">${sideFields.map((f) => fieldInput(f, { readonly: f[0] === 'component' && Boolean(current.slug) })).join('')}</div>
         </aside>
       </div>`;
     function drawBody() {
       const el = document.getElementById('page-body-box');
+      if (!el) return; // 组件页没有正文编辑器
       if (mode === 'source') el.innerHTML = `<textarea id="page-body" class="art-body-input" rows="22" placeholder="${t('pageBodyPlaceholder')}">${esc(current.body)}</textarea>`;
       else el.innerHTML = `<div class="card art-preview">${current.body.trim() ? renderMarkdown(current.body) : `<div class="empty small">${current.data.component ? t('componentPage') : t('body')}</div>`}</div>`;
       const ta = document.getElementById('page-body');
@@ -2641,7 +2670,8 @@ async function renderPages(box, data) {
       if (!slug) { setSaveState(t('slugRequired'), 'err'); return; }
       const dataOut = { ...current.data };
       for (const [key] of fields) if (key !== 'slug') dataOut[key] = vals[key];
-      const body = mode === 'source' ? document.getElementById('page-body').value : current.body;
+      const bodyEl = document.getElementById('page-body');
+      const body = bodyEl ? bodyEl.value : current.body;
       try {
         setSaveState(t('saving'), '');
         const res = await api('/api/admin/pages', { method: 'POST', body: JSON.stringify({ slug, md: pageMakeMd(dataOut, body) }) });
@@ -2653,6 +2683,204 @@ async function renderPages(box, data) {
       } catch (e) { setSaveState(e.message, 'err'); }
     });
   }
+
+  // ---------------- 模板页（版式在 Astro 模板里，只编辑文案字段） ----------------
+
+  /** 按 schema 渲染一个字段；prefix 用于列表项里的嵌套路径，如 items.3 */
+  function fieldHtml(f, values, prefix, root) {
+    const doc = root || values;
+    const label = lang === 'en' ? (f.labelEn || f.label) : f.label;
+    const hint = lang === 'en' ? (f.hintEn || f.hint || '') : (f.hint || '');
+    const path = prefix ? `${prefix}.${f.key}` : f.key;
+    // values 就是这一层的对象（顶层是 current.values，列表里是单行），值永远从它取
+    const value = values?.[f.key];
+    if (f.type === 'list') {
+      const rows = Array.isArray(values[f.key]) ? values[f.key] : [];
+      const rowKey = (i) => `${f.key}:${i}`;
+      const allOpen = rows.length > 0 && rows.every((_, i) => openRows.has(rowKey(i)));
+      const head = `<div class="tpl-list-head"><h2>${esc(label)}</h2>
+        <span class="tpl-list-count">${rows.length}</span>
+        <span class="spacer"></span>
+        ${rows.length > 1 ? `<button class="btn-mini" data-list-toggle="${esc(f.key)}" data-open="${allOpen ? '0' : '1'}">${allOpen ? t('tplCollapseAll') : t('tplExpandAll')}</button>` : ''}
+        <button class="btn-mini primary" data-list-add="${esc(f.key)}">+ ${t('tplListAdd')}</button></div>`;
+      const body = rows.length ? rows.map((row, i) => {
+        const open = openRows.has(rowKey(i));
+        const sub = listRowSub(f, row, doc);
+        return `<details class="tpl-list-row" data-list-row="${esc(rowKey(i))}" ${open ? 'open' : ''}>
+          <summary class="tpl-list-row-head">
+            <span class="tpl-caret" aria-hidden="true"></span>
+            <span class="tpl-row-title">${esc(String(row[f.itemLabel || 'title'] || '') || `#${i + 1}`)}</span>
+            ${sub ? `<span class="tpl-row-sub">${esc(sub)}</span>` : ''}
+            <span class="spacer"></span>
+            <button type="button" class="btn-mini" data-list-move="${esc(f.key)}" data-i="${i}" data-dir="-1" ${i === 0 ? 'disabled' : ''}>↑</button>
+            <button type="button" class="btn-mini" data-list-move="${esc(f.key)}" data-i="${i}" data-dir="1" ${i === rows.length - 1 ? 'disabled' : ''}>↓</button>
+            <button type="button" class="btn-mini danger" data-list-del="${esc(f.key)}" data-i="${i}">${t('delete')}</button>
+          </summary>
+          <div class="art-fields">${(f.fields || []).map((sub2) => fieldHtml(sub2, row, `${f.key}.${i}`, doc)).join('')}</div>
+        </details>`;
+      }).join('') : `<div class="empty small">${t('tplListEmpty')}</div>`;
+      return `<div class="card tpl-list">${head}${hint ? `<p class="hint">${esc(hint)}</p>` : ''}${body}</div>`;
+    }
+    let control;
+    if (f.type === 'textarea') control = `<textarea rows="4" data-f="${esc(path)}">${esc(String(value ?? ''))}</textarea>`;
+    else if (f.type === 'select') {
+      const src = f.optionsFrom ? (doc[f.optionsFrom] || []) : [];
+      const opts = Array.isArray(f.options) && f.options.length
+        ? f.options.map((o) => (typeof o === 'string' ? { value: o, label: o } : o))
+        : src.map((o) => ({ value: String(o.id ?? o.value ?? ''), label: String(o.title ?? o.label ?? o.id ?? '') }));
+      const cur = String(value ?? '');
+      control = `<select data-f="${esc(path)}">${opts.length ? '' : `<option value="">${t('tplSelectEmpty')}</option>`}${opts.map((o) => `<option value="${esc(o.value)}" ${o.value === cur ? 'selected' : ''}>${esc(o.label || o.value)}</option>`).join('')}</select>`;
+    } else if (f.media) control = `<div class="image-row"><input data-f="${esc(path)}" data-media-input value="${esc(String(value ?? ''))}" /></div>`;
+    else control = `<input data-f="${esc(path)}" value="${esc(String(value ?? ''))}" />`;
+    return `<div class="art-field"><label>${esc(label)}</label>${control}${hint ? `<div class="field-hint">${esc(hint)}</div>` : ''}</div>`;
+  }
+
+  /** 折叠行的副标题：列表项里若有 select（如 FAQ 的所属分组），把所选值翻成中文标签 */
+  function listRowSub(f, row, doc) {
+    const sel = (f.fields || []).find((x) => x.type === 'select' && x.optionsFrom);
+    if (!sel) return '';
+    const cur = String(row?.[sel.key] ?? '');
+    if (!cur) return '';
+    const hitRow = (doc[sel.optionsFrom] || []).find((o) => String(o.id ?? o.value ?? '') === cur);
+    return hitRow ? String(hitRow.title ?? hitRow.label ?? cur) : cur;
+  }
+
+  function pathSet(obj, path, val) {
+    const parts = String(path).split('.');
+    let cur = obj;
+    for (let i = 0; i < parts.length - 1; i++) cur = cur?.[parts[i]];
+    if (cur) cur[parts[parts.length - 1]] = val;
+  }
+
+  /** 折叠状态：key 形如 builderCards:0 / items:3（列表字段名 + 行号） */
+  const openRows = new Set();
+  function removeOpenRow(key, i) {
+    openRows.delete(`${key}:${i}`);
+    for (const k of [...openRows]) {
+      const [k0, i0] = k.split(':');
+      const idx = Number(i0);
+      if (k0 === key && idx > i) { openRows.delete(k); openRows.add(`${k0}:${idx - 1}`); }
+    }
+  }
+  function swapOpenRows(key, i, j) {
+    const a = openRows.has(`${key}:${i}`);
+    const b = openRows.has(`${key}:${j}`);
+    if (b) openRows.add(`${key}:${i}`); else openRows.delete(`${key}:${i}`);
+    if (a) openRows.add(`${key}:${j}`); else openRows.delete(`${key}:${j}`);
+  }
+
+  async function openTemplateEditor(id) {
+    const meta = templatePages.find((p) => p.id === id);
+    if (!meta) return;
+    let payload;
+    try { payload = await api('/api/admin/pages?template=' + encodeURIComponent(id)); }
+    catch (e) { setSaveState(e.message, 'err'); return; }
+    current = { kind: 'template', id, meta, values: payload.values || {} };
+    openRows.clear();
+    drawTemplateEditor();
+  }
+
+  function drawTemplateEditor() {
+    const { meta, values } = current;
+    box.innerHTML = `
+      <div class="art-head">
+        <button class="btn-mini" id="tpl-back">← ${t('backList')}</button>
+        <span class="badge">${t('tplPageBadge')}</span>
+        <span class="badge">${esc(meta.path || '/')}</span>
+        <span class="spacer"></span>
+        <a class="btn-mini" href="${esc(frontHref(meta.path || '/'))}" target="_blank" rel="noopener">${t('viewFrontend')} ↗</a>
+        <button class="btn primary" id="tpl-save">${t('save')}</button>
+      </div>
+      <div class="hint">${t('tplEditorHint')}<span class="source">${t('target')}: <code>data/systemPages.json · ${esc(meta.id)}</code></span></div>
+      <div id="tpl-fields"></div>`;
+    drawTemplateFields();
+    document.getElementById('tpl-back').addEventListener('click', () => {
+      if (dirty && !confirm(t('discardLeave'))) return;
+      dirty = false; drawList();
+    });
+    document.getElementById('tpl-save').addEventListener('click', async () => {
+      try {
+        setSaveState(t('saving'), '');
+        await api('/api/admin/pages/template', { method: 'PUT', body: JSON.stringify({ id: current.id, values: current.values }) });
+        dirty = false; setSaveState(t('tplSaved'), 'ok');
+      } catch (e) { setSaveState(e.message, 'err'); }
+    });
+  }
+
+  function drawTemplateFields() {
+    const { meta, values } = current;
+    const host = document.getElementById('tpl-fields');
+    const scalarFields = (meta.fields || []).filter((f) => f.type !== 'list');
+    const listFields = (meta.fields || []).filter((f) => f.type === 'list');
+    host.innerHTML = (scalarFields.length
+      ? `<div class="card art-fields">${scalarFields.map((f) => fieldHtml(f, values, '', values)).join('')}</div>` : '')
+      + listFields.map((f) => fieldHtml(f, values, '', values)).join('');
+    bindMediaPickers(host);
+    host.querySelectorAll('[data-f]').forEach((inp) => {
+      const ev = inp.tagName === 'SELECT' ? 'change' : 'input';
+      inp.addEventListener(ev, () => {
+        pathSet(current.values, inp.dataset.f, inp.value);
+        dirty = true; setSaveState(t('unsaved'), 'warn');
+      });
+    });
+    // 折叠状态记在 openRows 里，重渲染（增删/排序）后还能保持
+    host.querySelectorAll('details.tpl-list-row').forEach((d) => {
+      d.addEventListener('toggle', () => {
+        if (d.open) openRows.add(d.dataset.listRow); else openRows.delete(d.dataset.listRow);
+      });
+    });
+    // 折叠行里的按钮不能顺带把这一行展开
+    const stop = (b) => b.addEventListener('click', (e) => e.stopPropagation());
+    host.querySelectorAll('[data-list-add]').forEach((b) => b.addEventListener('click', () => {
+      const f = (meta.fields || []).find((x) => x.key === b.dataset.listAdd);
+      const row = {};
+      for (const sub of f?.fields || []) {
+        // 下拉默认选中第一个选项（如新问答默认落到第一个分组），省一次点击
+        const first = sub.type === 'select' && sub.optionsFrom ? (current.values[sub.optionsFrom] || [])[0] : null;
+        row[sub.key] = first ? String(first.id ?? first.value ?? '') : '';
+      }
+      const list = Array.isArray(current.values[f.key]) ? current.values[f.key] : [];
+      list.push(row);
+      current.values[f.key] = list;
+      openRows.add(`${f.key}:${list.length - 1}`); // 新增的那条自动展开，直接可编辑
+      dirty = true; setSaveState(t('unsaved'), 'warn');
+      drawTemplateFields();
+    }));
+    host.querySelectorAll('[data-list-del]').forEach((b) => {
+      stop(b);
+      b.addEventListener('click', () => {
+        const key = b.dataset.listDel;
+        if (!confirm(t('tplDeleteRow'))) return;
+        const i = Number(b.dataset.i);
+        current.values[key].splice(i, 1);
+        removeOpenRow(key, i);
+        dirty = true; setSaveState(t('unsaved'), 'warn');
+        drawTemplateFields();
+      });
+    });
+    host.querySelectorAll('[data-list-move]').forEach((b) => {
+      stop(b);
+      b.addEventListener('click', () => {
+        const key = b.dataset.listMove;
+        const rows = current.values[key];
+        const i = Number(b.dataset.i);
+        const j = i + Number(b.dataset.dir);
+        if (!rows || j < 0 || j >= rows.length) return;
+        [rows[i], rows[j]] = [rows[j], rows[i]];
+        swapOpenRows(key, i, j);
+        dirty = true; setSaveState(t('unsaved'), 'warn');
+        drawTemplateFields();
+      });
+    });
+    host.querySelectorAll('[data-list-toggle]').forEach((b) => b.addEventListener('click', () => {
+      const key = b.dataset.listToggle;
+      const rows = Array.isArray(current.values[key]) ? current.values[key] : [];
+      const expand = b.dataset.open === '1';
+      rows.forEach((_, i) => { if (expand) openRows.add(`${key}:${i}`); else openRows.delete(`${key}:${i}`); });
+      drawTemplateFields();
+    }));
+  }
+
   drawList();
 }
 
@@ -2958,7 +3186,7 @@ async function renderBlocks(box, data) {
         ${blocks.map((b) => `<button class="chip ${b.slug === tab ? 'active' : ''}" data-tab="${esc(b.slug)}">${esc(pick(b, 'nameEn', 'name'))}</button>`).join('')}
         <button class="btn primary" id="block-save" disabled>${t('saveAll')}</button>
       </div>
-      <div class="hint">${t('blockSaved')} · <code>${esc(current()?.file || '')}</code></div>
+      <div class="hint">${t('blocksScopeHint')} ${t('blockSaved')} · <code>${esc(current()?.file || '')}</code></div>
       <div id="block-body"></div>`;
     box.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => {
       if (dirty && !confirm(t('discardLeave'))) return;
@@ -4037,6 +4265,18 @@ document.getElementById('overview-btn').addEventListener('click', () => { if (!d
 elLogout.addEventListener('click', doLogout);
 elSidebarToggle.addEventListener('click', () => { localStorage.setItem(SIDEBAR_KEY, '1'); applySidebarState(); });
 elSidebarReopen.addEventListener('click', () => { localStorage.removeItem(SIDEBAR_KEY); applySidebarState(); });
+
+/** 侧栏菜单滚动条：平时透明，滚动或悬停时淡入浅色细条（样式见 #nav 的 scrollbar 规则） */
+(function initNavScrollbar() {
+  const nav = document.getElementById('nav');
+  if (!nav) return;
+  let timer = 0;
+  nav.addEventListener('scroll', () => {
+    nav.classList.add('is-scrolling');
+    clearTimeout(timer);
+    timer = setTimeout(() => nav.classList.remove('is-scrolling'), 900);
+  }, { passive: true });
+})();
 elViewSite.addEventListener('click', () => {
   const url = currentProjectInfo?.siteUrl || '/';
   window.open(url, '_blank', 'noopener');

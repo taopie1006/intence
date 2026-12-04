@@ -229,7 +229,7 @@ ssh-keygen -t ed25519 -f /root/.ssh/intence_deploy -N ''
 cat /root/.ssh/intence_deploy.pub      # 贴到 Deploy keys（不勾 write）
 ```
 
-**B. Fine-grained PAT**：只给 `Contents: Read`，仅限该 repo，放 `shared/.env` 里。
+**B. Fine-grained PAT**：仅限该 repo，放 `shared/.env` 的 `GITHUB_TOKEN`。权限按用途区分——**只取代码**给 `Contents: Read` 就够；**要在后台点「发布到前台」**必须给 `Contents: Read and write`（发布是走 API 建 commit，只读会 403）。
 
 ```bash
 curl -H "Authorization: Bearer $TOKEN" -L \
@@ -290,6 +290,8 @@ for s in Qingsongb2c HouseScenery; do ./upgrade.sh "$s" 0.4.0 || break; done
 - `store.json` schema 变更必须**向后兼容**：新代码要能读旧数据（现有 `lib/store.mjs` 已有 fallback，保持这个习惯）。
 - 升级脚本先备份 `store.json`，保留最近 5 份。
 - 后台代码目录**不要**放 `.env`（配在 `shared/`），这样切版本不会丢 token。
+- `shared/.env` 由 systemd `EnvironmentFile` 注入，优先级最高。站点根目录（如 `/var/www/Qingsongb2c/.env`）里的同名变量**不会覆盖**它；只有在 `shared/.env` 里没定义时，服务启动才会向上找最近的 `.env` 补上（最多 4 层，跳过 `PORT` / `HOST` / `SOCKET` / `BASE_PATH` / `NODE_*` 与 `PUBLIC_*`）。
+  所以 `GITHUB_TOKEN` 可以只写在站点 `.env` 一处；但要注意进程用户得读得到——`intence` 读不到 `root:www-data 640` 的文件时会静默跳过，需 `chmod 640` + 把 `intence` 加进 `www-data` 组，或改成 644。
 
 ---
 
