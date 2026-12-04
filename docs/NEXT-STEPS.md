@@ -121,6 +121,13 @@ data/
 
 **产出**：可用的发布链路。
 
+### 2026-12-04 实施状态
+
+- **代码已完成**：Intence v0.4.5 新增 `POST /api/admin/publish`（仅管理员，支持 `dryRun`），用 Git tree/blob sha 比对 `dataFiles` 指定 JSON、已发布文章 md 镜像与上传图片，差异一次 commit 到 qingsong main；CRLF 按 `.gitattributes` 归一化为 LF。`public/app.js` 概览页新增「发布到前台」按钮。
+- **文章缺失已修**：线上 `articlesRepoDir` 原先误指向草稿缓存 `data/articles/`，只显示 1 篇；现在 318 篇已发布 md 从 `src/content/articles/` 同步到主机 `data/published-articles/`，后台 `articlesDir` 指向该镜像，草稿继续留在 `data/articles/`。青松 CI 与 `deploy.sh` 会同步这个镜像，避免部署覆盖。
+- **发布配置**：主机 `shared/.env` 使用独立 `INTENCE_GITHUB_TOKEN`，不复用其他服务令牌，也不写仓库；`shared/projects.local.json` 配 `github` / `publish` / `uploadRepoDir`。
+- **线上验收**：Intence `current → releases/0.4.5`，后台读到 318 篇文章；发布预览 0 个差异；修改一篇文章后发布得到一次 commit，CI 构建后由主机 cron 拉取。
+
 ---
 
 ## 第 4 步：把青松专有的四类内容收敛到统一内容类型
@@ -194,7 +201,7 @@ data/
 
 - [x] 第 1 步：盘点面板数据可达性 → 产出 `docs/DATA-AVAILABILITY.md`（2026-12-04）
 - [x] 第 2 步：源码数据导出为 JSON（2026-12-04，线上 16 面板全 200；发布按钮留第 3 步）
-- [ ] 第 3 步：打通发布链路
+- [x] 第 3 步：打通发布链路（2026-12-04，318 篇文章可见；发布按钮与 CI 闭环已验证）
 - [ ] 第 4 步：青松专有四类内容收敛到内容类型
 - [ ] 第 5 步：标注专有内容，定剥离清单
 - [ ] 第 6 步：抽通用模板
