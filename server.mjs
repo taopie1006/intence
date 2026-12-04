@@ -504,8 +504,11 @@ async function handleApi(req, res, url) {
   if (route === 'project') {
     const p = registry.projects.find((x) => x.id === currentProject(url));
     const arts = articlesFor(p.id);
+    let siteUrl = '';
+    try { siteUrl = String(appearanceFor(p.id).read().site?.url || ''); } catch { /* 项目没配站点文件 */ }
     return json(res, {
       ...p,
+      siteUrl,
       dataDirResolved: path.isAbsolute(p.dataDir) ? p.dataDir : path.resolve(__dirname, p.dataDir),
       articlesDirResolved: p.articlesDir ? (path.isAbsolute(p.articlesDir) ? p.articlesDir : path.resolve(__dirname, p.articlesDir)) : null,
       store: storeFor(p.id).describe(),

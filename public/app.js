@@ -126,6 +126,7 @@ const I18N = {
     path: '路径', count: '次数', last: '最近', clearOld: '清理 180 天前',
     // 登录
     password: '密码', login: '登录', loginHint: '输入后台密码', loginError: '密码错误', logout: '退出',
+    viewSite: '查看网站', collapseSidebar: '折叠侧栏', expandSidebar: '展开侧栏',
     // 提示与错误（原先散落在代码里的中文）
     siteOwner: '站长', replyMark: '↳ 回复',
     noFrontmatter: '缺少 frontmatter', imageDecodeFail: '图片解码失败',
@@ -279,6 +280,7 @@ const I18N = {
     redirectFromBad: 'From path must start with /', redirectToRequired: 'To is required',
     path: 'Path', count: 'Count', last: 'Last', clearOld: 'Clear older than 180 days',
     password: 'Password', login: 'Log in', loginHint: 'Enter admin password', loginError: 'Wrong password', logout: 'Log out',
+    viewSite: 'View site', collapseSidebar: 'Collapse sidebar', expandSidebar: 'Expand sidebar',
     siteOwner: 'Owner', replyMark: '↳ Reply',
     noFrontmatter: 'Missing frontmatter', imageDecodeFail: 'Failed to decode image',
     compressing: 'Compressing {name} ({i}/{n})…', compressFail: 'Failed to compress {name}: {msg}',
@@ -342,6 +344,18 @@ const elOverlay = document.getElementById('login-overlay');
 const elProjectSelect = document.getElementById('project-select');
 const elProjectName = document.getElementById('project-name');
 const elProjectPath = document.getElementById('project-path');
+const elSidebarToggle = document.getElementById('sidebar-toggle');
+const elSidebarReopen = document.getElementById('sidebar-reopen');
+const elViewSite = document.getElementById('view-site');
+const elSidebarVersion = document.getElementById('sidebar-version');
+const SIDEBAR_KEY = 'intence-sidebar-collapsed';
+
+function applySidebarState() {
+  const collapsed = localStorage.getItem(SIDEBAR_KEY) === '1';
+  document.body.classList.toggle('sidebar-collapsed', collapsed);
+  elSidebarReopen.hidden = !collapsed;
+  elSidebarToggle.title = t(collapsed ? 'expandSidebar' : 'collapseSidebar');
+}
 
 function t(key, vars) {
   let text = I18N[lang][key] ?? key;
@@ -464,6 +478,8 @@ function applyStaticI18n() {
       : currentProjectInfo.source === 'd1' ? 'modeD1Short' : 'modeLocalShort';
     elProjectPath.textContent = currentProjectInfo.id + ' · ' + t(modeKey);
   }
+  elSidebarVersion.textContent = 'v' + String(session.version || '');
+  applySidebarState();
 }
 
 // ---------------- 项目切换 ----------------
@@ -3815,6 +3831,12 @@ document.querySelectorAll('.lang-btn').forEach((b) => b.addEventListener('click'
 document.getElementById('login-form').addEventListener('submit', doLogin);
 document.getElementById('overview-btn').addEventListener('click', () => { if (!dirty) renderOverview(); });
 elLogout.addEventListener('click', doLogout);
+elSidebarToggle.addEventListener('click', () => { localStorage.setItem(SIDEBAR_KEY, '1'); applySidebarState(); });
+elSidebarReopen.addEventListener('click', () => { localStorage.removeItem(SIDEBAR_KEY); applySidebarState(); });
+elViewSite.addEventListener('click', () => {
+  const url = currentProjectInfo?.siteUrl || '/';
+  window.open(url, '_blank', 'noopener');
+});
 elProjectSelect.addEventListener('change', (e) => switchProject(e.target.value));
 window.addEventListener('hashchange', () => {
   const slug = decodeURIComponent(location.hash.replace(/^#/, ''));

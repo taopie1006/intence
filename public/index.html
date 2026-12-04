@@ -12,6 +12,7 @@
   <div class="app">
     <header class="topbar">
       <div class="brand">
+        <button class="icon-btn" id="sidebar-reopen" title="展开侧栏" hidden>☰</button>
         <span class="brand-mark"></span>
         <span data-i18n="brand">Intence</span>
       </div>
@@ -20,7 +21,6 @@
           <select id="project-select" aria-label="切换项目"></select>
         </label>
         <span class="pill" id="conn-pill">已接入数据</span>
-        <button class="text-btn" id="logout-btn" hidden>退出</button>
         <div class="lang-switch" role="group" aria-label="后台语言">
           <button class="lang-btn active" data-lang="zh" title="后台界面语言">中文</button>
           <button class="lang-btn" data-lang="en" title="Backend UI language">EN</button>
@@ -30,6 +30,7 @@
 
     <div class="layout">
       <aside class="sidebar">
+        <button class="sidebar-toggle" id="sidebar-toggle" title="折叠侧栏">‹</button>
         <div class="section-label" data-i18n="project">当前项目</div>
         <div class="project-card" id="project-card">
           <div class="project-name-row">
@@ -39,6 +40,12 @@
           <div class="project-path" id="project-path">qingsong · 本地副本</div>
         </div>
         <nav id="nav"></nav>
+        <div class="sidebar-foot">
+          <div class="sidebar-divider"></div>
+          <button class="nav-item" id="view-site"><span data-i18n="viewSite">查看网站</span><span>↗</span></button>
+          <button class="text-btn" id="logout-btn" hidden>退出</button>
+          <div class="sidebar-version" id="sidebar-version"></div>
+        </div>
       </aside>
 
       <main class="main">
