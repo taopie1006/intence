@@ -77,6 +77,31 @@ data/
 
 **产出**：JSON 数据文件 + 双向转换脚本 + 部署同步。
 
+### 内容 → GitHub → CI → 主机：本步必须同时打通（2026-12-04 核实）
+
+第 1 步诊断时发现，线上 9 个面板读不到的根因是数据在 Astro 源码里；同时核实了「后台改内容 → 上线」这条链在当前 Intence 上是**断的**：
+
+- 旧后台确实有这条路：`src/pages/api/admin/[...path].ts` 的 `articles/publish` 用 Contents API `commitFiles` 写 `src/content/articles/<slug>.md` → push main 触发 Actions 构建 → 强推 `deploy` 分支 → 主机 cron 每 2 分钟拉到 `html/` / `server/`，旧界面提示原文是「CI 构建后 2–4 分钟生效，本地记得 git pull」。
+- Intence 代码里有同一套能力（`lib/github.mjs` 的 `commitFiles`、`lib/articles.mjs` 的 `publish()`），但**主机配置没有启用**：`publishMode: local` 且没有 `github` 配置块，`publish()` 直接抛错；主机 `data/articles/` 只有 1 个 JSON 草稿、0 个 md。结果：后台写的内容只落在主机 `data/`，不进 GitHub、不触发 CI、前台不会变。
+- 主机上有可用令牌：`/var/www/susilky/backend/.env` 的 `GITHUB_TOKEN` 验证有效，对 `taopie1006/qingsongb2c` 有 push 权限。**长期方案给 Intence 单独配一个 token 环境变量，不复用别的服务那份**；token 只从环境变量读，不写仓库、不写日志。
+- 「本地先 pull」不是 git hook 或配置，是上面这条链的必然结果：后台直接 commit 远端 main，本地 clone 变 behind，push 被拒，必须先 pull。当前本地与远端 main 一致（`83215e1`），不需要 pull。
+
+**不采用「把主机 Intence 改成 `publishMode: github`」这条路**，原因：Intence 的 `read()` 只读草稿和本地文章目录，不像旧后台会从 GitHub 读已发布正文；主机没有源码 checkout；主机 `articlesRepoDir` 还写成了绝对数据路径，提交路径会错（应为 `src/content/articles`）；媒体上传也只写主机 uploads，不会 commit 图片。改配置救不了这些缺口。
+
+**本步选定方向**：后台保持 `publishMode: local`，把内容直接写进主机 `data/` 的 JSON（文章/页面仍写 md）；新增一个**显式的 GitHub 同步动作**（第 3 步做成后台「发布」按钮），把主机 `data/` 里变更的内容文件一次性 commit 到 qingsong 仓库对应路径，走 Contents/Git Data API 的 `commitFiles`（一次 commit 只触发一次 CI）。之后 CI 构建 → `deploy` 分支 → 主机 cron 拉取，链路就通了。
+
+- 同步范围：上表所有 JSON（`site` / `categories` / `tags` / `deals` / `tools` / `products` / `promos`）+ 已发布文章 md、页面 md、上传图片。
+- **不同步**：`store.json`（评论 / 联盟链接 / 跳转 / 404）、`users.json`、`revisions`、审计日志。这些是运行时数据，只在主机。
+- Astro 构建必须改为从 `data/*.json` 读取，否则 commit 了 JSON 也不影响构建产物；保留 TS import 的话要加 `json2data.mjs` 回写。
+- 同步后本地源码仓库会落后远端，照旧先 `git pull` 再 push，这是预期行为，不是故障。
+
+**本步验收**：主机后台改一处内容 → 同步提交 → GitHub main 看到 commit → CI 构建 → 主机 cron 拉取 → 前台看到新内容；且第 1 步中标 ❌ 的 9 个面板全部变成线上可达。
+
+### 2026-12-04 实施状态
+
+- **本地已完成**：qingsong 新增 `data/*.json`（site/categories/tags/deals/tools/products/promos/pages）+ `data2json.mjs` / `json2data.mjs`；`pnpm build` 通过。Intence 新增 `dataFiles` 映射，专用数据层按后缀读写 JSON，16 个接口本地全部 200；临时副本验证 9 类数据写入后 JSON 结构不变。
+- **待上线确认**：`qingsong` main 推送（含 CI 的 `data/` 产物与主机 cron 的 `data/*` 同步规则）、Intence v0.4.3 Release 与主机 `shared/projects.local.json` 加 `dataFiles`。上线前不动线上数据；发布按钮属第 3 步，本步验收的「后台改→GitHub 提交」链路到那里才闭环。
+
 ---
 
 ## 第 3 步：打通「后台改数据 → 前台生效」的链路
@@ -89,9 +114,9 @@ data/
 3. **主机自构建**：主机装 Node + 源码，后台改完直接 build（要求最高，与共识冲突，不推荐）
 
 **要做**
-1. 在 Intence 加一个 `POST /api/admin/publish` 接口：接受项目 id，触发构建（webhook 或本地命令）
-2. 前端加「发布」按钮，显示构建状态
-3. 验证：改一条站点信息 → 发布 → 前台看到新内容
+1. 在 Intence 加一个 `POST /api/admin/publish` 接口：按第 2 步选定方向，把主机 `data/` 里变更的内容文件用 `commitFiles` 一次性提交到 qingsong 仓库（token 走独立环境变量），由 push main 触发现有 CI，不重复造构建触发
+2. 前端加「发布」按钮，显示提交结果（commit sha / 失败原因）
+3. 验证：改一条站点信息 → 发布 → CI 构建 → 主机 cron 拉取 → 前台看到新内容
 
 **产出**：可用的发布链路。
 
@@ -166,7 +191,7 @@ data/
 
 ## 进度
 
-- [ ] 第 1 步：盘点面板数据可达性
+- [x] 第 1 步：盘点面板数据可达性 → 产出 `docs/DATA-AVAILABILITY.md`（2026-12-04）
 - [ ] 第 2 步：源码数据导出为 JSON
 - [ ] 第 3 步：打通发布链路
 - [ ] 第 4 步：青松专有四类内容收敛到内容类型

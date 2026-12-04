@@ -2,6 +2,15 @@
 
 版本号以 `package.json` 为准，发布时同步打 tag（`v0.2.0`）。0.x 阶段按「一批功能 = 一个次版本」走，修 bug 走修订号。
 
+## v0.4.3 — 2026-12-04（内容数据 JSON 化，后台不再依赖 Astro 源码）
+
+按 `docs/NEXT-STEPS.md` 第 2 步落地：
+
+- 项目配置新增 `dataFiles` 映射，优先指向项目 `data/` 下的内容 JSON；旧 `siteFile` / `dealsFile` 等字段仍兼容。
+- 专用数据层改为按文件后缀自动切换：站点信息 / 页头 / 页脚 / 外观区块读写 `site.json` / `promos.json`，分类标签读写 `categories.json` / `tags.json`，优惠 / 工具 / 产品 / 页面分别读写 `deals.json` / `tools.json` / `products.json` / `pages.json`；面板和接口结构不变。
+- qingsong 侧新增 `scripts/data2json.mjs`（TS/CSV/md → JSON 一次性迁移）与 `scripts/json2data.mjs`（构建前 JSON → TS/md 回写），`pnpm build` 改为从 JSON 生成源码再构建；CI 把内容 JSON 一并放进 `deploy` 分支，主机端由部署脚本同步到站点 `data/`。
+- 本地临时副本验证：16 个接口全部 200，站点 / 导航 / 页脚 / 区块 / 分类 / 优惠 / 工具 / 产品 / 页面写入后结构不变；线上推送与部署待确认。
+
 ## v0.4.2 — 2026-12-04（用户体系 bootstrap / tokenVersion / 限流）
 
 按 `docs/DEPLOY-PER-SITE.md` 第 9 节第五步落地：

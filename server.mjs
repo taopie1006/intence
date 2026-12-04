@@ -143,30 +143,28 @@ function currentProject(url) {
   const asked = url.searchParams.get('project');
   return (asked && registry.projects.some((p) => p.id === asked)) ? asked : registry.defaultProject;
 }
-/** projectId -> deals 实例（懒创建，项目没配 dealsFile 则为 null） */
+/** projectId -> deals 实例（懒创建；dataFiles.deals 优先，兼容旧 dealsFile） */
 const dealStores = new Map();
 function dealsFor(projectId) {
-  const p = registry.projects.find((x) => x.id === projectId) || registry.projects[0];
-  if (!p.dealsFile) return null;
-  if (!dealStores.has(p.id)) dealStores.set(p.id, createDeals({ csvFile: p.dealsFile }));
-  return dealStores.get(p.id);
+  const file = dataFileFor(projectId, 'deals', 'dealsFile');
+  if (!file) return null;
+  if (!dealStores.has(projectId)) dealStores.set(projectId, createDeals({ csvFile: file }));
+  return dealStores.get(projectId);
 }
-/** projectId -> tools 实例（懒创建，项目没配 toolsFile 则为 null） */
+/** projectId -> tools 实例（懒创建；dataFiles.tools 优先，兼容旧 toolsFile） */
 const toolStores = new Map();
 function toolsFor(projectId) {
-  const p = registry.projects.find((x) => x.id === projectId) || registry.projects[0];
-  if (!p.toolsFile) return null;
-  if (!toolStores.has(p.id)) toolStores.set(p.id, createTools({ toolsFile: p.toolsFile }));
-  return toolStores.get(p.id);
+  const file = dataFileFor(projectId, 'tools', 'toolsFile');
+  if (!file) return null;
+  if (!toolStores.has(projectId)) toolStores.set(projectId, createTools({ toolsFile: file }));
+  return toolStores.get(projectId);
 }
 
 /** projectId -> products 实例：单文件 TS 数组（productsFile）或多文件 JSON 目录（productsDir） */
 const productStores = new Map();
 function productsFor(projectId) {
   const p = registry.projects.find((x) => x.id === projectId) || registry.projects[0];
-  const file = p.productsFile
-    ? (path.isAbsolute(p.productsFile) ? p.productsFile : path.resolve(__dirname, p.productsFile))
-    : '';
+  const file = dataFileFor(projectId, 'products', 'productsFile');
   const dir = productsDirFor(p, __dirname);
   if (!dir && !file) return null;
   if (!productStores.has(p.id)) productStores.set(p.id, createProducts({
@@ -239,15 +237,16 @@ function mediaFor(projectId) {
       for (const name of fs.readdirSync(p.pagesDir).filter((n) => n.endsWith('.md'))) push(path.join(p.pagesDir, name), 'pages');
     } catch { /* 页面目录不存在 */ }
   }
-  push(p.dealsFile, 'deals');
-  push(p.productsFile, 'products');
+  push(dataFileFor(p.id, 'deals', 'dealsFile'), 'deals');
+  push(dataFileFor(p.id, 'products', 'productsFile'), 'products');
   if (p.productsDir) {
     try {
       for (const name of fs.readdirSync(p.productsDir).filter((n) => n.endsWith('.json'))) push(path.join(p.productsDir, name), 'products');
     } catch { /* 产品目录不存在 */ }
   }
-  push(p.siteFile, 'site');
-  push(p.promosFile, 'promos');
+  push(dataFileFor(p.id, 'site', 'siteFile'), 'site');
+  push(dataFileFor(p.id, 'promos', 'promosFile'), 'promos');
+  push(dataFileFor(p.id, 'pages', 'pagesFile'), 'pages');
   const media = createMedia({
     uploadDir: path.resolve(p.uploadDir),
     uploadPrefix: p.uploadPrefix || '/wp-content/uploads/',
@@ -283,12 +282,25 @@ function resolveInProject(projectId, file) {
   return path.resolve(dataDir, file);
 }
 
-/** projectId -> taxonomy 实例（懒创建，项目没配 categoriesFile/tagsRepoFile 则为 null） */
+/**
+ * 数据文件统一解析：dataFiles.<key> 优先（相对项目 dataDir），
+ * 没有时退回旧配置字段（相对 Intence 安装目录，历史上都写绝对路径）。
+ */
+function dataFileFor(projectId, key, legacyField) {
+  const p = registry.projects.find((x) => x.id === projectId) || registry.projects[0];
+  if (!p) return '';
+  if (p.dataFiles?.[key]) return resolveInProject(projectId, p.dataFiles[key]);
+  const legacy = legacyField ? p[legacyField] : '';
+  if (!legacy) return '';
+  return path.isAbsolute(legacy) ? legacy : path.resolve(__dirname, legacy);
+}
+
+/** projectId -> taxonomy 实例（懒创建，未配置则为 null） */
 const taxonomyStores = new Map();
 function taxonomyFor(projectId) {
   const p = registry.projects.find((x) => x.id === projectId) || registry.projects[0];
-  const categoriesFile = p.categoriesFile || '';
-  const tagsFile = p.tagsFile || p.tagsRepoFile || '';
+  const categoriesFile = dataFileFor(projectId, 'categories', 'categoriesFile');
+  const tagsFile = dataFileFor(projectId, 'tags', 'tagsFile') || dataFileFor(projectId, 'tags', 'tagsRepoFile');
   if (!categoriesFile || !tagsFile) return null;
   if (!taxonomyStores.has(p.id)) {
     taxonomyStores.set(p.id, createTaxonomy({
@@ -302,21 +314,25 @@ function taxonomyFor(projectId) {
 /** projectId -> 页面实例（src/content/pages/*.md，本地模式） */
 const pageStores = new Map();
 function pagesFor(projectId) {
-  const p = registry.projects.find((x) => x.id === projectId) || registry.projects[0];
-  if (!p.pagesDir) return null;
-  if (!pageStores.has(p.id)) pageStores.set(p.id, createPages({ pagesDir: p.pagesDir }));
-  return pageStores.get(p.id);
+  const pagesDir = dataFileFor(projectId, 'pagesDir', 'pagesDir');
+  const pagesFile = dataFileFor(projectId, 'pages', 'pagesFile');
+  if (!pagesDir && !pagesFile) return null;
+  if (!pageStores.has(projectId)) pageStores.set(projectId, createPages({ pagesDir, pagesFile }));
+  return pageStores.get(projectId);
 }
 
-/** projectId -> 外观实例（site.ts / promos.ts） */
+/** projectId -> 外观实例（site.json / promos.json，兼容旧 site.ts / promos.ts） */
 const appearanceStores = new Map();
 function appearanceFor(projectId) {
-  const p = registry.projects.find((x) => x.id === projectId) || registry.projects[0];
-  if (!p.siteFile) return null;
-  if (!appearanceStores.has(p.id)) {
-    appearanceStores.set(p.id, createAppearance({ siteFile: p.siteFile, promosFile: p.promosFile }));
+  const siteFile = dataFileFor(projectId, 'site', 'siteFile');
+  if (!siteFile) return null;
+  if (!appearanceStores.has(projectId)) {
+    appearanceStores.set(projectId, createAppearance({
+      siteFile,
+      promosFile: dataFileFor(projectId, 'promos', 'promosFile'),
+    }));
   }
-  return appearanceStores.get(p.id);
+  return appearanceStores.get(projectId);
 }
 
 /** 项目的清单文件（外观区块的定义写在清单里） */
@@ -332,10 +348,10 @@ function blockDefsFor(projectId) {
   try {
     const manifest = JSON.parse(fs.readFileSync(manifestPathFor(projectId), 'utf8'));
     const item = (manifest.items || []).find((x) => x.slug === 'appearance-blocks');
-    const p = registry.projects.find((x) => x.id === projectId) || registry.projects[0];
     return (item?.blocks || []).map((b) => {
-      const fileKey = b.sourceKey && p[b.sourceKey] ? p[b.sourceKey] : b.file;
-      return { ...b, file: fileKey };
+      const key = String(b.sourceKey || '').replace(/File$/, '');
+      const fileKey = key ? dataFileFor(projectId, key, b.sourceKey) : b.file;
+      return { ...b, file: fileKey || b.file };
     });
   } catch { return []; }
 }
@@ -755,11 +771,11 @@ async function handleApi(req, res, url) {
           arts.restore(slug, old.content);
         } else if (type === 'pages') {
           const pages = pagesFor(pid);
-          if (!pages) throw new Error('该项目未配置 pagesDir');
+          if (!pages) throw new Error('该项目未配置 dataFiles.pages / pagesDir');
           pages.save(slug, old.content);
         } else if (type === 'deals') {
           const deals = dealsFor(pid);
-          if (!deals) throw new Error('该项目未配置 dealsFile');
+          if (!deals) throw new Error('该项目未配置 dataFiles.deals / dealsFile');
           const entry = JSON.parse(old.content);
           const rows = deals.read().deals;
           const i = rows.findIndex((x) => x.id === entry.id);
@@ -768,7 +784,7 @@ async function handleApi(req, res, url) {
           deals.write(rows);
         } else if (type === 'products') {
           const products = productsFor(pid);
-          if (!products) throw new Error('该项目未配置 productsFile / productsDir');
+          if (!products) throw new Error('该项目未配置 dataFiles.products / productsFile / productsDir');
           const entry = JSON.parse(old.content);
           const keyOf = (x) => String(x?.slug || x?.id || x?.key || '');
           const rows = products.read().products;
@@ -886,10 +902,10 @@ async function handleApi(req, res, url) {
     }
   }
 
-  // ---- 优惠活动：直接读写项目的 deals.csv（前台构建链的编辑源） ----
+  // ---- 优惠活动：读写项目 data/deals.json（兼容旧 deals.csv） ----
   if (sub === 'deals' || sub.startsWith('deals/')) {
     const deals = dealsFor(currentProject(url));
-    if (!deals) return json(res, { error: '该项目未配置 dealsFile，不能管理优惠活动' }, 400);
+    if (!deals) return json(res, { error: '该项目未配置 dataFiles.deals / dealsFile，不能管理优惠活动' }, 400);
     try {
       if (req.method === 'GET' && sub === 'deals') {
         return json(res, { deals: deals.read().deals, file: deals.file });
@@ -917,10 +933,10 @@ async function handleApi(req, res, url) {
     }
   }
 
-  // ---- 页面：src/content/pages/*.md（源码 + 预览，保存即写项目文件） ----
+  // ---- 页面：读写项目 data/pages.json（兼容旧 src/content/pages/*.md） ----
   if (sub.startsWith('pages')) {
     const pages = pagesFor(currentProject(url));
-    if (!pages) return json(res, { error: '该项目未配置 pagesDir，不能管理页面' }, 400);
+    if (!pages) return json(res, { error: '该项目未配置 dataFiles.pages / pagesDir，不能管理页面' }, 400);
     try {
       if (req.method === 'GET') {
         const slug = url.searchParams.get('slug');
@@ -951,7 +967,7 @@ async function handleApi(req, res, url) {
   // ---- 外观：站点信息 / 页头 / 页脚 / 区块管理器 ----
   if (['site', 'nav', 'footer', 'blocks'].includes(sub)) {
     const appearance = appearanceFor(currentProject(url));
-    if (!appearance) return json(res, { error: '该项目未配置 siteFile，不能管理外观' }, 400);
+    if (!appearance) return json(res, { error: '该项目未配置 dataFiles.site / siteFile，不能管理外观' }, 400);
     try {
       if (req.method === 'GET') {
         if (sub === 'site') return json(res, { values: appearance.read().site, file: appearance.files.site });
@@ -987,7 +1003,7 @@ async function handleApi(req, res, url) {
   // ---- 分类：一个菜单两个 tab，写回项目的 categories.ts（类目树）与 tags.ts（标签） ----
   if (sub === 'taxonomy') {
     const tax = taxonomyFor(currentProject(url));
-    if (!tax) return json(res, { error: '该项目未配置 categoriesFile / tagsFile，不能管理分类' }, 400);
+    if (!tax) return json(res, { error: '该项目未配置 dataFiles.categories / dataFiles.tags，不能管理分类' }, 400);
     try {
       if (req.method === 'GET') return json(res, tax.read());
       if (req.method === 'PUT') {
@@ -1003,7 +1019,7 @@ async function handleApi(req, res, url) {
   // ---- 精选工具：读写项目的 src/data/tools.ts（工具目录 + 分类树 + 首页精选 Tab） ----
   if (sub === 'tools') {
     const tools = toolsFor(currentProject(url));
-    if (!tools) return json(res, { error: '该项目未配置 toolsFile，不能管理工具目录' }, 400);
+    if (!tools) return json(res, { error: '该项目未配置 dataFiles.tools / toolsFile，不能管理工具目录' }, 400);
     try {
       if (req.method === 'GET') return json(res, tools.read());
       if (req.method === 'PUT') {
@@ -1019,7 +1035,7 @@ async function handleApi(req, res, url) {
   // ---- 联盟产品：读 productsFile（TS 数组）或 products/*.json（按来源文件分组写回） ----
   if (sub === 'products') {
     const products = productsFor(currentProject(url));
-    if (!products) return json(res, { error: '该项目未配置 productsFile 或 productsDir，不能管理联盟产品' }, 400);
+    if (!products) return json(res, { error: '该项目未配置 dataFiles.products / productsFile / productsDir，不能管理联盟产品' }, 400);
     try {
       if (req.method === 'GET') return json(res, products.read());
       if (req.method === 'PUT') {
