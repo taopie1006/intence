@@ -13,13 +13,13 @@
     <header class="topbar">
       <div class="brand">
         <button class="icon-btn" id="sidebar-reopen" title="展开侧栏" hidden>☰</button>
-        <span class="brand-mark"></span>
-        <span data-i18n="brand">Intence</span>
-      </div>
-      <div class="topbar-right">
+        <img class="brand-favicon" id="brand-favicon" alt="" hidden />
+        <span class="brand-mark" id="brand-mark" aria-hidden="true"></span>
         <label class="project-switch">
           <select id="project-select" aria-label="切换项目"></select>
         </label>
+      </div>
+      <div class="topbar-right">
         <span class="pill" id="conn-pill">已接入数据</span>
         <div class="lang-switch" role="group" aria-label="后台语言">
           <button class="lang-btn active" data-lang="zh" title="后台界面语言">中文</button>

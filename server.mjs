@@ -498,6 +498,19 @@ function currentUser(req) {
   return validToken(parseCookies(req.headers.cookie)[COOKIE_NAME]) || { username: 'anonymous', role: 'admin' };
 }
 
+/** 评论区「站长」显示名：优先取当前启用的管理员展示名（如「涛哥」），否则退回 SITE_AUTHOR */
+function siteOwnerName() {
+  try {
+    if (userStore.exists()) {
+      const users = userStore.list();
+      const admin = users.find((u) => u.role === 'admin' && u.enabled !== false)
+        || users.find((u) => u.role === 'admin');
+      if (admin?.name) return admin.name;
+    }
+  } catch { /* 用户表读不到时用默认署名 */ }
+  return process.env.SITE_AUTHOR || '站长';
+}
+
 // ---------------- 工具 ----------------
 
 const MIME = {
@@ -710,10 +723,16 @@ async function handleApi(req, res, url) {
     const p = registry.projects.find((x) => x.id === currentProject(url));
     const arts = articlesFor(p.id);
     let siteUrl = '';
-    try { siteUrl = String(appearanceFor(p.id).read().site?.url || ''); } catch { /* 项目没配站点文件 */ }
+    let siteFavicon = '';
+    try {
+      const site = appearanceFor(p.id).read().site || {};
+      siteUrl = String(site.url || '');
+      siteFavicon = String(site.favicon || '');
+    } catch { /* 项目没配站点文件 */ }
     return json(res, {
       ...p,
       siteUrl,
+      siteFavicon,
       dataDirResolved: path.isAbsolute(p.dataDir) ? p.dataDir : path.resolve(__dirname, p.dataDir),
       articlesDirResolved: p.articlesDir ? (path.isAbsolute(p.articlesDir) ? p.articlesDir : path.resolve(__dirname, p.articlesDir)) : null,
       publishConfigured: Boolean(githubFor(p.id)?.token()),
@@ -1190,9 +1209,11 @@ async function handleApi(req, res, url) {
     // ---- GET ----
     if (req.method === 'GET') {
       if (sub === 'comments') {
-        const comments = (await store.listComments(url.searchParams.get('status') || 'all')).map((c) => ({
-          ...c, name: store.displayName(c), isAdmin: store.isOwnerComment(c),
-        }));
+        const ownerName = siteOwnerName();
+        const comments = (await store.listComments(url.searchParams.get('status') || 'all')).map((c) => {
+          const isAdmin = store.isOwnerComment(c);
+          return { ...c, name: isAdmin ? ownerName : store.displayName(c), isAdmin };
+        });
         return json(res, { comments, total: comments.length });
       }
       if (sub === 'links') return json(res, await store.getLinkTable());
@@ -1218,7 +1239,7 @@ async function handleApi(req, res, url) {
           if (!content) return json(res, { error: 'empty reply' }, 400);
           await store.addComment({
             id: crypto.randomUUID().replace(/-/g, ''), slug: parent.slug,
-            name: String(body.name || '').trim().slice(0, 50) || '站长',
+            name: String(body.name || '').trim().slice(0, 50) || siteOwnerName(),
             email: '', website: '', content, status: 'approved', ip: 'admin',
             created: new Date().toISOString(), reply_to: parent.reply_to || parent.id,
           });

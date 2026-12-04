@@ -36,6 +36,17 @@
       "enabled": true
     },
     {
+      "slug": "content-pages",
+      "name": "页面",
+      "nameEn": "Pages",
+      "group": "内容",
+      "groupEn": "Content",
+      "kind": "md",
+      "api": "/api/admin/pages",
+      "source": "data/pages.json · 页面 md",
+      "enabled": true
+    },
+    {
       "slug": "content-articles",
       "name": "文章",
       "nameEn": "Articles",
@@ -59,25 +70,29 @@
       "enabled": true
     },
     {
-      "slug": "content-pages",
-      "name": "页面",
-      "nameEn": "Pages",
+      "slug": "content-taxonomy",
+      "name": "分类",
+      "nameEn": "Taxonomy",
       "group": "内容",
       "groupEn": "Content",
-      "kind": "md",
-      "api": "/api/admin/pages",
-      "source": "data/pages.json · 页面 md",
-      "enabled": true
+      "kind": "tabs",
+      "api": "/api/admin/taxonomy",
+      "source": "data/categories.json · TREE + data/tags.json · TAGS",
+      "enabled": true,
+      "tabs": [
+        { "slug": "categories", "name": "类目", "nameEn": "Categories" },
+        { "slug": "tags", "name": "标签", "nameEn": "Tags" }
+      ]
     },
     {
-      "slug": "content-deals",
-      "name": "优惠活动",
-      "nameEn": "Deals",
+      "slug": "content-comments",
+      "name": "评论",
+      "nameEn": "Comments",
       "group": "内容",
       "groupEn": "Content",
-      "kind": "csv",
-      "api": "/api/admin/deals",
-      "source": "data/deals.json",
+      "kind": "json",
+      "api": "/api/admin/comments",
+      "source": "data/store.json · comments",
       "enabled": true
     },
     {
@@ -114,29 +129,14 @@
       ]
     },
     {
-      "slug": "content-taxonomy",
-      "name": "分类",
-      "nameEn": "Taxonomy",
+      "slug": "content-deals",
+      "name": "优惠活动",
+      "nameEn": "Deals",
       "group": "内容",
       "groupEn": "Content",
-      "kind": "tabs",
-      "api": "/api/admin/taxonomy",
-      "source": "data/categories.json · TREE + data/tags.json · TAGS",
-      "enabled": true,
-      "tabs": [
-        { "slug": "categories", "name": "类目", "nameEn": "Categories" },
-        { "slug": "tags", "name": "标签", "nameEn": "Tags" }
-      ]
-    },
-    {
-      "slug": "content-comments",
-      "name": "评论",
-      "nameEn": "Comments",
-      "group": "内容",
-      "groupEn": "Content",
-      "kind": "json",
-      "api": "/api/admin/comments",
-      "source": "data/store.json · comments",
+      "kind": "csv",
+      "api": "/api/admin/deals",
+      "source": "data/deals.json",
       "enabled": true
     },
     {
@@ -239,5 +239,6 @@
       "source": "data/store.json · notfounds",
       "enabled": true
     }
+
   ]
 }

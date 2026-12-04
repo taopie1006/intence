@@ -132,25 +132,26 @@ data/
 
 ## 第 4 步：把青松专有的四类内容收敛到统一内容类型
 
-**目的**：优惠 / 工具 / 联盟产品 / 联盟链接本质都是「内容类型」，用一套 CRUD，不再各写一个独立模块。
+**目的**：优惠 / 工具 / 联盟产品 / 联盟链接本质都是「内容类型」，后台复用一套 CRUD 引擎，不再各写一个独立模块；但**菜单仍留在「内容」分组下，不并进「内容类型」面板**（用户 2026-12-04 明确）。
 
 **边界（很重要）**
 - 只动这四类：`deals`、`tools`、`products`、`affiliate-links`。
 - **不动**站点信息、页头、页脚（`appearance` 面板）——它们是单例配置，不是内容记录。
 - **不动**分类、标签（`taxonomy` 面板）——类目和标签已经在里面成对管理，不重复注册。
+- **不动**「内容类型」面板的定位：它只管类型定义本身（增 / 改 / 删类型及其字段），不承载 deals/tools/products/affiliate-links 的记录。
 
 **要做**
-1. 用现有 `lib/contenttypes.mjs` 定义 4 个内容类型：
+1. 用现有 `lib/contenttypes.mjs` 定义 4 个内容类型（定义在代码/清单里，不要求在「内容类型」面板里手工建）：
    - `deals`（字段：id, title, campaign, coupon, link, start_date, end_date, content, image）
    - `tools`（字段：slug, name, category, url, description, tags...）
    - `products`（字段：slug, name, brand, price, affiliate_url, image_url...）
    - `affiliate-links`（字段：slug, title, url, note；点击计数单独存）
-2. 后台 `manifest.json` 把这四类面板的 `kind` 改成 `content-type`，统一用 `renderContentTypes`
-3. 删除独立模块 `lib/deals.mjs`、`lib/tools.mjs`、`lib/products.mjs` 及对应路由
+2. 后台 `manifest.json` 把这四类面板的 `kind` 改成 `content-type`，统一用 `renderContentTypes` 渲染；**四个菜单项仍保留在「内容」分组下，顺序不动**（页面、文章、媒体库、分类、评论、工具、联盟、优惠活动、内容类型）。
+3. 删除独立模块 `lib/deals.mjs`、`lib/tools.mjs`、`lib/products.mjs` 及对应路由（数据层可由内容类型引擎接管）。
 4. 数据迁移：现有 TS/CSV 数据 → content-types JSON。
 5. 联盟链接特殊处理：链接记录从 `store.json` 的 `links` 迁到 `affiliate-links` 内容类型；**`clicks` 点击计数是运行时数据，继续留在 `store.json`，不随内容迁移**，通过 slug 关联。
 
-**验收**：后台不再有 deals/tools/products 独立面板，全部在「内容类型」下；增删改查都能写回 JSON 并反映到前台。站点信息、分类、标签面板保持原样。
+**验收**：后台「内容」分组下仍有 工具 / 联盟 / 优惠活动 独立菜单项，均能增删改查并写回 JSON；「内容类型」面板里只看到自建类型定义，不出现这四类的记录列表。站点信息、分类、标签面板保持原样。
 
 ---
 
@@ -202,6 +203,6 @@ data/
 - [x] 第 1 步：盘点面板数据可达性 → 产出 `docs/DATA-AVAILABILITY.md`（2026-12-04）
 - [x] 第 2 步：源码数据导出为 JSON（2026-12-04，线上 16 面板全 200；发布按钮留第 3 步）
 - [x] 第 3 步：打通发布链路（2026-12-04，318 篇文章可见；发布按钮与 CI 闭环已验证）
-- [ ] 第 4 步：青松专有四类内容收敛到内容类型
+- [ ] 第 4 步：青松专有四类内容收敛到统一引擎（仍留在「内容」分组，不并入「内容类型」面板）
 - [ ] 第 5 步：标注专有内容，定剥离清单
 - [ ] 第 6 步：抽通用模板

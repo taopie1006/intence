@@ -93,6 +93,11 @@ const I18N = {
     newPage: '新建页面', pageTemplate: '模板', pageCrumb: '面包屑', pageLead: '导语',
     pagePath: '自定义路径', pageComponent: '组件', pageSaved: '已保存页面，前台 pnpm dev 即时生效',
     pageBodyPlaceholder: '页面正文 Markdown。源码 / 预览切换，不做所见即所得。',
+    systemPages: '系统页面（只读）', systemPagesHint: '首页、青松简介、常见问题等页面的内容写在 Astro 模板里，后台暂不支持编辑；可打开前台查看。',
+    homePage: '首页', aboutPage: '青松简介', faqPage: '常见问题和留言',
+    templatePage: '模板页面', componentPage: '组件页面',
+    componentPageHint: '该页面正文由前台组件渲染，后台只编辑标题、描述等基础字段；内容数据请到对应面板管理。',
+    viewFrontend: '查看前台', manageTools: '去工具面板',
     // 评论
     statusAll: '全部', statusPending: '待审核', statusApproved: '已通过', statusSpam: '垃圾',
     approve: '通过', spam: '标垃圾', reply: '回复', replyPlaceholder: '以站长身份回复…',
@@ -261,6 +266,11 @@ const I18N = {
     newPage: 'New page', pageTemplate: 'Template', pageCrumb: 'Breadcrumb', pageLead: 'Lead',
     pagePath: 'Custom path', pageComponent: 'Component', pageSaved: 'Page saved; front-end updates instantly',
     pageBodyPlaceholder: 'Page body Markdown. Switch between source / preview; no WYSIWYG.',
+    systemPages: 'System pages (read-only)', systemPagesHint: 'Home, About and FAQ are rendered from Astro templates and are not editable here yet. Open the live page to view them.',
+    homePage: 'Home', aboutPage: 'About', faqPage: 'FAQ & messages',
+    templatePage: 'Template page', componentPage: 'Component page',
+    componentPageHint: 'This page body is rendered by a front-end component. Only basic fields are editable here; manage the data in the matching panel.',
+    viewFrontend: 'View live page', manageTools: 'Open Tools',
     statusAll: 'All', statusPending: 'Pending', statusApproved: 'Approved', statusSpam: 'Spam',
     approve: 'Approve', spam: 'Spam', reply: 'Reply', replyPlaceholder: 'Reply as site owner…',
     page: 'Page', who: 'Visitor', content: 'Content', date: 'Date', status: 'Status', actions: 'Actions',
@@ -363,7 +373,22 @@ const elSidebarToggle = document.getElementById('sidebar-toggle');
 const elSidebarReopen = document.getElementById('sidebar-reopen');
 const elViewSite = document.getElementById('view-site');
 const elSidebarVersion = document.getElementById('sidebar-version');
+const elBrandFavicon = document.getElementById('brand-favicon');
+const elBrandMark = document.getElementById('brand-mark');
 const SIDEBAR_KEY = 'intence-sidebar-collapsed';
+
+/** 顶栏品牌图标取当前项目的 favicon；站点 URL 作为相对路径基准，加载失败则退回抽象标记 */
+function applyBrandFavicon() {
+  if (!elBrandFavicon || !elBrandMark) return;
+  const raw = currentProjectInfo?.siteFavicon || '';
+  const base = currentProjectInfo?.siteUrl || location.origin;
+  let src = '';
+  try { if (raw) src = new URL(raw, base).href; } catch { src = ''; }
+  if (!src) { elBrandFavicon.hidden = true; elBrandMark.hidden = false; return; }
+  elBrandFavicon.onload = () => { elBrandMark.hidden = true; elBrandFavicon.hidden = false; };
+  elBrandFavicon.onerror = () => { elBrandMark.hidden = false; elBrandFavicon.hidden = true; };
+  elBrandFavicon.src = src;
+}
 
 function applySidebarState() {
   const collapsed = localStorage.getItem(SIDEBAR_KEY) === '1';
@@ -490,7 +515,8 @@ function applyStaticI18n() {
       : currentProjectInfo.source === 'd1' ? 'modeD1Short' : 'modeLocalShort';
     elProjectPath.textContent = currentProjectInfo.id + ' · ' + t(modeKey);
   }
-  elSidebarVersion.textContent = 'v' + String(session.version || '');
+  applyBrandFavicon();
+  elSidebarVersion.textContent = 'Intence v' + String(session.version || '');
   applySidebarState();
 }
 
@@ -1413,6 +1439,12 @@ async function renderArticles(box, data) {
   const projectInfo = await api('/api/project');
   const mode = projectInfo.articles?.mode || 'github';
   const isLocal = mode === 'local';
+  /** 已发布文章才有前台页面：站点 URL + slug/ */
+  const articleHref = (a) => {
+    if (!projectInfo.siteUrl || a.source !== 'repo') return '';
+    try { return new URL(encodeURIComponent(a.slug) + '/', String(projectInfo.siteUrl).replace(/\/?$/, '/')).href; }
+    catch { return ''; }
+  };
   let taxonomy = { categories: [], tags: [] };
   try { taxonomy = await api('/api/taxonomy'); } catch { /* 没配类目也能用，退化成自由输入 */ }
   const authorList = await getAuthorNames();
@@ -1431,14 +1463,14 @@ async function renderArticles(box, data) {
       </div>
       <div class="hint">${t(isLocal ? 'modeLocalHint' : 'modeGithubHint')}</div>
       <div class="card"><table class="data-table"><thead><tr>
-        <th>${t('articleTitle')}</th><th>slug</th><th>${t('category')}</th><th>${t('pubDate')}</th><th>${t('status')}</th><th>${t('actions')}</th>
+        <th class="col-title">${t('articleTitle')}</th><th>slug</th><th>${t('category')}</th><th>${t('pubDate')}</th><th>${t('status')}</th><th>${t('actions')}</th>
       </tr></thead><tbody>${info.slice.map((a) => `
         <tr data-slug="${esc(a.slug)}">
-          <td>${esc(a.title)}</td>
+          <td class="col-title">${articleHref(a) ? `<a class="row-link" href="${esc(articleHref(a))}" target="_blank" rel="noopener">${esc(a.title)}</a>` : esc(a.title)}</td>
           <td><code>${esc(a.slug)}</code></td>
           <td>${esc(a.category || '')}</td>
           <td class="nowrap">${esc(String(a.pubDate || '').slice(0, 10))}</td>
-          <td>${a.scheduled ? `<span class="badge badge-scheduled">${t('stateScheduled')}</span> ` : ''}${a.source === 'repo' ? `<span class="badge">${t('statePublished')}</span>` : `<span class="status status-pending">${t('stateDraft')}</span>`}${a.hasDraft ? ' <span class="badge">' + t('hasDraft') + '</span>' : ''}</td>
+          <td class="nowrap">${a.scheduled ? `<span class="badge badge-scheduled">${t('stateScheduled')}</span> ` : ''}${a.source === 'repo' ? `<span class="badge">${t('statePublished')}</span>` : `<span class="status status-pending">${t('stateDraft')}</span>`}${a.hasDraft ? ' <span class="badge">' + t('hasDraft') + '</span>' : ''}</td>
           <td class="nowrap actions">
             <button class="btn-mini" data-act="edit">${t('edit')}</button>
             <button class="btn-mini danger" data-act="del">${t('delete')}</button>
@@ -2465,6 +2497,20 @@ async function renderPages(box, data) {
   let query = '';
   let current = null;
   let mode = 'preview';
+  // 系统页面写在 Astro 模板里，后台只读；优先用项目配置的 systemPages，其次用青松默认三页
+  const systemPages = Array.isArray(currentProjectInfo?.systemPages) && currentProjectInfo.systemPages.length
+    ? currentProjectInfo.systemPages.map((p, i) => ({ key: 'sys' + i, title: String(p.title || p.path || ''), path: String(p.path || '/') }))
+    : (currentProjectInfo?.id === 'qingsong'
+      ? [
+        { key: 'home', title: t('homePage'), path: '/' },
+        { key: 'about', title: t('aboutPage'), path: '/about/' },
+        { key: 'faq', title: t('faqPage'), path: '/faq-leave-message/' },
+      ]
+      : []);
+  const siteBase = currentProjectInfo?.siteUrl || location.origin;
+  const frontHref = (path) => {
+    try { return new URL(path || '/', siteBase).href; } catch { return path || '/'; }
+  };
 
   function drawList() {
     const shown = query ? pages.filter((p) => (p.slug + p.title + (p.template || '')).toLowerCase().includes(query.toLowerCase())) : pages;
@@ -2476,12 +2522,23 @@ async function renderPages(box, data) {
         <span class="count">${shown.length} / ${pages.length}</span>
       </div>
       <div class="card"><table class="data-table"><thead><tr>
-        <th>${t('articleTitle')}</th><th>slug</th><th>${t('pageTemplate')}</th><th>${t('actions')}</th>
+        <th class="col-title">${t('articleTitle')}</th><th>slug</th><th>${t('pageTemplate')}</th><th>${t('actions')}</th>
       </tr></thead><tbody>${info.slice.map((p) => `<tr data-slug="${esc(p.slug)}">
-        <td>${esc(p.title)}</td><td><code>${esc(p.slug)}</code></td><td>${esc(p.template || '—')}</td>
+        <td class="col-title">${esc(p.title)}</td><td><code>${esc(p.slug)}</code></td><td>${esc(p.template || '—')}${p.component ? ` <span class="badge">${t('componentPage')}</span>` : ''}</td>
         <td class="nowrap actions"><button class="btn-mini" data-act="edit">${t('edit')}</button><button class="btn-mini danger" data-act="del">${t('delete')}</button></td>
       </tr>`).join('')}</tbody></table></div>
-      ${pagerHtml('pages', info, query ? t('filteredNote', { count: pages.length }) : '')}`;
+      ${pagerHtml('pages', info, query ? t('filteredNote', { count: pages.length }) : '')}
+      ${systemPages.length ? `<div class="card system-pages-card">
+        <h2>${t('systemPages')}</h2>
+        <p class="hint">${t('systemPagesHint')}</p>
+        <table class="data-table"><tbody>
+          ${systemPages.map((p) => `<tr>
+            <td>${esc(p.title)} <span class="badge">${t('templatePage')}</span></td>
+            <td><code>${esc(p.path)}</code></td>
+            <td class="nowrap actions"><a class="row-link" href="${esc(frontHref(p.path))}" target="_blank" rel="noopener">${t('viewFrontend')} ↗</a></td>
+          </tr>`).join('')}
+        </tbody></table>
+      </div>` : ''}`;
     bindPager(box, 'pages', drawList);
     const search = document.getElementById('page-search');
     search.addEventListener('input', () => {
@@ -2535,6 +2592,7 @@ async function renderPages(box, data) {
       </div>
       <div class="art-grid">
         <div class="art-main">
+          ${d.component ? `<div class="hint">${t('componentPageHint')} <code>${esc(d.component)}</code>${d.component === 'tools-directory' ? ` · <a class="row-link" href="#content-tools">${t('manageTools')}</a>` : ''} · <a class="row-link" href="${esc(frontHref(d.path || '/'))}" target="_blank" rel="noopener">${t('viewFrontend')} ↗</a></div>` : ''}
           <div class="card art-fields">
             <div class="art-field"><label>${t('articleTitle')}</label>
               <input id="page-title" data-page="title" value="${esc(d.title || '')}" /></div>
@@ -2556,7 +2614,7 @@ async function renderPages(box, data) {
     function drawBody() {
       const el = document.getElementById('page-body-box');
       if (mode === 'source') el.innerHTML = `<textarea id="page-body" class="art-body-input" rows="22" placeholder="${t('pageBodyPlaceholder')}">${esc(current.body)}</textarea>`;
-      else el.innerHTML = `<div class="card art-preview">${current.body.trim() ? renderMarkdown(current.body) : `<div class="empty small">${t('body')}</div>`}</div>`;
+      else el.innerHTML = `<div class="card art-preview">${current.body.trim() ? renderMarkdown(current.body) : `<div class="empty small">${current.data.component ? t('componentPage') : t('body')}</div>`}</div>`;
       const ta = document.getElementById('page-body');
       if (ta) ta.addEventListener('input', () => { dirty = true; setSaveState(t('unsaved'), 'warn'); });
     }
