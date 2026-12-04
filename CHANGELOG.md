@@ -2,6 +2,11 @@
 
 版本号以 `package.json` 为准，发布时同步打 tag（`v0.2.0`）。0.x 阶段按「一批功能 = 一个次版本」走，修 bug 走修订号。
 
+## v0.4.6 — 2026-12-04（修上传目录递归扫描）
+
+- `lib/publish.mjs` 的递归路径拼接修正：原逻辑在 `uploads/2026/12` 这类多层目录下会拼成 `uploads/2026/2026/12` 并静默跳过，导致上传图片没有被纳入发布比对。
+- 上传图片现在正确映射到 `public/wp-content/uploads/<年>/<月>/<文件>`；内容 JSON 与已发布文章不受影响。
+
 ## v0.4.5 — 2026-12-04（修发布链路的 LF 归一化）
 
 - `lib/publish.mjs` 计算 blob sha 与生成 commit 内容时，按项目 `.gitattributes` 的 `text=auto` 规则把 CRLF 归一化为 LF；上传图片仍按二进制处理。
