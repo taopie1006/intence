@@ -2,6 +2,12 @@
 
 版本号以 `package.json` 为准，发布时同步打 tag（`v0.2.0`）。0.x 阶段按「一批功能 = 一个次版本」走，修 bug 走修订号。
 
+## v0.4.5 — 2026-12-04（修发布链路的 LF 归一化）
+
+- `lib/publish.mjs` 计算 blob sha 与生成 commit 内容时，按项目 `.gitattributes` 的 `text=auto` 规则把 CRLF 归一化为 LF；上传图片仍按二进制处理。
+- 修复 Windows 工作区 / 主机镜像带 CRLF 时，318 篇文章全部被误判为“待发布”的问题。
+- 主机已发布文章镜像同步归一化为 LF，发布预览恢复为 0 个差异。
+
 ## v0.4.4 — 2026-12-04（发布链路：后台内容一次提交 GitHub 触发 CI）
 
 按 `docs/NEXT-STEPS.md` 第 3 步实现：
