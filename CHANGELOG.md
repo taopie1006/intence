@@ -2,6 +2,17 @@
 
 版本号以 `package.json` 为准，发布时同步打 tag（`v0.2.0`）。0.x 阶段按「一批功能 = 一个次版本」走，修 bug 走修订号。
 
+## v0.4.4 — 2026-12-04（发布链路：后台内容一次提交 GitHub 触发 CI）
+
+按 `docs/NEXT-STEPS.md` 第 3 步实现：
+
+- 新增 `POST /api/admin/publish`（仅管理员）：以 Git tree 的 blob sha 比对主机内容与 GitHub main，把差异文件一次 commit，触发现有 Astro CI；支持 `dryRun` 预览，不提交运行时数据。
+- 发布范围：项目 `dataFiles` 指定的内容 JSON、已发布文章 md 镜像，以及按配置纳入的上传图片；草稿 JSON、`store.json`、`users.json`、审计/修订日志不提交。
+- `lib/github.mjs` 增加递归 tree 读取；新增 `lib/publish.mjs`，设置单次提交的文件数与体积安全上限。
+- 后台概览页新增「发布到前台」按钮，显示提交数量与 commit；仅项目配置 GitHub 发布仓库与令牌时显示。
+- 修文章只显示 1 篇的问题：已发布文章从 `src/content/articles/*.md` 同步到主机 `data/published-articles/`，后台 `articlesDir` 指向该镜像，`articlesRepoDir` 恢复为仓库路径；草稿仍留在 `data/articles/`。
+- 青松 CI / `deploy.sh` 同步已发布文章镜像到主机，避免下次部署覆盖后台编辑。
+
 ## v0.4.3 — 2026-12-04（内容数据 JSON 化，后台不再依赖 Astro 源码）
 
 按 `docs/NEXT-STEPS.md` 第 2 步落地：

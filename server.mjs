@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { createStore } from './lib/store.mjs';
 import { createArticles } from './lib/articles.mjs';
 import { createGithub } from './lib/github.mjs';
+import { createPublisher } from './lib/publish.mjs';
 import { createDeals } from './lib/deals.mjs';
 import { createTools } from './lib/tools.mjs';
 import { createTaxonomy } from './lib/taxonomy.mjs';
@@ -113,6 +114,22 @@ function storeFor(projectId) {
 function isD1(projectId) {
   return storeFor(projectId).describe().source === 'd1';
 }
+/** 项目 GitHub 客户端（配置里只写 owner/repo/branch/tokenEnv，令牌从环境变量读） */
+const githubClients = new Map();
+function githubFor(projectId) {
+  const p = registry.projects.find((x) => x.id === projectId) || registry.projects[0];
+  if (!p?.github?.owner || !p.github?.repo) return null;
+  if (!githubClients.has(p.id)) {
+    githubClients.set(p.id, createGithub({
+      owner: p.github.owner,
+      repo: p.github.repo,
+      branch: p.github.branch || 'main',
+      tokenEnv: p.github.tokenEnv,
+    }));
+  }
+  return githubClients.get(p.id);
+}
+
 /** projectId -> articles 实例（懒创建，项目没配 articlesDir 则为 null） */
 const articleStores = new Map();
 function articlesFor(projectId) {
@@ -121,13 +138,7 @@ function articlesFor(projectId) {
   if (!articleStores.has(p.id)) {
     const dir = path.resolve(p.articlesDir);
     const dataDir = path.isAbsolute(p.dataDir) ? p.dataDir : path.resolve(__dirname, p.dataDir);
-    let github = null;
-    if (p.github?.owner && p.github?.repo) {
-      github = createGithub({
-        owner: p.github.owner, repo: p.github.repo,
-        branch: p.github.branch || 'main', tokenEnv: p.github.tokenEnv,
-      });
-    }
+    const github = githubFor(p.id);
     articleStores.set(p.id, createArticles({
       publishMode: p.publishMode || 'github',
       repoArticlesDir: dir,
@@ -293,6 +304,33 @@ function dataFileFor(projectId, key, legacyField) {
   const legacy = legacyField ? p[legacyField] : '';
   if (!legacy) return '';
   return path.isAbsolute(legacy) ? legacy : path.resolve(__dirname, legacy);
+}
+
+/** projectId -> 发布器（内容文件 → GitHub 一次 commit） */
+const publisherStores = new Map();
+function publisherFor(projectId) {
+  const p = registry.projects.find((x) => x.id === projectId) || registry.projects[0];
+  const github = githubFor(p?.id);
+  if (!github) return null;
+  if (!publisherStores.has(p.id)) {
+    const dataDir = path.isAbsolute(p.dataDir || 'data') ? p.dataDir : path.resolve(__dirname, p.dataDir || 'data');
+    const contentFiles = Object.entries(p.dataFiles || {})
+      .filter(([key]) => ['site', 'categories', 'tags', 'deals', 'tools', 'products', 'promos', 'pages'].includes(key))
+      .map(([key, file]) => ({ local: resolveInProject(p.id, file), repo: `data/${String(file).replace(/^.*[\\/]/, '')}`, label: key }));
+    publisherStores.set(p.id, createPublisher({
+      github,
+      owner: p.github.owner,
+      repo: p.github.repo,
+      dataDir,
+      contentFiles,
+      articleDir: p.articlesDir ? (path.isAbsolute(p.articlesDir) ? p.articlesDir : path.resolve(__dirname, p.articlesDir)) : '',
+      articleRepoDir: p.articlesRepoDir || 'src/content/articles',
+      uploadDir: p.uploadDir ? (path.isAbsolute(p.uploadDir) ? p.uploadDir : path.resolve(__dirname, p.uploadDir)) : '',
+      uploadRepoDir: p.uploadRepoDir || 'public/wp-content/uploads',
+      includeUploads: p.publish?.includeUploads === true,
+    }));
+  }
+  return publisherStores.get(p.id);
 }
 
 /** projectId -> taxonomy 实例（懒创建，未配置则为 null） */
@@ -678,6 +716,7 @@ async function handleApi(req, res, url) {
       siteUrl,
       dataDirResolved: path.isAbsolute(p.dataDir) ? p.dataDir : path.resolve(__dirname, p.dataDir),
       articlesDirResolved: p.articlesDir ? (path.isAbsolute(p.articlesDir) ? p.articlesDir : path.resolve(__dirname, p.articlesDir)) : null,
+      publishConfigured: Boolean(githubFor(p.id)?.token()),
       store: storeFor(p.id).describe(),
       articles: arts ? arts.describe() : null,
     });
@@ -732,6 +771,31 @@ async function handleApi(req, res, url) {
       user: user.username, project: currentProject(url), action: sub,
       detail: `${req.method} ${url.searchParams.toString()}`,
     });
+  }
+
+  // ---- 发布：把主机后台当前内容一次提交到 GitHub main，触发现有 CI ----
+  if (sub === 'publish') {
+    if (req.method !== 'POST') return send(res, 405, 'Method not allowed');
+    if (user.role !== 'admin') return json(res, { error: 'forbidden' }, 403);
+    const pid = currentProject(url);
+    const project = registry.projects.find((x) => x.id === pid) || registry.projects[0];
+    const github = githubFor(pid);
+    const pub = publisherFor(pid);
+    if (!github || !pub) return json(res, { error: '该项目未配置 GitHub 发布仓库' }, 400);
+    if (!github.token()) {
+      return json(res, { error: `未配置 GitHub 令牌（环境变量 ${project?.github?.tokenEnv || 'GITHUB_TOKEN'}）` }, 400);
+    }
+    try {
+      const raw = await readBody(req).catch(() => ({}));
+      const body = raw && typeof raw === 'object' ? raw : {};
+      const result = await pub.publish({
+        dryRun: body.dryRun === true,
+        ...(typeof body.includeUploads === 'boolean' ? { includeUploads: body.includeUploads } : {}),
+      });
+      return json(res, result);
+    } catch (e) {
+      return json(res, { error: e.message }, e.status || 500);
+    }
   }
 
   // ---- 用户管理：dataDir/users.json，管理员可见 ----

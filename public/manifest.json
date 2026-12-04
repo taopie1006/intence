@@ -43,7 +43,7 @@
       "groupEn": "Content",
       "kind": "md",
       "api": "/api/admin/articles",
-      "source": "src/content/articles/*.md",
+      "source": "data/published-articles/*.md · 发布提交到 src/content/articles/",
       "enabled": true,
       "frontmatter": ["title", "description", "pubDate", "category", "tags", "draft"]
     },

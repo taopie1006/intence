@@ -26,6 +26,10 @@ const I18N = {
     saveLocal: '保存', saveDraft: '存草稿', draftSaved: '草稿已保存', scheduledSaved: '已预约，到点自动发布',
     schedulePublish: '定时发布', scheduleOn: '已预约：到 pubDate 时自动发布（需主机 cron 调用 publish-due）', scheduleOff: '不预约：发布按钮立即生效',
     publish: '发布', update: '更新', savedLocal: '已保存到本地（前台即时生效）',
+    publishSite: '发布到前台', publishSiteHint: '提交已保存的内容到 GitHub，CI 构建后约 2–4 分钟生效',
+    publishSiteConfirm: '将当前后台内容提交到 GitHub 并触发前台构建？',
+    publishingSite: '发布中…', publishNoChanges: '没有待发布的内容，前台已是最新。',
+    publishedSite: '已提交 {n} 个文件：{sha}。CI 构建后约 2–4 分钟生效。',
     backList: '返回列表', source: '源码', preview: '预览',
     articleTitle: '标题', articleSlug: 'slug（即 URL）', slugHint: '按标题生成',
     description: '摘要（留空自动取正文前 120 字）', image: '封面图路径（可空）',
@@ -192,6 +196,10 @@ const I18N = {
     saveLocal: 'Save', saveDraft: 'Save draft', draftSaved: 'Draft saved', scheduledSaved: 'Scheduled — publishes automatically when due',
     schedulePublish: 'Schedule publish', scheduleOn: 'Scheduled: publishes at pubDate (requires host cron calling publish-due)', scheduleOff: 'Not scheduled: Publish takes effect immediately',
     publish: 'Publish', update: 'Update', savedLocal: 'Saved locally (live on front-end)',
+    publishSite: 'Publish to site', publishSiteHint: 'Commit saved content to GitHub; live about 2–4 min after CI',
+    publishSiteConfirm: 'Commit the current backend content to GitHub and trigger a site build?',
+    publishingSite: 'Publishing…', publishNoChanges: 'Nothing to publish — the site is already up to date.',
+    publishedSite: 'Committed {n} files: {sha}. Live about 2–4 min after CI.',
     backList: 'Back to list', source: 'Source', preview: 'Preview',
     articleTitle: 'Title', articleSlug: 'Slug (URL)', slugHint: 'Generate from title',
     description: 'Summary (auto from body if empty)', image: 'Cover image path (optional)',
@@ -707,7 +715,11 @@ async function renderOverview() {
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
   elNav.querySelectorAll('.nav-item').forEach((b) => b.classList.remove('active'));
   document.getElementById('project-card').classList.add('is-current');
-  elPanel.innerHTML = `<div class="panel-head"><h1>${esc(t('overview'))}</h1></div>
+  elPanel.innerHTML = `<div class="panel-head">
+      <h1>${esc(t('overview'))}</h1>
+      ${session.user?.role === 'admin' && currentProjectInfo?.publishConfigured
+        ? `<button class="btn-mini primary" id="publish-site" title="${esc(t('publishSiteHint'))}">${esc(t('publishSite'))}</button>` : ''}
+    </div>
     <div class="overview-stats" id="ov-stats"><div class="empty small">${esc(t('loading'))}</div></div>
     <div class="overview-cols">
       <div class="card"><h2>${esc(t('recentArticles'))}</h2><div id="ov-recent">${esc(t('loading'))}</div></div>
@@ -741,6 +753,26 @@ async function renderOverview() {
   document.getElementById('ov-quick').innerHTML = quick.map(([slug, key]) =>
     `<button class="quick-btn" data-slug="${esc(slug)}">${esc(t(key))}<span>→</span></button>`).join('');
   document.querySelectorAll('.quick-btn').forEach((b) => b.addEventListener('click', () => navigate(b.dataset.slug)));
+  document.getElementById('publish-site')?.addEventListener('click', publishSite);
+}
+
+async function publishSite() {
+  const btn = document.getElementById('publish-site');
+  if (!btn || !confirm(t('publishSiteConfirm'))) return;
+  const original = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = t('publishingSite');
+  try {
+    const r = await api('/api/admin/publish', { method: 'POST', body: JSON.stringify({}) });
+    alert(r.unchanged || !r.changed
+      ? t('publishNoChanges')
+      : t('publishedSite', { n: r.changed, sha: String(r.sha || '').slice(0, 7) }));
+  } catch (e) {
+    alert(e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = original;
+  }
 }
 
 function setSaveState(text, tone) {
