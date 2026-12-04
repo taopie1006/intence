@@ -1,0 +1,325 @@
+# Intence 生产部署形态与后续迭代方案
+
+> 本文是 2026-12-04 讨论结论的落地稿，供下一个对话直接照着实现。
+> 目标站点：先做 qingsong，之后复用同一套给 housescenery。
+> 约束：本地开发形态不变（一进程多项目），生产形态改为一项目一实例。
+
+---
+
+## 0. 现状（已完成，不要重做）
+
+| 项 | 现状 |
+|---|---|
+| 代码位置 | `/var/www/Intence`（server.mjs / lib / public / manifests） |
+| 服务 | `intence.service`（**未写 `User=`，实际以 root 跑**），监听 `127.0.0.1:43210` |
+| 配置 | `.env`：`HOST=127.0.0.1 / PORT=43210 / ADMIN_TOKEN / BASE_PATH=/managercenter`；`projects.local.json` 只登记 qingsong |
+| 反代 | OLS vhost `Qingsongb2c`：`extprocessor intence-node` = `127.0.0.1:43210`；规则 `RewriteRule ^/managercenter(/.*)?$ http://intence-node/managercenter$1 [P,L]` |
+| 备份 | `/root/intence-deploy-backup/vhconf.conf.bak-20261204-125403` |
+| 数据 | `/var/www/Qingsongb2c/data/store.json`（379 links / 344 comments）、`data/articles/*.json` 草稿、`html/wp-content/uploads/` |
+| 前台 | Astro 在 `127.0.0.1:4321`，`/api/comments`、`/goto/*`、旧 `/api/admin/*` 仍由它提供（未动） |
+
+**关键事实**：站点发布脚本 `qingsong-astro/scripts/deploy.sh` 只对 `$BASE/html/` 和 `$BASE/server/` 做 `rsync -a --delete`，**不碰 $BASE 根目录**。所以后台目录放在 `$BASE/Intence` 安全，唯一铁律：**绝不能放进 `html/`**（每次发布会被清空）。
+
+---
+
+## 1. 实例模型
+
+- **本地**：一个进程，`projects.local.json` 登记多个项目，UI 切换。不存在端口冲突问题。
+- **生产**：一个项目一个实例（WP 模式：一套代码，每站各装一份）。隔离故障、隔离配置、隔离账号。
+- **两条形态的差异只允许存在于 `projects.local.json`**（生产只留 1 条 project）。代码必须完全同一份，禁止线上分支。
+
+---
+
+## 2. 目录布局（目标）
+
+```
+/var/www/Qingsongb2c/
+├── html/                     # 站点静态产物（发布脚本 --delete，勿放任何自有文件）
+├── server/                   # Astro server 产物（同上）
+├── data/                     # store.json + articles/  ← 唯一数据源
+└── Intence/                  # 后台安装目录（本站专属）
+    ├── .env                  # 本站 token、SOCKET/PORT、BASE_PATH
+    ├── projects.local.json   # 只登记本站，路径用相对 ../data
+    ├── current -> releases/0.4.0
+    ├── releases/
+    │   ├── 0.4.0/            # 只读代码
+    │   └── 0.3.0/
+    └── shared/               # 跨版本保留：.env、projects.local.json、backup/
+```
+
+要点：
+
+- `dataDir` 写 `../data`（相对 Intence 根），不用绝对路径 → 目录整体搬走不会失效。
+- `current` 符号链接指向版本目录；systemd `WorkingDirectory` 指向 `Intence/current`。
+- `.env` 与 `projects.local.json` 放在 `shared/`，用 `EnvironmentFile=/var/www/Qingsongb2c/Intence/shared/.env` 指向，**升级版本时不覆盖配置**。
+- 首个版本可以先不做 releases/current（直接 `Intence/` 放代码），但一旦开始升级就必须切到这个结构，否则回滚只能靠备份。
+
+---
+
+## 3. systemd 模板 unit
+
+`/etc/systemd/system/intence@.service`：
+
+```ini
+[Unit]
+Description=Intence content manager (%i)
+After=network.target
+
+[Service]
+Type=simple
+User=intence
+Group=intence
+WorkingDirectory=/var/www/%i/Intence/current
+EnvironmentFile=/var/www/%i/Intence/shared/.env
+Environment=NODE_ENV=production
+RuntimeDirectory=intence-%i
+RuntimeDirectoryMode=0775
+UMask=0007
+ExecStart=/usr/local/bin/node server.mjs
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+systemctl daemon-reload
+systemctl enable --now intence@Qingsongb2c
+```
+
+注意 `%i` 区分大小写，实例名必须与目录名（`/var/www/` 下一级）一字不差。
+
+---
+
+## 4. 通讯方式：Unix socket（默认），端口作兜底
+
+**结论：不用端口。** OLS 官方支持，且 LiteSpeed 自己就是这么代理 Node 的。
+
+```
+extprocessor intence-Qingsongb2c {
+  type              proxy
+  address           uds://run/intence-Qingsongb2c/backend.sock
+  maxConns          100
+  pcKeepAliveTimeout 60
+  initTimeout       60
+  retryTimeout      0
+  respBuffer        0
+}
+```
+
+**换 socket 时反代规则不用改**：规则里写的是 extprocessor 名（`http://intence-node/...`），把 extprocessor 的 `address` 换成 `uds://` 即可。建议顺手把名字改成每站一个（`intence-Qingsongb2c`），避免多站共用一个名字。
+
+三个必踩的坑：
+
+1. **`uds://` 后不要三斜杠**：写 `uds://run/app/x.sock`，不是 `uds:///run/app/x.sock`。
+2. **socket 权限**：OLS worker 跑在 `nobody`，Node 进程建出的 socket 若为 `0755` 属主 `intence`，OLS **连不上且报 503 而非权限错误**。用 `UMask=0007` + 共享组解决。
+3. **`/run` 是 tmpfs，重启清空**；不清理时残留 socket 会让 `listen` 报 EADDRINUSE。用 `RuntimeDirectory=` 由 systemd 自动建/删。
+
+**代码改动**（`server.mjs` 末尾监听处）：
+
+```js
+const SOCK = process.env.SOCKET;
+const PORT = Number(process.env.PORT || 43210);
+const HOST = process.env.HOST || '127.0.0.1';
+
+if (SOCK) {
+  try { fs.unlinkSync(SOCK); } catch {}          // 清理残留
+  server.listen(SOCK, () => console.log(`listen uds ${SOCK}`));
+} else {
+  server.listen(PORT, HOST, () => console.log(`listen ${HOST}:${PORT}`));
+}
+```
+
+`SOCKET` 与 `PORT` 二选一，**默认写 SOCKET**；换 Docker/换机器时改回 PORT，无需改代码。
+
+验证：
+
+```bash
+curl --unix-socket /run/intence-Qingsongb2c/backend.sock http://localhost/api/session
+ss -xl | grep intence
+```
+
+---
+
+## 5. 运行用户
+
+Node 没有“标准服务用户”（Docker 镜像里的 `node` 只是镜像内约定，主机上通常不存在）。原则是**跟 web 服务器对齐 + 统一机制**：
+
+```bash
+useradd --system --no-create-home --shell /usr/sbin/nologin intence
+# 需要双方写的目录：data/、html/wp-content/uploads/
+chgrp -R nobody /var/www/Qingsongb2c/data /var/www/Qingsongb2c/html/wp-content/uploads
+chmod -R 2775 /var/www/Qingsongb2c/data /var/www/Qingsongb2c/html/wp-content/uploads
+usermod -aG nobody intence      # 或反过来把 web 用户加进 intence 组
+```
+
+对应环境矩阵：
+
+| 环境 | web 用户 | Intence 用户 |
+|---|---|---|
+| OLS (Debian/Ubuntu) | `nobody` | `intence`（加入 `nobody` 组） |
+| nginx (Debian) | `www-data` | `intence`（加入 `www-data` 组） |
+| nginx (RHEL) | `nginx` | 同上 |
+| 无反向代理 | — | 需解决 80/443 绑定 + TLS，不推荐 |
+
+不要用：`root`（现在就是）、`nobody` 长期当写入用户（无隔离）、`DynamicUser=yes`（随机 UID，无法与 web 共享可写目录）。
+
+---
+
+## 6. 待修的正确性 bug：store.json 双写
+
+`lib/store.mjs` 的策略是「整份加载进内存 → 标脏 → 800ms 后整份覆盖写回」。当前有**两个写者**：
+
+- Astro（4321）：前台 `/api/comments` 提交评论时写 `store.json`
+- Intence（后台）：改链接/评论/跳转时写同一个 `store.json`
+
+两边各自持有内存快照，**后写的覆盖先写的**，游客新评论可能被后台的旧快照冲掉。这是上线动作引入的，必须先修。
+
+| 方案 | 做法 | 代价 |
+|---|---|---|
+| **① 后台唯一写者（推荐）** | 前台 `/api/comments` 的写请求反代给 Intence；Astro 退回只读 | 要改一处前台路由 |
+| ② 后台变纯客户端 | Intence 写操作转发给 Astro `/api/admin/*` | 后台强依赖前台在线 |
+| ③ 文件锁 | 两边都写，`flock` + 读改写 | 最脆弱，长期不可取 |
+
+**必须先确认**：Astro 渲染页面时对 store 的读取是否有进程内缓存（有则方案① 要同步处理读侧新鲜度）。
+
+---
+
+## 7. 登录与用户体系
+
+**三种方式，不做更多：**
+
+| 方式 | 定位 | 长期 |
+|---|---|---|
+| 用户名 + 密码（`users.json`，`node:crypto` scrypt，cookie session） | 日常主方式 | 是 |
+| 管理 Token（`ADMIN_TOKEN`） | bootstrap / 忘密码 / 脚本调用 | 是，不可删 |
+| 邀请链接（一次性、带过期） | 给编辑开通 | 可选 |
+
+不做：OAuth、邮箱验证码、短信（外部依赖不值）。可排期：Passkey（WebAuthn，无外部依赖）、TOTP。
+
+**bootstrap 链**：
+
+1. `users.json` 不存在 → 保持现在的 token 登录页（现状兼容，无迁移成本）
+2. token 通过后**强制**创建第一个管理员（用户名/密码），写 `users.json`
+3. 之后 UI 默认用户名密码；token 入口折叠保留，每次使用记审计
+
+**admin 不固定为第一个账号**：role 可改、可新增 admin、可降级。硬约束：**任何时刻至少保留一个启用状态的 admin**，删除/降级最后一个要拒绝（避免 WP 早期 user id 1 删不掉的坑）。
+
+**两个必做细节**：
+
+- **session 带 `v`（tokenVersion）**：停用用户 / 改密 / 降级时 `v++`，服务端每次校验。否则签名 cookie 15 天有效，「已禁用」是假动作。
+- **密码登录限流**：按 IP + 用户名在内存计数（不写进 `store.json`）。token 熵高不用限。
+
+账号每站独立，不做跨站 SSO。
+
+UI：单表单（用户名+密码），底部小字「使用管理 Token 登录」展开现有那套单输入框，不要放两个 tab。
+
+---
+
+## 8. 线上如何升级（私有仓库）
+
+### 私有库的两条取码路径
+
+**A. Deploy key（推荐）**：仓库 Settings → Deploy keys 添加只读公钥，仅对这一个 repo 有效，不与个人账号绑定。
+
+```bash
+ssh-keygen -t ed25519 -f /root/.ssh/intence_deploy -N ''
+cat /root/.ssh/intence_deploy.pub      # 贴到 Deploy keys（不勾 write）
+```
+
+**B. Fine-grained PAT**：只给 `Contents: Read`，仅限该 repo，放 `shared/.env` 里。
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" -L \
+  https://api.github.com/repos/<owner>/<repo>/tarball/v0.4.0 -o /tmp/v0.4.0.tgz
+```
+
+注意：私有库**不能**用匿名 `releases/latest/download` 链接（会 404）。
+
+### 升级脚本（`Intence/bin/upgrade.sh`，目标形态）
+
+```bash
+#!/usr/bin/env bash
+# 用法: ./upgrade.sh 0.4.0
+set -euo pipefail
+VER="$1"; SITE="Qingsongb2c"
+BASE="/var/www/$SITE/Intence"
+[ -d "$BASE/releases/$VER" ] || { echo "版本 $VER 不存在"; exit 1; }
+
+# 1. 数据快照（store.json 是唯一真数据）
+cp -a "/var/www/$SITE/data/store.json" "$BASE/shared/backup/store-$(date +%Y%m%d-%H%M%S).json"
+ls -1t "$BASE/shared/backup"/store-*.json | tail -n +6 | xargs -r rm --
+
+# 2. 切版本 + 重启
+ln -sfn "$BASE/releases/$VER" "$BASE/current.tmp" && mv -Tf "$BASE/current.tmp" "$BASE/current"
+systemctl restart "intence@$SITE"
+
+# 3. 健康检查（失败即回滚）
+sleep 2
+if ! curl -fs --unix-socket "/run/intence-$SITE/backend.sock" \
+     http://localhost/api/session >/dev/null; then
+  echo "健康检查失败，回滚"; ln -sfn "$BASE/releases/$PREV" "$BASE/current"
+  systemctl restart "intence@$SITE"; exit 1
+fi
+```
+
+`ln -sfn` + `mv -Tf` 是为了原子替换（直接 `ln -sfn` 对已存在的符号链接在某些情况会创建到目录内部）。
+
+### 为什么用 releases + current，而不是 `git pull`
+
+| 方式 | 回滚 | 风险 |
+|---|---|---|
+| `git pull` 就地更新 | `git checkout <prev tag>`，可能被本地改动卡住 | 代码目录里混 `.git`，`.env` 若误提交就脏 |
+| releases + current 符号链接 | `ln -sfn` 一秒钟切回 | 磁盘多存几份代码（每份 < 5MB，无所谓） |
+| 本地 rsync 推送（现 qingsong 的做法） | 无版本概念，只能靠备份 | 必须本地机器在线才能升级 |
+
+推荐 releases 形态。`git pull` 版本可作过渡：在 `Intence/releases/0.4.0` 里 `git clone --branch v0.4.0 --depth 1`，既能增量又能 tag 定位。
+
+### 多站升级（未来）
+
+```bash
+for s in Qingsongb2c HouseScenery; do ./upgrade.sh "$s" 0.4.0 || break; done
+```
+
+一站失败即停，避免全部站同时挂。每站的 `VERSION` 文件 + `GET /api/version` 用于核对哪几个站落后。
+
+### 升级前必读
+
+- `store.json` schema 变更必须**向后兼容**：新代码要能读旧数据（现有 `lib/store.mjs` 已有 fallback，保持这个习惯）。
+- 升级脚本先备份 `store.json`，保留最近 5 份。
+- 后台代码目录**不要**放 `.env`（配在 `shared/`），这样切版本不会丢 token。
+
+---
+
+## 9. 执行顺序
+
+1. **修 store.json 双写**（正确性问题，与目录/端口无关，但会真丢数据）
+2. 目录迁移到 `/var/www/Qingsongb2c/Intence` + `shared/` + releases/current
+3. `intence@.service` 模板化 + 专用用户 + setgid/umask + UDS（`SOCKET` 支持）
+4. OLS 每站一个 extprocessor 指向自己的 socket，规则不变
+5. 用户体系（token 保留 → 引导首个 admin → 用户名密码 → tokenVersion → 限流）
+6. housescenery 复用同一套（另开对话）
+
+## 10. 验收清单（qingsong）
+
+- [ ] `systemctl is-active intence@Qingsongb2c` = active，且 `ps -o user= -C node` 显示 `intence` 而非 root
+- [ ] `ss -xl | grep intence` 有 socket
+- [ ] `curl --unix-socket .../api/session` 返回 200
+- [ ] `https://www.qingsongb2c.com/managercenter/` 200 且是新登录页
+- [ ] token 正确→登录成功；错误→401
+- [ ] 读到真实数据：links=379、comments=344
+- [ ] 写测试：改一条链接 → 前台/接口可读到（**写测试前先单独征得同意**）
+- [ ] 前台回归：首页 200、`/goto/<slug>` 200、`/api/comments` 200
+- [ ] 无 502 / 无权限错误日志（`journalctl -u intence@Qingsongb2c`）
+- [ ] 回滚演练：切回上一版本 + 重启，页面仍可用
+
+## 11. 已知未验证 / 风险
+
+- OLS `uds://` 未在本机实测（文档确认支持，但需一次真实握手验证；失败则回退 `127.0.0.1:PORT`）。
+- 主机上无 Astro 源码，文章/站点信息/分类等**依赖源码的功能在主机不可用**；后台「文章」菜单读的是 `data/articles/*.json` 草稿，与前台文章不是一回事。
+- 前台 Astro 对 store 的读缓存行为未确认，影响方案① 的读侧新鲜度。
+- `intence.service` 当前以 root 运行，迁移时必须一并改掉。

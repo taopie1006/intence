@@ -126,6 +126,7 @@ const I18N = {
     path: '路径', count: '次数', last: '最近', clearOld: '清理 180 天前',
     // 登录
     password: '密码', login: '登录', loginHint: '输入后台密码', loginError: '密码错误', logout: '退出',
+    adminToken: '管理 Token（ADMIN_TOKEN）', loginTokenHint: '使用服务器 .env 里的 ADMIN_TOKEN 登录', enter: '进入',
     viewSite: '查看网站', collapseSidebar: '折叠侧栏', expandSidebar: '展开侧栏',
     // 提示与错误（原先散落在代码里的中文）
     siteOwner: '站长', replyMark: '↳ 回复',
@@ -280,6 +281,7 @@ const I18N = {
     redirectFromBad: 'From path must start with /', redirectToRequired: 'To is required',
     path: 'Path', count: 'Count', last: 'Last', clearOld: 'Clear older than 180 days',
     password: 'Password', login: 'Log in', loginHint: 'Enter admin password', loginError: 'Wrong password', logout: 'Log out',
+    adminToken: 'Admin token (ADMIN_TOKEN)', loginTokenHint: 'Use the ADMIN_TOKEN from the server .env', enter: 'Enter',
     viewSite: 'View site', collapseSidebar: 'Collapse sidebar', expandSidebar: 'Expand sidebar',
     siteOwner: 'Owner', replyMark: '↳ Reply',
     noFrontmatter: 'Missing frontmatter', imageDecodeFail: 'Failed to decode image',
@@ -330,7 +332,8 @@ const I18N = {
 
 let lang = localStorage.getItem('intence-lang') === 'en' ? 'en' : 'zh';
 let manifest = { items: [] };
-let session = { authRequired: false, authenticated: true, projects: [], defaultProject: '', user: null };
+let session = { authRequired: false, authMode: 'none', authenticated: true, projects: [], defaultProject: '', user: null, siteName: '', siteTagline: '', siteLogo: '' };
+let authMode = 'none';
 let currentProject = localStorage.getItem('intence-project') || '';
 let currentProjectInfo = null;
 let activeSlug = null;
@@ -466,11 +469,8 @@ function applyStaticI18n() {
   elPill.textContent = t('connected');
   elLogout.textContent = t('logout');
   document.querySelectorAll('.lang-btn').forEach((b) => b.classList.toggle('active', b.dataset.lang === lang));
-  document.getElementById('login-title').textContent = t('login');
-  document.getElementById('login-hint').textContent = t('loginHint');
-  document.getElementById('login-username').placeholder = t('userName');
-  document.getElementById('login-password').placeholder = t('password');
-  document.getElementById('login-submit').textContent = t('login');
+  // 登录页文案/输入框随鉴权方式切换，品牌取服务端配置（各站 .env 各配一份）
+  applyLoginChrome();
   if (currentProjectInfo) {
     elProjectName.textContent = lang === 'en' ? (currentProjectInfo.nameEn || currentProjectInfo.name) : currentProjectInfo.name;
     const modeKey = currentProjectInfo.publishMode === 'local' ? 'modeLocalShort'
@@ -506,32 +506,105 @@ async function switchProject(id) {
 
 // ---------------- 登录 ----------------
 
+// 所有请求都用相对路径：页面挂在 /managercenter/ 下时自动带前缀，本地根路径下不变。
+// token 模式沿用老后台习惯：只存本机浏览器，15 天免登录。
+const TOKEN_KEY = 'intence-admin-token';
+const TOKEN_TTL = 15 * 24 * 60 * 60 * 1000;
+function saveAdminToken(v) {
+  localStorage.setItem(TOKEN_KEY, JSON.stringify({ token: v, exp: Date.now() + TOKEN_TTL }));
+}
+function clearAdminToken() { localStorage.removeItem(TOKEN_KEY); }
+function loadAdminToken() {
+  try {
+    const raw = localStorage.getItem(TOKEN_KEY) || '';
+    if (!raw) return '';
+    let obj;
+    try { obj = JSON.parse(raw); } catch { obj = { token: raw }; }
+    if (!obj || !obj.token) return '';
+    if (obj.exp && Date.now() > obj.exp) { clearAdminToken(); return ''; }
+    return obj.token;
+  } catch { return ''; }
+}
+function tokenHeader() {
+  const tk = loadAdminToken();
+  return tk && authMode === 'token' ? { 'x-admin-token': tk } : {};
+}
+
+function applyLoginChrome() {
+  const tokenMode = authMode === 'token';
+  const elTitle = document.getElementById('login-title');
+  const elHint = document.getElementById('login-hint');
+  const elToken = document.getElementById('login-token');
+  const elUser = document.getElementById('login-username');
+  const elPass = document.getElementById('login-password');
+  const elSubmit = document.getElementById('login-submit');
+  const elFoot = document.getElementById('login-foot-hint');
+  if (elTitle) elTitle.textContent = session.siteName || (tokenMode ? '站点后台' : t('login'));
+  if (elHint) elHint.textContent = session.siteTagline || (tokenMode ? t('loginTokenHint') : t('loginHint'));
+  if (elToken) { elToken.hidden = !tokenMode; elToken.required = tokenMode; elToken.placeholder = t('adminToken'); }
+  if (elUser) { elUser.hidden = tokenMode; elUser.placeholder = t('userName'); }
+  if (elPass) { elPass.hidden = tokenMode; elPass.required = !tokenMode; elPass.placeholder = t('password'); }
+  if (elSubmit) elSubmit.textContent = tokenMode ? t('enter') : t('login');
+  if (elFoot) elFoot.hidden = !tokenMode;
+
+  // 站点有 logo 就换成图片，没有则保留抽象标记
+  const mark = document.getElementById('login-mark');
+  if (mark) {
+    let img = document.getElementById('login-logo');
+    if (session.siteLogo) {
+      if (!img) {
+        img = document.createElement('img');
+        img.id = 'login-logo';
+        img.className = 'login-logo';
+        img.alt = '';
+        mark.parentNode.insertBefore(img, mark);
+      }
+      img.src = session.siteLogo;
+      mark.hidden = true;
+    } else {
+      mark.hidden = false;
+      if (img) img.remove();
+    }
+  }
+}
+
 function showLogin(msg) {
   elOverlay.hidden = false;
   document.getElementById('login-error').textContent = msg || '';
 }
 async function doLogin(e) {
   e.preventDefault();
-  const password = document.getElementById('login-password').value;
-  const res = await fetch('/api/login', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username: document.getElementById('login-username')?.value || 'admin', password }),
+  const errEl = document.getElementById('login-error');
+  errEl.textContent = '';
+  const tokenMode = authMode === 'token';
+  const body = tokenMode
+    ? { token: document.getElementById('login-token').value.trim() }
+    : {
+      username: document.getElementById('login-username')?.value || 'admin',
+      password: document.getElementById('login-password').value,
+    };
+  if (tokenMode && !body.token) { errEl.textContent = t('loginError'); return; }
+  const res = await fetch('api/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(tokenMode ? { 'x-admin-token': body.token } : {}) },
+    body: JSON.stringify(body),
   });
-  if (res.ok) {
-    session.user = (await res.json().catch(() => ({}))).user || null;
-    session.authenticated = true;
-    elLogout.hidden = false;
-    elOverlay.hidden = true;
-    bootData();
-  } else {
-    document.getElementById('login-error').textContent = t('loginError');
-  }
+  if (!res.ok) { errEl.textContent = t('loginError'); return; }
+  if (tokenMode) saveAdminToken(body.token);
+  session.user = (await res.json().catch(() => ({}))).user || null;
+  session.authenticated = true;
+  elLogout.hidden = false;
+  elOverlay.hidden = true;
+  applyStaticI18n();
+  bootData();
 }
 async function doLogout() {
-  await fetch('/api/logout', { method: 'POST' });
+  clearAdminToken();
+  try { await fetch('api/logout', { method: 'POST' }); } catch { /* 离线也允许退出 */ }
   session.authenticated = false;
   session.user = null;
   elNav.innerHTML = '';
+  elPanel.innerHTML = '';
   showLogin();
 }
 
@@ -648,9 +721,10 @@ function withProject(url) {
   return url + (url.includes('?') ? '&' : '?') + 'project=' + encodeURIComponent(currentProject);
 }
 async function api(url, options = {}) {
-  const res = await fetch(withProject(url), {
+  // 相对路径：从 /managercenter/ 打开时请求落到 /managercenter/api/*，从 / 打开时落到 /api/*
+  const res = await fetch(withProject(url).replace(/^\//, ''), {
     credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+    headers: { 'Content-Type': 'application/json', ...tokenHeader(), ...(options.headers || {}) },
     ...options,
   });
   if (res.status === 401) { showLogin(); throw new Error('unauthorized'); }
@@ -3864,6 +3938,7 @@ async function bootData() {
 (async function main() {
   try {
     session = await api('/api/session');
+    authMode = session.authMode || (session.authRequired ? 'password' : 'none');
     if (!currentProject || !session.projects.some((p) => p.id === currentProject)) {
       currentProject = session.defaultProject || session.projects[0]?.id || '';
     }

@@ -2,6 +2,17 @@
 
 版本号以 `package.json` 为准，发布时同步打 tag（`v0.2.0`）。0.x 阶段按「一批功能 = 一个次版本」走，修 bug 走修订号。
 
+## v0.4.0 — 2026-12-04（主机上线：token 鉴权 + 子路径挂载 + 品牌配置）
+
+把 qingsong 主机 `/managercenter/` 线上跑的那份改动**回灌仓库**（此前只存在于部署副本，仓库里没有），并改成不依赖硬编码的形式，本地多项目与线上单实例共用同一份代码。
+
+- **登录方式按环境切换**：服务端 `authMode()` 决定 `token`（配了 `ADMIN_TOKEN`）/ `password`（`ADMIN_PASSWORD` 或 `users.json`）/ `none`（本机开发）。token 模式走 `x-admin-token` 请求头，常量时间比对，与 qingsong 老后台一致；`/api/session` 新增 `authMode` 字段。
+- **子路径挂载**：新增 `BASE_PATH`（如 `/managercenter`）。反代原样转发时服务端剥前缀；访问 `BASE_PATH` 不带尾斜杠时 301 补上，避免相对路径资源解析到站点根。
+- **前端改相对路径**：`index.html` 的 `style.css` / `app.js` 与 `app.js` 内所有请求（`api/login`、`api/logout`、`api()` 封装）都改成相对路径，从 `/` 打开落到 `/api/*`，从 `/managercenter/` 打开自动落到 `/managercenter/api/*`，**不再硬编码前缀**。
+- **登录页**：按鉴权方式切换单 token 输入框 / 用户名密码输入；文案与图标由 `SITE_NAME` / `SITE_TAGLINE` / `SITE_LOGO` 配置（一个站一份 `.env`），不配则用中性文案与抽象标记；token 模式底部有 15 天免登录说明。
+- **Unix socket**：新增 `SOCKET`，设置后优先于 `HOST:PORT`；启动前清理残留 socket 文件，监听失败打印明确错误而不是抛栈。
+- 部署形态与后续升级方案见 `docs/DEPLOY-PER-SITE.md`（生产一项目一实例、`releases/` + `current`、`intence@.service` 模板）。
+
 ## v0.3.1 — 2026-12-04（B0 推送后的界面与数据模型修正）
 
 - **概览与侧栏**：打开后台默认进概览（统计卡 / 最近文章 / 快捷入口）；侧栏项目卡上方保留「当前项目」分组标签，卡内第一项是站名、「概览」小字在站名右边；辅助行显示「项目 id · 发布模式」，顶栏与导航中的「当前项目」文字去掉。

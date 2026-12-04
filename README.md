@@ -12,7 +12,7 @@
 - **Markdown 源码 + 预览**：长正文不所见即所得，避免表格、竖线和链接被改坏；支持图片上传、导入 MD。
 - **清单驱动的多 Tab**：分类一个入口管类目（树）与标签（平铺）；内容类型一个入口管优惠活动、联盟等。
 - **中英界面**：默认中文，界面文案走 i18n，可随时切换。
-- **可选登录**：一个密码存环境变量，输一次 cookie 记住，不做用户系统。
+- **登录三种模式**：配 `ADMIN_TOKEN` 走单 token（请求头 `x-admin-token`，与 qingsong 老后台一致）；配 `ADMIN_PASSWORD` / `users.json` 走用户名密码；都不配则不启用（仅本机）。
 
 当前已接通的数据类型：
 
@@ -81,46 +81,64 @@ Intence 独立运行，不塞进任何站点项目里。它读写的是**你指�
 
 ### 启用登录
 
-本机开发可不设密码。任何非本机的访问都建议设密码：
+本机开发可不设密码。任何非本机的访问都必须启用登录，两种模式二选一：
+
+**用户名密码**（会话用 HMAC 签名 cookie 记住 30 天，改密码让所有会话失效）：
 
 ```bash
 ADMIN_PASSWORD=your-password node server.mjs
 ```
 
-打开后先出现登录页，输密码进入。会话用 HMAC 签名的 cookie 记住 30 天；改密码会让所有会话失效。也可用 `.env` 文件配置（见 `.env.example`）。
+**单 token**（与管理中心老后台一致，请求头 `x-admin-token`；前端只把 token 存本机浏览器，15 天免登录）：
+
+```bash
+ADMIN_TOKEN=your-token node server.mjs
+```
+
+配了 `ADMIN_TOKEN` 就优先走 token 模式；否则看 `ADMIN_PASSWORD` / `users.json`；都没有则不启用登录。也可用 `.env` 文件配置（见 `.env.example`）。
+
+### 挂在子路径下
+
+若反代把 `/managercenter/*` 原样转发给 Intence（不剥前缀），设 `BASE_PATH=/managercenter` 即可。前端资源和请求都用相对路径，所以根路径和子路径两种挂法共用同一份代码，不需要改前端。
 
 ## 部署
 
 Intence 只负责**写回数据**，不负责站点构建和发布。写好数据后，由你的站点自己 push / 构建 / 部署。
 
-若要把 Intence 本身放到服务器常驻：
+若要把 Intence 本身放到服务器常驻，**一个站点一份安装**（一套代码，每站各装一份，不共用一个实例）：
 
-1. 代码推到你的仓库，服务器 `git pull` 到部署目录（如 `/var/www/Intence`）。
-2. 放 `.env`（不进仓库），设好 `ADMIN_PASSWORD`、`PORT` 等。
-3. 编辑 `projects.local.json`，`dataDir` 指向服务器上各站点的真实数据目录。
-4. 启动：
-
-```bash
-bash start.sh
-```
-
-systemd 常驻示例：
+1. 代码按版本放到站点自己的目录：`/var/www/<站点>/Intence/releases/<版本>`，用 `current` 符号链接指向当前版本。目录结构、升级与回滚见 `docs/DEPLOY-PER-SITE.md`。
+2. 配置放 `Intence/shared/.env`（不进仓库）：`ADMIN_TOKEN`（或 `ADMIN_PASSWORD`）、`SOCKET` 或 `PORT`、`BASE_PATH`、`SITE_NAME` / `SITE_TAGLINE` / `SITE_LOGO`。
+3. `projects.local.json` 也放 `shared/`，**只登记本站一个项目**，`dataDir` 用相对路径（如 `../data`）指向站点真实数据目录。
+4. systemd 用模板单元，一个模板管 N 个站：
 
 ```ini
 [Unit]
-Description=Intence
+Description=Intence content manager (%i)
 After=network.target
 
 [Service]
-WorkingDirectory=/var/www/Intence
-ExecStart=/bin/bash /var/www/Intence/start.sh
+Type=simple
+User=intence
+WorkingDirectory=/var/www/%i/Intence/current
+EnvironmentFile=/var/www/%i/Intence/shared/.env
+RuntimeDirectory=intence-%i
+RuntimeDirectoryMode=0775
+UMask=0007
+ExecStart=/usr/local/bin/node server.mjs
 Restart=always
 
 [Install]
 WantedBy=multi-user.target
 ```
 
-5. 若要走网页路径访问，用 Nginx / OLS 把某个路径反代到 `127.0.0.1:43210`；`HOST` 保持 `127.0.0.1`，不新开端口到公网。
+```bash
+systemctl enable --now intence@<站点目录名>
+```
+
+5. 反代：OLS 用 extprocessor 指向 `uds://run/intence-<实例>/backend.sock`（也支持 `127.0.0.1:PORT`），把 `/managercenter(/.*)?` 转发过去。服务只绑本机地址或 socket，不要把端口开到公网。
+
+> 本地开发是一个进程管多个项目；线上是一项目一实例。两者的差异**只应存在于 `projects.local.json`**（生产只留一条），代码必须同一份。
 
 > 数据文件（含访客邮箱等信息）只在服务器本地，不进 git 仓库。`git pull` 只更新工具代码，不会覆盖数据。
 

@@ -56,7 +56,17 @@ function arg(name, fallback) {
 const PORT = Number(arg('port', process.env.PORT || '43210'));
 const HOST = arg('host', process.env.HOST || '127.0.0.1');
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
+// 与管理中心老后台一致的 token 鉴权：请求头 x-admin-token，常量时间比对
+const ADMIN_TOKEN = process.env.ADMIN_TOKEN || '';
 const CRON_TOKEN = process.env.INTENCE_CRON_TOKEN || '';
+// 子路径挂载（反代把 /managercenter/* 原样转发过来时剥掉前缀）；留空即根路径运行
+const BASE_PATH = (process.env.BASE_PATH || '').replace(/\/+$/, '');
+// Unix domain socket，设置后优先于 PORT（反代地址用 uds://... 时填这里）
+const SOCKET_PATH = process.env.SOCKET || '';
+// 站点品牌（各站 .env 各配一份；不配则用中性文案与抽象图标）
+const SITE_NAME = process.env.SITE_NAME || '';
+const SITE_TAGLINE = process.env.SITE_TAGLINE || '';
+const SITE_LOGO = process.env.SITE_LOGO || '';
 const COOKIE_NAME = 'intence_session';
 const SESSION_DAYS = 30;
 
@@ -380,10 +390,29 @@ function validCron(req) {
   return got.length === want.length && crypto.timingSafeEqual(got, want);
 }
 
+/** x-admin-token 与 ADMIN_TOKEN 常量时间比对（与 qingsong 老后台一致） */
+function validAdminToken(req) {
+  if (!ADMIN_TOKEN) return false;
+  const got = Buffer.from(String(req.headers['x-admin-token'] || ''));
+  const want = Buffer.from(ADMIN_TOKEN);
+  return got.length === want.length && crypto.timingSafeEqual(got, want);
+}
+/** 登录方式：配了 ADMIN_TOKEN 走 token；否则有密码/用户表走密码；都没有则不需要登录（本机开发） */
+function authMode() {
+  if (ADMIN_TOKEN) return 'token';
+  if (ADMIN_PASSWORD || userStore.exists()) return 'password';
+  return 'none';
+}
+function authRequired() {
+  return authMode() !== 'none';
+}
 function needsLogin(req) {
-  return ADMIN_PASSWORD !== '' && !validToken(parseCookies(req.headers.cookie)[COOKIE_NAME]);
+  if (validAdminToken(req)) return false;
+  if (!authRequired()) return false;
+  return !validToken(parseCookies(req.headers.cookie)[COOKIE_NAME]);
 }
 function currentUser(req) {
+  if (validAdminToken(req)) return { username: 'admin', role: 'admin' };
   return validToken(parseCookies(req.headers.cookie)[COOKIE_NAME]) || { username: 'anonymous', role: 'admin' };
 }
 
@@ -435,8 +464,12 @@ async function handleApi(req, res, url) {
   // 登录相关：不需鉴权
   if (route === 'session') {
     return json(res, {
-      authRequired: ADMIN_PASSWORD !== '',
+      authRequired: authRequired(),
+      authMode: authMode(),
       authenticated: !needsLogin(req),
+      siteName: SITE_NAME,
+      siteTagline: SITE_TAGLINE,
+      siteLogo: SITE_LOGO,
       defaultProject: registry.defaultProject,
       projects: registry.projects.map((p) => ({
         id: p.id, name: p.name, nameEn: p.nameEn, note: p.note || '',
@@ -448,6 +481,15 @@ async function handleApi(req, res, url) {
   }
   if (route === 'login' && req.method === 'POST') {
     const body = await readBody(req);
+    // token 模式：前端把 token 放请求头或 body，这里只做校验（真正鉴权在 needsLogin）
+    if (ADMIN_TOKEN && (body.token || req.headers['x-admin-token'])) {
+      const got = Buffer.from(String(body.token || req.headers['x-admin-token'] || ''));
+      const want = Buffer.from(ADMIN_TOKEN);
+      if (got.length !== want.length || !crypto.timingSafeEqual(got, want)) {
+        return json(res, { error: 'Token 校验失败' }, 401);
+      }
+      return json(res, { ok: true, user: { username: 'admin', role: 'admin' } });
+    }
     // users.json 存在时只认用户表；不存在则回退 ADMIN_PASSWORD（现有部署不炸）
     const user = userStore.exists()
       ? userStore.authenticate(body.username, body.password)
@@ -1061,6 +1103,16 @@ async function handleApi(req, res, url) {
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+  // 子路径挂载：补尾斜杠（前端资源用相对路径，缺斜杠会解析到站点根），再剥掉前缀
+  if (BASE_PATH) {
+    if (url.pathname === BASE_PATH) {
+      res.writeHead(301, { Location: `${BASE_PATH}/${url.search || ''}` });
+      return res.end();
+    }
+    if (url.pathname.startsWith(BASE_PATH + '/')) {
+      url.pathname = url.pathname.slice(BASE_PATH.length) || '/';
+    }
+  }
   if (url.pathname.startsWith('/api/')) return handleApi(req, res, url);
   if (req.method !== 'GET') return send(res, 405, 'Method not allowed');
 
@@ -1079,7 +1131,7 @@ const server = http.createServer(async (req, res) => {
     });
   }
 
-  const full = safePath(req.url || '/');
+  const full = safePath(url.pathname || '/');
   if (!full) return send(res, 403, 'Forbidden');
   fs.readFile(full, (err, data) => {
     if (err) return send(res, 404, 'Not found');
@@ -1095,8 +1147,9 @@ for (const sig of ['SIGTERM', 'SIGINT']) {
   });
 }
 
-server.listen(PORT, HOST, () => {
-  console.log(`Intence v${VERSION} 已启动：http://${HOST}:${PORT}`);
+function onListening() {
+  const where = SOCKET_PATH ? `unix:${SOCKET_PATH}` : `http://${HOST}:${PORT}`;
+  console.log(`Intence v${VERSION} 已启动：${where}${BASE_PATH ? `（挂载在 ${BASE_PATH}）` : ''}`);
   console.log(`项目注册表：${registry.source}（${registry.projects.length} 个项目）`);
   for (const p of registry.projects) {
     if (p.source === 'd1') {
@@ -1106,6 +1159,21 @@ server.listen(PORT, HOST, () => {
     const dir = path.isAbsolute(p.dataDir) ? p.dataDir : path.resolve(__dirname, p.dataDir);
     console.log(`  · ${p.id} → ${dir}${fs.existsSync(path.join(dir, 'store.json')) ? '' : '（store.json 不存在，首次写入时创建）'}`);
   }
-  console.log(`登录：${ADMIN_PASSWORD ? '已启用' : '未启用（仅本机开发）'}`);
+  const mode = authMode();
+  console.log(`登录：${mode === 'none' ? '未启用（仅本机开发）' : mode === 'token' ? '已启用（ADMIN_TOKEN）' : '已启用（用户名密码）'}`);
   console.log('按 Ctrl+C 停止。');
+}
+
+server.on('error', (err) => {
+  const where = SOCKET_PATH ? `unix:${SOCKET_PATH}` : `${HOST}:${PORT}`;
+  console.error(`[server] 监听失败 ${where}：${err.message}`);
+  process.exit(1);
 });
+
+if (SOCKET_PATH) {
+  // 残留 socket 会让 listen 报 EADDRINUSE，先清掉
+  try { fs.unlinkSync(SOCKET_PATH); } catch { /* 不存在即正常 */ }
+  server.listen(SOCKET_PATH, onListening);
+} else {
+  server.listen(PORT, HOST, onListening);
+}

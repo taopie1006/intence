@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow" />
   <title>Intence · 内容管理后台</title>
   <link rel="icon" href="data:," />
-  <link rel="stylesheet" href="/style.css" />
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <div class="app">
@@ -56,16 +56,18 @@
 
   <div class="login-overlay" id="login-overlay" hidden>
     <form class="login-card" id="login-form">
-      <div class="login-mark"></div>
+      <div class="login-mark" id="login-mark"></div>
       <h1 id="login-title">登录</h1>
       <p id="login-hint">输入后台密码</p>
+      <input type="password" id="login-token" autocomplete="current-password" placeholder="管理 Token（ADMIN_TOKEN）" hidden />
       <input type="text" id="login-username" autocomplete="username" placeholder="用户名" value="admin" />
-      <input type="password" id="login-password" autocomplete="current-password" placeholder="密码" required />
+      <input type="password" id="login-password" autocomplete="current-password" placeholder="密码" />
       <div class="login-error" id="login-error"></div>
       <button type="submit" class="btn primary" id="login-submit">登录</button>
+      <p class="login-foot-hint" id="login-foot-hint" hidden>Token 就是服务器 .env 里的 ADMIN_TOKEN。只存本机浏览器，15 天内免登录，点「退出」即失效。</p>
     </form>
   </div>
 
-  <script type="module" src="/app.js"></script>
+  <script type="module" src="app.js"></script>
 </body>
 </html>
