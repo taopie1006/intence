@@ -196,7 +196,7 @@ B4. **上线后记录**
 
 B 阶段验收：浏览器打开正式 `/managercenter/`，qingsong 真实数据只读可见，登录和菜单正常，部署记录写清。
 
-**B 阶段上线状态（2026-12-04，v0.4.1）**
+**B 阶段上线状态（2026-12-04，v0.4.2）**
 
 - 部署路径 `/var/www/Qingsongb2c/Intence`：`releases/0.4.1` + `current` 符号链接 + `shared/`（`.env`、`projects.local.json`、`backup/`）。旧 `/var/www/Intence` 保留作回滚，不再启用。
 - systemd `intence@Qingsongb2c`（模板 `intence@.service`）：`User=intence` / `Group=nogroup`、`UMask=0007`、`RuntimeDirectory=intence-Qingsongb2c`，监听 UDS `/run/intence-Qingsongb2c/backend.sock`；旧 `intence.service` 已 stop + disable。

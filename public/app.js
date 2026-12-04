@@ -127,6 +127,8 @@ const I18N = {
     // 登录
     password: '密码', login: '登录', loginHint: '输入后台密码', loginError: '密码错误', logout: '退出',
     adminToken: '管理 Token（ADMIN_TOKEN）', loginTokenHint: '使用服务器 .env 里的 ADMIN_TOKEN 登录', enter: '进入',
+    useToken: '使用管理 Token 登录', backToPassword: '返回用户名密码登录',
+    createAdmin: '创建第一个管理员', bootstrapHint: 'Token 验证通过，设置用户名密码后即可日常登录',
     viewSite: '查看网站', collapseSidebar: '折叠侧栏', expandSidebar: '展开侧栏',
     // 提示与错误（原先散落在代码里的中文）
     siteOwner: '站长', replyMark: '↳ 回复',
@@ -282,6 +284,8 @@ const I18N = {
     path: 'Path', count: 'Count', last: 'Last', clearOld: 'Clear older than 180 days',
     password: 'Password', login: 'Log in', loginHint: 'Enter admin password', loginError: 'Wrong password', logout: 'Log out',
     adminToken: 'Admin token (ADMIN_TOKEN)', loginTokenHint: 'Use the ADMIN_TOKEN from the server .env', enter: 'Enter',
+    useToken: 'Sign in with admin token', backToPassword: 'Back to username and password',
+    createAdmin: 'Create the first admin', bootstrapHint: 'Token verified. Set a username and password for daily sign-in.',
     viewSite: 'View site', collapseSidebar: 'Collapse sidebar', expandSidebar: 'Expand sidebar',
     siteOwner: 'Owner', replyMark: '↳ Reply',
     noFrontmatter: 'Missing frontmatter', imageDecodeFail: 'Failed to decode image',
@@ -526,12 +530,18 @@ function loadAdminToken() {
   } catch { return ''; }
 }
 function tokenHeader() {
+  // 首屏拉 /api/session 时还不知道 authMode，但只要本地有 token 就带上：
+  // 服务端只在配了 ADMIN_TOKEN 时才认它，其它模式不会受影响。
   const tk = loadAdminToken();
-  return tk && authMode === 'token' ? { 'x-admin-token': tk } : {};
+  return tk ? { 'x-admin-token': tk } : {};
 }
 
+// password = 日常用户名密码；token = 应急/脚本；bootstrap = token 通过后创建首个管理员
+let loginMode = 'password';
+
 function applyLoginChrome() {
-  const tokenMode = authMode === 'token';
+  const tokenMode = loginMode === 'token';
+  const bootstrapMode = loginMode === 'bootstrap';
   const elTitle = document.getElementById('login-title');
   const elHint = document.getElementById('login-hint');
   const elToken = document.getElementById('login-token');
@@ -539,13 +549,18 @@ function applyLoginChrome() {
   const elPass = document.getElementById('login-password');
   const elSubmit = document.getElementById('login-submit');
   const elFoot = document.getElementById('login-foot-hint');
-  if (elTitle) elTitle.textContent = session.siteName || (tokenMode ? '站点后台' : t('login'));
-  if (elHint) elHint.textContent = session.siteTagline || (tokenMode ? t('loginTokenHint') : t('loginHint'));
+  const elToggle = document.getElementById('login-token-toggle');
+  if (elTitle) elTitle.textContent = bootstrapMode ? t('createAdmin') : (session.siteName || (tokenMode ? '站点后台' : t('login')));
+  if (elHint) elHint.textContent = bootstrapMode ? t('bootstrapHint') : (session.siteTagline || (tokenMode ? t('loginTokenHint') : t('loginHint')));
   if (elToken) { elToken.hidden = !tokenMode; elToken.required = tokenMode; elToken.placeholder = t('adminToken'); }
-  if (elUser) { elUser.hidden = tokenMode; elUser.placeholder = t('userName'); }
+  if (elUser) { elUser.hidden = tokenMode; elUser.placeholder = t('userName'); elUser.value = bootstrapMode ? '' : 'admin'; }
   if (elPass) { elPass.hidden = tokenMode; elPass.required = !tokenMode; elPass.placeholder = t('password'); }
-  if (elSubmit) elSubmit.textContent = tokenMode ? t('enter') : t('login');
+  if (elSubmit) elSubmit.textContent = bootstrapMode ? t('createAdmin') : (tokenMode ? t('enter') : t('login'));
   if (elFoot) elFoot.hidden = !tokenMode;
+  if (elToggle) {
+    elToggle.hidden = Boolean(session.bootstrapRequired) || tokenMode;
+    elToggle.textContent = tokenMode ? t('backToPassword') : t('useToken');
+  }
 
   // 站点有 logo 就换成图片，没有则保留抽象标记
   const mark = document.getElementById('login-mark');
@@ -572,37 +587,57 @@ function showLogin(msg) {
   elOverlay.hidden = false;
   document.getElementById('login-error').textContent = msg || '';
 }
-async function doLogin(e) {
-  e.preventDefault();
-  const errEl = document.getElementById('login-error');
-  errEl.textContent = '';
-  const tokenMode = authMode === 'token';
-  const body = tokenMode
-    ? { token: document.getElementById('login-token').value.trim() }
-    : {
-      username: document.getElementById('login-username')?.value || 'admin',
-      password: document.getElementById('login-password').value,
-    };
-  if (tokenMode && !body.token) { errEl.textContent = t('loginError'); return; }
-  const res = await fetch('api/login', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...(tokenMode ? { 'x-admin-token': body.token } : {}) },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) { errEl.textContent = t('loginError'); return; }
-  if (tokenMode) saveAdminToken(body.token);
-  session.user = (await res.json().catch(() => ({}))).user || null;
+function finishLogin(data) {
+  session.user = data?.user || null;
   session.authenticated = true;
+  session.bootstrapRequired = false;
   elLogout.hidden = false;
   elOverlay.hidden = true;
   applyStaticI18n();
   bootData();
+}
+async function doLogin(e) {
+  e.preventDefault();
+  const errEl = document.getElementById('login-error');
+  errEl.textContent = '';
+  const tokenMode = loginMode === 'token';
+  const bootstrapMode = loginMode === 'bootstrap';
+  let url = 'api/login';
+  let body;
+  if (tokenMode) {
+    body = { token: document.getElementById('login-token').value.trim() };
+    if (!body.token) { errEl.textContent = t('loginError'); return; }
+  } else {
+    body = {
+      username: document.getElementById('login-username')?.value || '',
+      password: document.getElementById('login-password').value,
+    };
+    if (!body.username || !body.password) { errEl.textContent = t('loginError'); return; }
+    if (bootstrapMode) { url = 'api/bootstrap'; body.token = loadAdminToken(); }
+  }
+  const headers = { 'Content-Type': 'application/json', ...(body.token ? { 'x-admin-token': body.token } : {}) };
+  let res;
+  try { res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body) }); }
+  catch { errEl.textContent = t('loginError'); return; }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) { errEl.textContent = data.error || t('loginError'); return; }
+  if (tokenMode) {
+    saveAdminToken(body.token);
+    if (data.bootstrapRequired) {
+      loginMode = 'bootstrap';
+      applyLoginChrome();
+      showLogin();
+      return;
+    }
+  }
+  finishLogin(data);
 }
 async function doLogout() {
   clearAdminToken();
   try { await fetch('api/logout', { method: 'POST' }); } catch { /* 离线也允许退出 */ }
   session.authenticated = false;
   session.user = null;
+  loginMode = session.bootstrapRequired ? 'token' : 'password';
   elNav.innerHTML = '';
   elPanel.innerHTML = '';
   showLogin();
@@ -3903,6 +3938,11 @@ function setLang(next) {
 }
 document.querySelectorAll('.lang-btn').forEach((b) => b.addEventListener('click', () => setLang(b.dataset.lang)));
 document.getElementById('login-form').addEventListener('submit', doLogin);
+document.getElementById('login-token-toggle').addEventListener('click', () => {
+  loginMode = loginMode === 'token' ? 'password' : 'token';
+  applyLoginChrome();
+  showLogin();
+});
 document.getElementById('overview-btn').addEventListener('click', () => { if (!dirty) renderOverview(); });
 elLogout.addEventListener('click', doLogout);
 elSidebarToggle.addEventListener('click', () => { localStorage.setItem(SIDEBAR_KEY, '1'); applySidebarState(); });
@@ -3939,11 +3979,22 @@ async function bootData() {
   try {
     session = await api('/api/session');
     authMode = session.authMode || (session.authRequired ? 'password' : 'none');
+    // 有用户表默认用户名密码；只有 bootstrap 阶段先走 token
+    loginMode = session.bootstrapRequired ? 'token' : 'password';
     if (!currentProject || !session.projects.some((p) => p.id === currentProject)) {
       currentProject = session.defaultProject || session.projects[0]?.id || '';
     }
     applyStaticI18n();
     elLogout.hidden = !session.authRequired;
+    // 首次 token 登录即便已经 authenticated，也必须完成 bootstrap 才能用
+    if (session.bootstrapRequired) {
+      loginMode = session.authenticated ? 'bootstrap' : 'token';
+      const tk = loadAdminToken();
+      if (tk) document.getElementById('login-token').value = tk;
+      applyLoginChrome();
+      showLogin();
+      return;
+    }
     if (session.authRequired && !session.authenticated) { showLogin(); return; }
     bootData();
   } catch (e) {

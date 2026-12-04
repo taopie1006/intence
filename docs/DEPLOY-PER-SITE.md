@@ -187,7 +187,7 @@ usermod -aG nobody intence      # 或反过来把 web 用户加进 intence 组
 
 ---
 
-## 7. 登录与用户体系
+## 7. 登录与用户体系（v0.4.2 已实现）
 
 **三种方式，不做更多：**
 
@@ -299,7 +299,7 @@ for s in Qingsongb2c HouseScenery; do ./upgrade.sh "$s" 0.4.0 || break; done
 2. ~~目录迁移到 `/var/www/Qingsongb2c/Intence` + `shared/` + releases/current~~ **已完成**
 3. ~~`intence@.service` 模板化 + 专用用户 + setgid/umask + UDS~~ **已完成**：`User=intence` / `Group=nogroup`（主机组名是 `nogroup`，不是 `nobody`），`UMask=0007`，socket 权限 `srwxrwx--- intence:nogroup`
 4. ~~OLS 每站一个 extprocessor 指向自己的 socket~~ **已完成**：`intence-Qingsongb2c` + `uds://run/...`，public 200，无 503
-5. 用户体系（token 保留 → 引导首个 admin → 用户名密码 → tokenVersion → 限流）— **下一步**
+5. ~~用户体系（token 保留 → 引导首个 admin → 用户名密码 → tokenVersion → 限流）~~ **已完成（v0.4.2，见第 7 节）**；线上 `users.json` 尚未创建，等持 token 登录后由管理员自己 bootstrap
 6. housescenery 复用同一套（另开对话）
 
 ## 10. 验收清单（qingsong）

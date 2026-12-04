@@ -298,6 +298,8 @@ td { color: var(--muted-2); }
 .login-card input:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent-border); }
 .login-card .btn { width: 100%; margin-top: 14px; }
 .login-card .login-foot-hint { font-size: 11px; line-height: 1.5; color: var(--muted); text-align: left; margin: 12px 0 0; }
+.login-card .login-toggle { display: block; width: 100%; margin-top: 10px; padding: 6px; border: 0; background: transparent; color: var(--accent); font-size: 12px; cursor: pointer; }
+.login-card .login-toggle:hover { text-decoration: underline; }
 .login-error { color: #b91c1c; font-size: 12px; min-height: 18px; margin-top: 8px; }
 
 @media (max-width: 760px) {

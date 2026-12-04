@@ -342,22 +342,22 @@ function blockDefsFor(projectId) {
 
 // ---------------- 鉴权 ----------------
 
+// 会话签名密钥不能只依赖 ADMIN_PASSWORD：token 模式下它为空，会让签名退化成固定值。
 const sessionSecret = crypto.createHash('sha256')
-  .update(`intence|${ADMIN_PASSWORD || 'local'}|${process.env.SESSION_SECRET || ''}`)
+  .update(`intence|${process.env.SESSION_SECRET || ADMIN_TOKEN || ADMIN_PASSWORD || 'local'}`)
   .digest();
 
 function sign(payload) {
   return crypto.createHmac('sha256', sessionSecret).update(payload).digest('base64url');
 }
-function makeToken(user) {
+function makeToken(user, v = 1) {
   const payload = Buffer.from(JSON.stringify({
-    iat: Date.now(), u: user?.username || 'admin', r: user?.role || 'admin',
+    iat: Date.now(), u: user?.username || 'admin', r: user?.role || 'admin', v: Number(v || 1),
   })).toString('base64url');
   return `${payload}.${sign(payload)}`;
 }
 function validToken(token) {
   if (!token) return null;
-  if (ADMIN_PASSWORD === '') return { username: 'admin', role: 'admin' };
   const [payload, sig] = String(token).split('.');
   if (!payload || !sig) return null;
   const expected = sign(payload);
@@ -366,16 +366,41 @@ function validToken(token) {
   let data;
   try { data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')); }
   catch { data = null; }
+  const age = Number.isFinite(Number(data?.iat || payload)) ? Date.now() - Number(data?.iat || payload) : -1;
+  if (!Number.isFinite(age) || age < 0 || age > SESSION_DAYS * 86400000) return null;
   if (data) {
-    const age = Date.now() - Number(data.iat || 0);
-    if (!Number.isFinite(age) || age < 0 || age > SESSION_DAYS * 86400000) return null;
-    return { username: String(data.u || 'admin'), role: data.r === 'editor' ? 'editor' : 'admin' };
+    const rec = userStore.exists() ? userStore.get(String(data.u || '')) : null;
+    if (userStore.exists()) {
+      // 停用 / 改密 / 降级会 bump v，旧 cookie 立即失效
+      if (!rec || rec.enabled === false || Number(data.v || 1) !== Number(rec.v || 1)) return null;
+      return { username: rec.username, role: rec.role };
+    }
+    // users.json 不存在时只允许 ADMIN_PASSWORD 模式下的旧会话
+    return ADMIN_PASSWORD ? { username: 'admin', role: 'admin' } : null;
   }
-  // 兼容旧版纯时间戳 token：按 admin 处理，到期后自然失效
-  const age = Date.now() - Number(payload);
-  return Number.isFinite(age) && age >= 0 && age <= SESSION_DAYS * 86400000
-    ? { username: 'admin', role: 'admin' } : null;
+  // 旧版纯时间戳 cookie：只在没有用户表且有 ADMIN_PASSWORD 时兼容
+  return !userStore.exists() && ADMIN_PASSWORD ? { username: 'admin', role: 'admin' } : null;
 }
+
+/** 密码登录限流：按 IP + 用户名在内存计数，不写 store.json */
+const loginFails = new Map();
+function clientIp(req) {
+  return String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()
+    || req.socket?.remoteAddress || 'unknown';
+}
+function loginKey(req, username) { return `${clientIp(req)}|${String(username || '')}`; }
+function loginBlocked(key) {
+  const hit = loginFails.get(key);
+  if (!hit) return false;
+  if (Date.now() > hit.until) { loginFails.delete(key); return false; }
+  return hit.n >= 5;
+}
+function noteLoginFail(key) {
+  const hit = loginFails.get(key) || { n: 0, until: Date.now() + 15 * 60 * 1000 };
+  hit.n += 1;
+  loginFails.set(key, hit);
+}
+function clearLoginFails(key) { loginFails.delete(key); }
 function parseCookies(header) {
   const out = {};
   for (const part of String(header || '').split(';')) {
@@ -479,29 +504,75 @@ async function handleApi(req, res, url) {
       })),
       registrySource: registry.source,
       version: VERSION,
+      bootstrapRequired: !userStore.exists(),
       user: !needsLogin(req) ? currentUser(req) : null,
     });
   }
+  const cookieFor = (user, v) => ({
+    'Set-Cookie': `${COOKIE_NAME}=${makeToken(user, v)}; Path=/; Max-Age=${SESSION_DAYS * 86400}; HttpOnly; SameSite=Lax${HOST !== '127.0.0.1' ? '; Secure' : ''}`,
+  });
+  const validAdminTokenValue = (body, req) => {
+    if (!ADMIN_TOKEN) return false;
+    const got = Buffer.from(String(body?.token || req.headers['x-admin-token'] || ''));
+    const want = Buffer.from(ADMIN_TOKEN);
+    return got.length === want.length && crypto.timingSafeEqual(got, want);
+  };
+  const auditLogin = (via, username) => {
+    try {
+      auditFor(registry.defaultProject).write({
+        user: username || via, project: registry.defaultProject,
+        action: 'login/' + via, detail: `ip=${clientIp(req)}`,
+      });
+    } catch { /* 审计失败不能挡登录 */ }
+  };
+
   if (route === 'login' && req.method === 'POST') {
     const body = await readBody(req);
-    // token 模式：前端把 token 放请求头或 body，这里只做校验（真正鉴权在 needsLogin）
-    if (ADMIN_TOKEN && (body.token || req.headers['x-admin-token'])) {
-      const got = Buffer.from(String(body.token || req.headers['x-admin-token'] || ''));
-      const want = Buffer.from(ADMIN_TOKEN);
-      if (got.length !== want.length || !crypto.timingSafeEqual(got, want)) {
+    // 管理 Token：bootstrap / 忘密码 / 脚本调用，永远保留
+    if (body.token || req.headers['x-admin-token']) {
+      if (!validAdminTokenValue(body, req)) {
+        auditLogin('token-fail', String(body.username || 'token'));
         return json(res, { error: 'Token 校验失败' }, 401);
       }
-      return json(res, { ok: true, user: { username: 'admin', role: 'admin' } });
+      if (!userStore.exists()) return json(res, { ok: true, bootstrapRequired: true, user: { username: 'admin', role: 'admin' } });
+      auditLogin('token', 'admin');
+      return json(res, { ok: true, via: 'token', user: { username: 'admin', role: 'admin' } });
     }
-    // users.json 存在时只认用户表；不存在则回退 ADMIN_PASSWORD（现有部署不炸）
-    const user = userStore.exists()
-      ? userStore.authenticate(body.username, body.password)
-      : (String(body.password || '') === ADMIN_PASSWORD ? { username: 'admin', role: 'admin' } : null);
+    // 用户名密码（users.json）：日常主方式，按 IP + 用户名限流
+    if (userStore.exists()) {
+      const username = String(body.username || '');
+      const key = loginKey(req, username);
+      if (loginBlocked(key)) return json(res, { error: '尝试次数过多，请稍后再试' }, 429);
+      const user = userStore.authenticate(username, body.password);
+      if (!user) {
+        noteLoginFail(key);
+        auditLogin('password-fail', username);
+        return json(res, { error: '用户名或密码错误' }, 401);
+      }
+      clearLoginFails(key);
+      auditLogin('password', username);
+      return json(res, { ok: true, via: 'password', user }, 200, cookieFor(user, user.v));
+    }
+    // 兼容旧部署：没有 users.json 时用 ADMIN_PASSWORD
+    const user = String(body.password || '') === ADMIN_PASSWORD ? { username: 'admin', role: 'admin' } : null;
     if (!user) return json(res, { error: '密码错误' }, 401);
-    const token = makeToken(user);
-    return json(res, { ok: true, user }, 200, {
-      'Set-Cookie': `${COOKIE_NAME}=${token}; Path=/; Max-Age=${SESSION_DAYS * 86400}; HttpOnly; SameSite=Lax${HOST !== '127.0.0.1' ? '; Secure' : ''}`,
-    });
+    return json(res, { ok: true, via: 'password', user }, 200, cookieFor(user, 1));
+  }
+
+  // token 通过后强制创建第一个管理员，之后日常走用户名密码
+  if (route === 'bootstrap' && req.method === 'POST') {
+    if (!ADMIN_TOKEN) return json(res, { error: 'ADMIN_TOKEN 未配置' }, 404);
+    const body = await readBody(req);
+    if (!validAdminTokenValue(body, req)) return json(res, { error: 'Token 校验失败' }, 401);
+    if (userStore.exists()) return json(res, { error: '管理员已存在' }, 409);
+    try {
+      const user = userStore.save({
+        username: body.username, password: body.password, role: 'admin',
+        name: body.name || body.username, bio: '', enabled: true,
+      });
+      auditLogin('bootstrap', user.username);
+      return json(res, { ok: true, user }, 200, cookieFor(user, user.v));
+    } catch (e) { return json(res, { error: e.message }, 400); }
   }
   if (route === 'logout' && req.method === 'POST') {
     return json(res, { ok: true }, 200, {

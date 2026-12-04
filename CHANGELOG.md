@@ -2,6 +2,16 @@
 
 版本号以 `package.json` 为准，发布时同步打 tag（`v0.2.0`）。0.x 阶段按「一批功能 = 一个次版本」走，修 bug 走修订号。
 
+## v0.4.2 — 2026-12-04（用户体系 bootstrap / tokenVersion / 限流）
+
+按 `docs/DEPLOY-PER-SITE.md` 第 9 节第五步落地：
+
+- **bootstrap 链**：`users.json` 不存在时仍是 token 登录页；token 通过后强制创建第一个管理员（`POST /api/bootstrap`），之后默认用户名密码登录，token 入口收成一行「使用管理 Token 登录」。
+- **会话失效**：cookie 带 `tokenVersion`（`v`），改密 / 降级 / 停用时 `v++`，旧 cookie 立即失效；签名密钥不再只依赖 `ADMIN_PASSWORD`（token 模式下它为空）。
+- **限流**：密码登录按 IP + 用户名在内存计数，5 次失败锁 15 分钟；token 熵高不限流。
+- **硬约束**：不允许删除 / 降级 / 停用最后一个启用的 admin。
+- 首屏 token 请求修正：本地有 token 就带 `x-admin-token`，15 天免登录真正生效；bootstrap 完成前即使 token 已认证也会强制弹出创建管理员表单。
+
 ## v0.4.1 — 2026-12-04（修 store.json 双写）
 
 按 `docs/DEPLOY-PER-SITE.md` 第 9 节第一步落地「后台唯一写者」：
