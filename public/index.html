@@ -17,7 +17,6 @@
       </div>
       <div class="topbar-right">
         <label class="project-switch">
-          <span data-i18n="project">当前项目</span>
           <select id="project-select" aria-label="切换项目"></select>
         </label>
         <span class="pill" id="conn-pill">已接入数据</span>
@@ -31,21 +30,16 @@
 
     <div class="layout">
       <aside class="sidebar">
-        <div class="section-label" data-i18n="project">当前项目</div>
-        <div class="project-card">
+        <div class="project-card" id="project-card">
           <div class="project-name" id="project-name">青松跨境B2C</div>
+          <button class="project-row project-main" id="overview-btn" data-i18n="overview">概览</button>
           <div class="project-path" id="project-path">qingsong · 本地副本</div>
         </div>
         <nav id="nav"></nav>
       </aside>
 
       <main class="main">
-        <div class="empty" id="welcome">
-          <div class="empty-icon">◇</div>
-          <h1 data-i18n="selectItem">从左边选一项</h1>
-          <p data-i18n="selectHint">已接通的数据类型可以在这里直接增删改，保存写回数据文件。</p>
-        </div>
-        <section id="panel" hidden></section>
+        <section id="panel"></section>
       </main>
     </div>
   </div>

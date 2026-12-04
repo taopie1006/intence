@@ -527,6 +527,31 @@ async function handleApi(req, res, url) {
 
   if (sub === 'session' && req.method === 'GET') return json(res, { user, role: user.role });
 
+  // ---- 概览：一页取齐统计与最近文章（editor 也能看，数据只读） ----
+  if (sub === 'overview' && req.method === 'GET') {
+    const pid = currentProject(url);
+    const arts = articlesFor(pid);
+    const pages = pagesFor(pid);
+    const media = mediaFor(pid);
+    let articles = [], recent = [], scheduled = 0;
+    if (arts) {
+      articles = arts.list();
+      scheduled = arts.scheduled().length;
+      recent = articles.slice()
+        .sort((a, b) => String(b.pubDate || b.savedAt || '').localeCompare(String(a.pubDate || a.savedAt || '')))
+        .slice(0, 5)
+        .map((a) => ({ slug: a.slug, title: a.title, pubDate: a.pubDate || '', scheduled: Boolean(a.scheduled), source: a.source }));
+    }
+    let pageCount = 0;
+    try { pageCount = (pages?.list() || []).length; } catch { /* 没配页面目录算 0 */ }
+    let mediaCount = 0;
+    try { mediaCount = media?.list({ limit: 1 }).total || 0; } catch { /* 没配 uploadDir 算 0 */ }
+    return json(res, {
+      counts: { articles: articles.length, published: articles.filter((a) => a.source === 'repo').length, scheduled, pages: pageCount, media: mediaCount },
+      recent,
+    });
+  }
+
   // editor 权限：站点信息 / 外观 / 工具 / 联盟 / 内容类型 / 跳转规则不可进，媒体不可删
   if (user.role === 'editor' && (EDITOR_DENIED_API.has(sub.split('/')[0]) || (sub === 'media' && req.method === 'DELETE'))) {
     return json(res, { error: 'forbidden' }, 403);
@@ -620,6 +645,13 @@ async function handleApi(req, res, url) {
       if (req.method === 'GET' && sub === 'media/usage') {
         return json(res, { refs: media.usage(url.searchParams.get('url') || '') });
       }
+      if (req.method === 'GET' && sub === 'media/meta') {
+        return json(res, media.meta(url.searchParams.get('url') || ''));
+      }
+      if (req.method === 'PUT' && sub === 'media/meta') {
+        const body = await readBody(req);
+        return json(res, media.saveMeta(body.url, body));
+      }
       if (req.method === 'POST' && sub === 'media/upload') {
         const body = await readBody(req);
         return json(res, { ok: true, ...writeImages(p, body.images) });
@@ -659,7 +691,9 @@ async function handleApi(req, res, url) {
           try {
             const before = arts.read(slug);
             if (before?.md) revisionsFor(currentProject(url)).snapshot('articles', slug, before.md, 'md');
-            return json(res, arts.save(slug, md, body.sha));
+            return json(res, body.asDraft && arts.saveAsDraft
+              ? arts.saveAsDraft(slug, md, body.sha)
+              : arts.save(slug, md, body.sha, Boolean(body.clearDraft)));
           }
           catch (e) { return json(res, { error: e.message }, 400); }
         }
@@ -856,16 +890,23 @@ async function handleApi(req, res, url) {
     }
   }
 
-  // ---- 作者表：dataDir/authors.json（文章作者下拉 + 作者归档 slug 共用） ----
+  // ---- 作者名单（与用户表合并）----
+  // 作者 = 用户的展示资料；旧 authors.json 里的历史署名仍补进列表，避免老文章下拉丢名。
+  // 写操作一律走 /api/admin/users；这里保留 GET，让 editor 也能读到署名清单。
   if (sub === 'authors') {
     const authors = authorsFor(currentProject(url));
-    if (!authors) return json(res, { error: '该项目未配置 dataDir，不能管理作者' }, 400);
     try {
-      if (req.method === 'GET') return json(res, authors.names());
-      const body = await readBody(req);
-      if (req.method === 'POST') return json(res, { ok: true, ...authors.save(body.author || body) });
-      if (req.method === 'PUT') return json(res, { ok: true, ...authors.save(body.author || body, String(body.slug || '')) });
-      if (req.method === 'DELETE') return json(res, { ok: true, ...authors.remove(String(body.slug || '')) });
+      if (req.method === 'GET') {
+        const users = userStore.list();
+        const rows = users.map((u) => ({ slug: u.username, name: u.name || u.username, bio: u.bio || '', managed: true }));
+        const known = new Set(rows.map((x) => x.name));
+        if (authors) {
+          for (const a of authors.names().authors) {
+            if (!known.has(a.name)) rows.push({ ...a, managed: false });
+          }
+        }
+        return json(res, { authors: rows, names: rows.map((x) => x.name), source: userStore.exists() ? 'users' : 'authors.json' });
+      }
       return send(res, 405, 'Method not allowed');
     } catch (e) {
       return json(res, { error: e.message }, 400);
