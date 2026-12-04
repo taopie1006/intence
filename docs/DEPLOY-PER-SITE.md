@@ -308,11 +308,12 @@ for s in Qingsongb2c HouseScenery; do ./upgrade.sh "$s" 0.4.0 || break; done
 - [x] `ss -xl | grep intence` 有 socket（`/run/intence-Qingsongb2c/backend.sock`）
 - [x] `curl --unix-socket .../api/session` 返回 200
 - [x] `https://www.qingsongb2c.com/managercenter/` 200 且是新登录页；app.js 200
-- [ ] token 正确→登录成功；错误→401（迁移前验过，本轮未重复写 token）
+- [x] token 正确→登录成功（返回 `bootstrapRequired: true`）；错误→401（v0.4.2 上线后复验）
 - [ ] 读到真实数据：links=379、comments=344（需带 token 的接口，本轮只读健康探针未取数）
 - [ ] 写测试：改一条链接 → 前台/接口可读到（**写测试前先单独征得同意**）
 - [x] 前台回归：首页 200、`/api/comments` 200；`/goto/<不存在的slug>` 404（符合预期）
 - [x] 无 502 / 无权限错误日志（`journalctl -u intence@Qingsongb2c -u qingsong`）
+- [ ] `users.json` bootstrap：持 token 登录后在页面创建首个管理员（**留给用户操作**，当前 `users.json` 不存在，token 登录可用）
 - [ ] 回滚演练：切回上一版本 + 重启，页面仍可用（备份已留，未实际演练）
 
 ## 11. 已知未验证 / 风险
