@@ -97,10 +97,11 @@ data/
 
 **本步验收**：主机后台改一处内容 → 同步提交 → GitHub main 看到 commit → CI 构建 → 主机 cron 拉取 → 前台看到新内容；且第 1 步中标 ❌ 的 9 个面板全部变成线上可达。
 
-### 2026-12-04 实施状态
+### 2026-12-04 实施状态（已完成）
 
-- **本地已完成**：qingsong 新增 `data/*.json`（site/categories/tags/deals/tools/products/promos/pages）+ `data2json.mjs` / `json2data.mjs`；`pnpm build` 通过。Intence 新增 `dataFiles` 映射，专用数据层按后缀读写 JSON，16 个接口本地全部 200；临时副本验证 9 类数据写入后 JSON 结构不变。
-- **待上线确认**：`qingsong` main 推送（含 CI 的 `data/` 产物与主机 cron 的 `data/*` 同步规则）、Intence v0.4.3 Release 与主机 `shared/projects.local.json` 加 `dataFiles`。上线前不动线上数据；发布按钮属第 3 步，本步验收的「后台改→GitHub 提交」链路到那里才闭环。
+- **本地**：qingsong 新增 `data/*.json`（site/categories/tags/deals/tools/products/promos/pages）+ `data2json.mjs` / `json2data.mjs`；`pnpm build` 通过。Intence 新增 `dataFiles` 映射，专用数据层按后缀读写 JSON，16 个接口本地全部 200；临时副本验证 9 类数据写入后 JSON 结构不变。
+- **线上**：qingsong `bbd0779` 已推送且 CI 成功，主机 cron 已把 8 个 JSON 同步到 `/var/www/Qingsongb2c/data/`（owner `intence:nogroup`）；Intence v0.4.3 已建 Release，`current → releases/0.4.3`，`shared/projects.local.json` 加 `dataFiles`。线上 16 个面板接口全部 200，前台首页 / 优惠 / 工具目录 / 页面 / 后台入口均 200。
+- **边界**：发布按钮属第 3 步；本步只打通「JSON 数据在线上可达 + CI 同步 JSON」，主机改内容回写 GitHub 的闭环到第 3 步才完成。
 
 ---
 
@@ -192,7 +193,7 @@ data/
 ## 进度
 
 - [x] 第 1 步：盘点面板数据可达性 → 产出 `docs/DATA-AVAILABILITY.md`（2026-12-04）
-- [ ] 第 2 步：源码数据导出为 JSON
+- [x] 第 2 步：源码数据导出为 JSON（2026-12-04，线上 16 面板全 200；发布按钮留第 3 步）
 - [ ] 第 3 步：打通发布链路
 - [ ] 第 4 步：青松专有四类内容收敛到内容类型
 - [ ] 第 5 步：标注专有内容，定剥离清单
