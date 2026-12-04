@@ -196,6 +196,14 @@ B4. **上线后记录**
 
 B 阶段验收：浏览器打开正式 `/managercenter/`，qingsong 真实数据只读可见，登录和菜单正常，部署记录写清。
 
+**B 阶段上线状态（2026-12-04 完成，v0.4.0）**
+
+- 部署路径 `/var/www/Intence`，systemd `intence.service`，监听 `127.0.0.1:43210`，`BASE_PATH=/managercenter`。
+- OLS vhost `Qingsongb2c` 加 `extprocessor intence-node` + `RewriteRule ^/managercenter(/.*)?$ http://intence-node/managercenter$1 [P,L]`，**未动 `/api/*`**；备份 `/root/intence-deploy-backup/vhconf.conf.bak-20261204-125403`。
+- 回滚：`systemctl stop intence.service` + 还原 vhost 备份 + `systemctl restart lsws`（旧 Astro 后台仍在 4321，代码未删）。
+- **线上那份改动原先只在部署副本里**，2026-12-04 已回灌主线并发布 `v0.4.0`（tag 已推 GitHub，克隆验证可启动）。
+- 目标的目录形态与升级方式见 `docs/DEPLOY-PER-SITE.md`：一项目一实例、`releases/` + `current`、`intence@.service` 模板、UDS 替代端口。**尚未迁移**，现网仍是单目录直放。
+
 #### C 阶段：housescenery 项目（默认搁置，B 完成后另开对话）
 
 目标：qingsong 稳定上线后，再单独处理 housescenery；**默认不做，不等用户明确同意不碰生产 D1**。
