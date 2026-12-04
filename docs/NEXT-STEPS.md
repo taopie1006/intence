@@ -83,8 +83,8 @@ data/
 
 - 旧后台确实有这条路：`src/pages/api/admin/[...path].ts` 的 `articles/publish` 用 Contents API `commitFiles` 写 `src/content/articles/<slug>.md` → push main 触发 Actions 构建 → 强推 `deploy` 分支 → 主机 cron 每 2 分钟拉到 `html/` / `server/`，旧界面提示原文是「CI 构建后 2–4 分钟生效，本地记得 git pull」。
 - Intence 代码里有同一套能力（`lib/github.mjs` 的 `commitFiles`、`lib/articles.mjs` 的 `publish()`），但**主机配置没有启用**：`publishMode: local` 且没有 `github` 配置块，`publish()` 直接抛错；主机 `data/articles/` 只有 1 个 JSON 草稿、0 个 md。结果：后台写的内容只落在主机 `data/`，不进 GitHub、不触发 CI、前台不会变。
-- 主机上有可用令牌：`/var/www/susilky/backend/.env` 的 `GITHUB_TOKEN` 验证有效，对 `taopie1006/qingsongb2c` 有 push 权限。**长期方案给 Intence 单独配一个 token 环境变量，不复用别的服务那份**；token 只从环境变量读，不写仓库、不写日志。
-- 「本地先 pull」不是 git hook 或配置，是上面这条链的必然结果：后台直接 commit 远端 main，本地 clone 变 behind，push 被拒，必须先 pull。当前本地与远端 main 一致（`83215e1`），不需要 pull。
+- 主机上有可用令牌：`/var/www/susilky/backend/.env` 的 `GITHUB_TOKEN` 验证有效，对 `taopie1006/qingsongb2c` 有 push 权限。**按用户要求直接复用这同一份令牌，统一叫 `GITHUB_TOKEN`，不新建、不另配独立 token**；Intence 主机 `shared/.env` 里只是同名变量引用同一个值，token 只从环境变量读，不写仓库、不写日志。
+- 「本地先 pull」的根因是上面这条链：后台直接 commit 远端 main，本地 clone 变 behind，直接 push 会被拒。本地 qingsong 仓库现已配置 `core.hooksPath=.githooks`（并提交了 `.githooks/pre-push`）：push 前自动 fetch 远端分支，落后就拦截并提示 `git pull --rebase origin main`，不会静默覆盖后台已发布内容。当前本地与远端 main 一致（`1df6805`），正常 push 不会被拦。
 
 **不采用「把主机 Intence 改成 `publishMode: github`」这条路**，原因：Intence 的 `read()` 只读草稿和本地文章目录，不像旧后台会从 GitHub 读已发布正文；主机没有源码 checkout；主机 `articlesRepoDir` 还写成了绝对数据路径，提交路径会错（应为 `src/content/articles`）；媒体上传也只写主机 uploads，不会 commit 图片。改配置救不了这些缺口。
 
@@ -115,7 +115,7 @@ data/
 3. **主机自构建**：主机装 Node + 源码，后台改完直接 build（要求最高，与共识冲突，不推荐）
 
 **要做**
-1. 在 Intence 加一个 `POST /api/admin/publish` 接口：按第 2 步选定方向，把主机 `data/` 里变更的内容文件用 `commitFiles` 一次性提交到 qingsong 仓库（token 走独立环境变量），由 push main 触发现有 CI，不重复造构建触发
+1. 在 Intence 加一个 `POST /api/admin/publish` 接口：按第 2 步选定方向，把主机 `data/` 里变更的内容文件用 `commitFiles` 一次性提交到 qingsong 仓库（token 从 `GITHUB_TOKEN` 环境变量读，复用 susilky 那份同值令牌），由 push main 触发现有 CI，不重复造构建触发
 2. 前端加「发布」按钮，显示提交结果（commit sha / 失败原因）
 3. 验证：改一条站点信息 → 发布 → CI 构建 → 主机 cron 拉取 → 前台看到新内容
 
@@ -125,7 +125,7 @@ data/
 
 - **代码已完成**：Intence v0.4.6 新增 `POST /api/admin/publish`（仅管理员，支持 `dryRun`），用 Git tree/blob sha 比对 `dataFiles` 指定 JSON、已发布文章 md 镜像与上传图片，差异一次 commit 到 qingsong main；CRLF 按 `.gitattributes` 归一化为 LF，图片按二进制处理。`public/app.js` 概览页新增「发布到前台」按钮。
 - **文章缺失已修**：线上 `articlesRepoDir` 原先误指向草稿缓存 `data/articles/`，只显示 1 篇；现在 318 篇已发布 md 从 `src/content/articles/` 同步到主机 `data/published-articles/`，后台 `articlesDir` 指向该镜像，草稿继续留在 `data/articles/`。青松 CI 与 `deploy.sh` 会同步这个镜像，避免部署覆盖。
-- **发布配置**：主机 `shared/.env` 使用独立 `INTENCE_GITHUB_TOKEN`，不复用其他服务令牌，也不写仓库；`shared/projects.local.json` 配 `github` / `publish` / `uploadRepoDir`。
+- **发布配置**：主机 `shared/.env` 的 `GITHUB_TOKEN` 与 `/var/www/susilky/backend/.env` 的同名变量同值（复用同一份令牌，不另建独立 token），不写仓库；`shared/projects.local.json` 配 `github.tokenEnv: GITHUB_TOKEN` / `publish` / `uploadRepoDir`。
 - **线上验收**：Intence `current → releases/0.4.6`，后台读到 318 篇文章；发布预览扫描 2472 个文件（8 JSON + 318 文章 + 2146 图片）、0 个差异；修改一篇文章后发布得到一次 commit，CI 构建后由主机 cron 拉取。
 
 ---
