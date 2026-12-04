@@ -58,6 +58,9 @@ const HOST = arg('host', process.env.HOST || '127.0.0.1');
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
 // 与管理中心老后台一致的 token 鉴权：请求头 x-admin-token，常量时间比对
 const ADMIN_TOKEN = process.env.ADMIN_TOKEN || '';
+// 前台 Astro 通过内部桥接接口把 store 写操作交给本进程（唯一写者），用共享密钥校验。
+// 未配置时桥接接口一律 503，避免把写通道意外暴露出去。
+const STORE_SECRET = process.env.STORE_SECRET || '';
 const CRON_TOKEN = process.env.INTENCE_CRON_TOKEN || '';
 // 子路径挂载（反代把 /managercenter/* 原样转发过来时剥掉前缀）；留空即根路径运行
 const BASE_PATH = (process.env.BASE_PATH || '').replace(/\/+$/, '');
@@ -504,6 +507,41 @@ async function handleApi(req, res, url) {
     return json(res, { ok: true }, 200, {
       'Set-Cookie': `${COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`,
     });
+  }
+
+  // ---- 前台写入桥接：Intence 是 store.json 唯一写者 ----
+  // Astro 侧 lib/store.ts 不再写本地 store.json，只把写操作排队打到这个接口。
+  // 这类请求来自同机进程，不经 OLS 暴露；仍要求 STORE_SECRET 做常量时间比对。
+  if (route === 'store/ops') {
+    if (req.method !== 'POST') return send(res, 405, 'Method not allowed');
+    if (!STORE_SECRET) return json(res, { error: 'STORE_SECRET 未配置' }, 503);
+    const got = Buffer.from(String(req.headers['x-store-secret'] || ''));
+    const want = Buffer.from(STORE_SECRET);
+    if (got.length !== want.length || !crypto.timingSafeEqual(got, want)) {
+      return json(res, { error: 'unauthorized' }, 401);
+    }
+    let body;
+    try { body = await readBody(req); }
+    catch { return json(res, { error: 'bad request' }, 400); }
+    if (!Array.isArray(body.ops)) return json(res, { error: 'ops 必须是数组' }, 400);
+    const store = storeFor(currentProject(url));
+    const allowed = {
+      addComment: 1, hitRate: 3, bumpLike: 2, bumpClick: 1, bumpRedirectClick: 1,
+      recordNotFound: 1, setCommentStatus: 2, deleteComment: 1, saveLinks: 1,
+      importLinks: 2, putRedirect: 1, deleteRedirect: 1, deleteNotFound: 1,
+      clearOldNotFounds: 1,
+    };
+    const results = [];
+    for (const op of body.ops) {
+      if (!op || !allowed[op.op]) return json(res, { error: '非法操作: ' + (op?.op || '(空)') }, 400);
+      const args = Array.isArray(op.args) ? op.args : [];
+      if (args.length !== allowed[op.op]) return json(res, { error: '参数数量不符: ' + op.op }, 400);
+      try { results.push(await store[op.op](...args)); }
+      catch (e) { return json(res, { error: `${op.op}: ${e.message}` }, 400); }
+    }
+    // 前台可能在 800ms 内连续打多批，立即落盘，避免进程重启丢这批计数
+    if (results.length) store.flushNow();
+    return json(res, { ok: true, applied: results.length });
   }
 
   // 定时发布：cron 没有后台会话，用内部令牌校验；令牌未配置时接口不可用

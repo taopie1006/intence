@@ -170,22 +170,19 @@ usermod -aG nobody intence      # 或反过来把 web 用户加进 intence 组
 
 ---
 
-## 6. 待修的正确性 bug：store.json 双写
+## 6. 已修：store.json 双写（2026-12-04）
 
-`lib/store.mjs` 的策略是「整份加载进内存 → 标脏 → 800ms 后整份覆盖写回」。当前有**两个写者**：
+`lib/store.mjs` 的策略是「整份加载进内存 → 标脏 → 800ms 后整份覆盖写回」。原先有**两个写者**：Astro（前台 `/api/comments`、`/api/likes`、`/goto/*`、中间件的 404/301 计数）与 Intence（后台改链接/评论/跳转），各自持有内存快照，后写覆盖先写，游客评论可能被后台旧快照冲掉。
 
-- Astro（4321）：前台 `/api/comments` 提交评论时写 `store.json`
-- Intence（后台）：改链接/评论/跳转时写同一个 `store.json`
+已按方案①落地 **Intence 唯一写者**：
 
-两边各自持有内存快照，**后写的覆盖先写的**，游客新评论可能被后台的旧快照冲掉。这是上线动作引入的，必须先修。
+- **写侧**：Astro `src/lib/store.ts` 不再写 `store.json`，所有变更排队打到 Intence 的 `POST /api/store/ops`（`x-store-secret` 常量时间比对，用共享密钥）。Intence 按白名单逐条重放写操作并立即落盘。队列同时落 `data/store-ops.json` journal，后台重启/不可用时 5 秒重试，投递成功后清空；**不丢写**。
+- **读侧**：Astro 的 `get()` 改为 mtime 感知，Intence 整份写盘后下一次读取自动重载，不再持有永不刷新的进程内快照（原先确认过有这个缓存）。
+- **审计**：旧 `/api/admin/*` 即使被调用，写操作也走同一桥接，不会再出现第二个磁盘写者。
 
-| 方案 | 做法 | 代价 |
-|---|---|---|
-| **① 后台唯一写者（推荐）** | 前台 `/api/comments` 的写请求反代给 Intence；Astro 退回只读 | 要改一处前台路由 |
-| ② 后台变纯客户端 | Intence 写操作转发给 Astro `/api/admin/*` | 后台强依赖前台在线 |
-| ③ 文件锁 | 两边都写，`flock` + 读改写 | 最脆弱，长期不可取 |
+验证（本地临时副本，未写真实数据）：Astro 提交评论 + Intence 同时保存链接 → 两份数据都在 `store.json`；后台审核后前台接口读到审核结果（读缓存已刷新）。线上部署后观察到队列在 Intence 重启期间保留、重启完成自动清空。
 
-**必须先确认**：Astro 渲染页面时对 store 的读取是否有进程内缓存（有则方案① 要同步处理读侧新鲜度）。
+配置：Intence `.env` 加 `STORE_SECRET`；Astro `.env` 加同值的 `INTENCE_STORE_SECRET` 与 `INTENCE_STORE_URL`（子路径挂载时要带 `/managercenter` 前缀）。
 
 ---
 
@@ -297,7 +294,7 @@ for s in Qingsongb2c HouseScenery; do ./upgrade.sh "$s" 0.4.0 || break; done
 
 ## 9. 执行顺序
 
-1. **修 store.json 双写**（正确性问题，与目录/端口无关，但会真丢数据）
+1. ~~修 store.json 双写~~ **已完成（2026-12-04，见第 6 节）**
 2. 目录迁移到 `/var/www/Qingsongb2c/Intence` + `shared/` + releases/current
 3. `intence@.service` 模板化 + 专用用户 + setgid/umask + UDS（`SOCKET` 支持）
 4. OLS 每站一个 extprocessor 指向自己的 socket，规则不变
@@ -321,5 +318,5 @@ for s in Qingsongb2c HouseScenery; do ./upgrade.sh "$s" 0.4.0 || break; done
 
 - OLS `uds://` 未在本机实测（文档确认支持，但需一次真实握手验证；失败则回退 `127.0.0.1:PORT`）。
 - 主机上无 Astro 源码，文章/站点信息/分类等**依赖源码的功能在主机不可用**；后台「文章」菜单读的是 `data/articles/*.json` 草稿，与前台文章不是一回事。
-- 前台 Astro 对 store 的读缓存行为未确认，影响方案① 的读侧新鲜度。
+- ~~前台 Astro 对 store 的读缓存行为未确认~~ 已确认并改为 mtime 刷新（第 6 节）。
 - `intence.service` 当前以 root 运行，迁移时必须一并改掉。

@@ -2,6 +2,15 @@
 
 版本号以 `package.json` 为准，发布时同步打 tag（`v0.2.0`）。0.x 阶段按「一批功能 = 一个次版本」走，修 bug 走修订号。
 
+## v0.4.1 — 2026-12-04（修 store.json 双写）
+
+按 `docs/DEPLOY-PER-SITE.md` 第 9 节第一步落地「后台唯一写者」：
+
+- 新增内部桥接接口 `POST /api/store/ops`（`x-store-secret` 共享密钥 + 常量时间比对，白名单逐条重放并立即落盘）。Astro 侧 `src/lib/store.ts` 不再写 `store.json`，所有写操作排队投递；队列同时落 `store-ops.json` journal，后台重启期间保留、恢复后 5 秒重试，投递成功清空。
+- Astro 读侧改为 mtime 感知，Intence 写盘后自动重载，不再持有永不刷新的进程内快照。
+- 部署配置：Intence `.env` 增加 `STORE_SECRET`，Astro `.env` 增加 `INTENCE_STORE_SECRET`、`INTENCE_STORE_URL`（子路径挂载带 `/managercenter` 前缀）。
+- 本地临时副本验证双写不再互相覆盖、读侧刷新正常；线上已部署，桥接鉴权 401/200 与积压重试均通过。
+
 ## v0.4.0 — 2026-12-04（主机上线：token 鉴权 + 子路径挂载 + 品牌配置）
 
 把 qingsong 主机 `/managercenter/` 线上跑的那份改动**回灌仓库**（此前只存在于部署副本，仓库里没有），并改成不依赖硬编码的形式，本地多项目与线上单实例共用同一份代码。
