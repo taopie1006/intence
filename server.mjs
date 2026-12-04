@@ -30,6 +30,11 @@ import { createContentTypes } from './lib/contenttypes.mjs';
 import { createAuthors } from './lib/authors.mjs';
 import { createD1 } from './lib/d1.mjs';
 import { createD1Store } from './lib/d1store.mjs';
+import { writeImages } from './lib/upload.mjs';
+import { createMedia } from './lib/media.mjs';
+import { createRevisions } from './lib/revisions.mjs';
+import { createUsers, EDITOR_DENIED_API } from './lib/users.mjs';
+import { createAudit } from './lib/audit.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -51,6 +56,7 @@ function arg(name, fallback) {
 const PORT = Number(arg('port', process.env.PORT || '43210'));
 const HOST = arg('host', process.env.HOST || '127.0.0.1');
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
+const CRON_TOKEN = process.env.INTENCE_CRON_TOKEN || '';
 const COOKIE_NAME = 'intence_session';
 const SESSION_DAYS = 30;
 
@@ -156,6 +162,87 @@ function productsFor(projectId) {
   return productStores.get(p.id);
 }
 
+/** 回滚前快照用的「当前内容」：文章/页面取 md，优惠/产品取单条 JSON */
+function currentContent(projectId, type, slug) {
+  if (type === 'articles') {
+    const arts = articlesFor(projectId);
+    return arts?.read(slug)?.md || '';
+  }
+  if (type === 'pages') {
+    const pages = pagesFor(projectId);
+    return pages?.read(slug)?.md || '';
+  }
+  if (type === 'deals') {
+    const deals = dealsFor(projectId);
+    const row = deals?.read().deals.find((x) => x.id === slug);
+    return row ? JSON.stringify(row, null, 2) : '';
+  }
+  if (type === 'products') {
+    const products = productsFor(projectId);
+    const keyOf = (x) => String(x?.slug || x?.id || x?.key || '');
+    const row = products?.read().products.find((x) => keyOf(x) === slug);
+    return row ? JSON.stringify(row, null, 2) : '';
+  }
+  return '';
+}
+
+/** 项目数据目录下的修订 / 日志 / 用户表（用户表按默认项目，登录时还没选项目） */
+const revisionStores = new Map();
+function revisionsFor(projectId) {
+  const p = registry.projects.find((x) => x.id === projectId) || registry.projects[0];
+  const dataDir = path.isAbsolute(p.dataDir || 'data') ? p.dataDir : path.resolve(__dirname, p.dataDir || 'data');
+  if (!revisionStores.has(p.id)) revisionStores.set(p.id, createRevisions({ dataDir }));
+  return revisionStores.get(p.id);
+}
+function auditFor(projectId) {
+  const p = registry.projects.find((x) => x.id === projectId) || registry.projects[0];
+  const dataDir = path.isAbsolute(p.dataDir || 'data') ? p.dataDir : path.resolve(__dirname, p.dataDir || 'data');
+  return createAudit({ dataDir });
+}
+const userStore = (() => {
+  const p = registry.projects.find((x) => x.id === registry.defaultProject) || registry.projects[0];
+  const dataDir = path.isAbsolute(p.dataDir || 'data') ? p.dataDir : path.resolve(__dirname, p.dataDir || 'data');
+  return createUsers({ dataDir });
+})();
+
+/** projectId -> 媒体库实例（uploadDir 递归扫描 + 引用检查 + 安全删除） */
+function mediaFor(projectId) {
+  const p = registry.projects.find((x) => x.id === projectId) || registry.projects[0];
+  if (!p.uploadDir) return null;
+  const sources = [];
+  const push = (file, type) => { if (file && fs.existsSync(file)) sources.push({ file, type }); };
+  const arts = articlesFor(p.id);
+  if (arts) {
+    const info = arts.describe();
+    for (const d of arts.listDrafts()) if (d?.slug) push(path.join(info.draftsDir, d.slug + '.json'), 'articles');
+    if (info.localRepoDir) {
+      try {
+        for (const name of fs.readdirSync(info.localRepoDir).filter((n) => n.endsWith('.md'))) push(path.join(info.localRepoDir, name), 'articles');
+      } catch { /* 文章目录不存在 */ }
+    }
+  }
+  if (p.pagesDir) {
+    try {
+      for (const name of fs.readdirSync(p.pagesDir).filter((n) => n.endsWith('.md'))) push(path.join(p.pagesDir, name), 'pages');
+    } catch { /* 页面目录不存在 */ }
+  }
+  push(p.dealsFile, 'deals');
+  push(p.productsFile, 'products');
+  if (p.productsDir) {
+    try {
+      for (const name of fs.readdirSync(p.productsDir).filter((n) => n.endsWith('.json'))) push(path.join(p.productsDir, name), 'products');
+    } catch { /* 产品目录不存在 */ }
+  }
+  push(p.siteFile, 'site');
+  push(p.promosFile, 'promos');
+  const media = createMedia({
+    uploadDir: path.resolve(p.uploadDir),
+    uploadPrefix: p.uploadPrefix || '/wp-content/uploads/',
+    sources,
+  });
+  return media;
+}
+
 /** projectId -> 作者表实例（dataDir/authors.json） */
 const authorStores = new Map();
 function authorsFor(projectId) {
@@ -249,19 +336,32 @@ const sessionSecret = crypto.createHash('sha256')
 function sign(payload) {
   return crypto.createHmac('sha256', sessionSecret).update(payload).digest('base64url');
 }
-function makeToken() {
-  const payload = String(Date.now());
+function makeToken(user) {
+  const payload = Buffer.from(JSON.stringify({
+    iat: Date.now(), u: user?.username || 'admin', r: user?.role || 'admin',
+  })).toString('base64url');
   return `${payload}.${sign(payload)}`;
 }
 function validToken(token) {
-  if (!token || ADMIN_PASSWORD === '') return ADMIN_PASSWORD === '';
+  if (!token) return null;
+  if (ADMIN_PASSWORD === '') return { username: 'admin', role: 'admin' };
   const [payload, sig] = String(token).split('.');
-  if (!payload || !sig) return false;
+  if (!payload || !sig) return null;
   const expected = sign(payload);
-  if (sig.length !== expected.length) return false;
-  if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return false;
+  if (sig.length !== expected.length) return null;
+  if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
+  let data;
+  try { data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')); }
+  catch { data = null; }
+  if (data) {
+    const age = Date.now() - Number(data.iat || 0);
+    if (!Number.isFinite(age) || age < 0 || age > SESSION_DAYS * 86400000) return null;
+    return { username: String(data.u || 'admin'), role: data.r === 'editor' ? 'editor' : 'admin' };
+  }
+  // 兼容旧版纯时间戳 token：按 admin 处理，到期后自然失效
   const age = Date.now() - Number(payload);
-  return Number.isFinite(age) && age >= 0 && age <= SESSION_DAYS * 86400000;
+  return Number.isFinite(age) && age >= 0 && age <= SESSION_DAYS * 86400000
+    ? { username: 'admin', role: 'admin' } : null;
 }
 function parseCookies(header) {
   const out = {};
@@ -272,8 +372,19 @@ function parseCookies(header) {
   }
   return out;
 }
+/** 定时发布的内部令牌：cron 不带后台 cookie，用 X-Intence-Cron 头校验 */
+function validCron(req) {
+  if (!CRON_TOKEN) return false;
+  const got = Buffer.from(String(req.headers['x-intence-cron'] || ''));
+  const want = Buffer.from(CRON_TOKEN);
+  return got.length === want.length && crypto.timingSafeEqual(got, want);
+}
+
 function needsLogin(req) {
   return ADMIN_PASSWORD !== '' && !validToken(parseCookies(req.headers.cookie)[COOKIE_NAME]);
+}
+function currentUser(req) {
+  return validToken(parseCookies(req.headers.cookie)[COOKIE_NAME]) || { username: 'anonymous', role: 'admin' };
 }
 
 // ---------------- 工具 ----------------
@@ -332,13 +443,18 @@ async function handleApi(req, res, url) {
       })),
       registrySource: registry.source,
       version: VERSION,
+      user: !needsLogin(req) ? currentUser(req) : null,
     });
   }
   if (route === 'login' && req.method === 'POST') {
     const body = await readBody(req);
-    if (String(body.password || '') !== ADMIN_PASSWORD) return json(res, { error: '密码错误' }, 401);
-    const token = makeToken();
-    return json(res, { ok: true }, 200, {
+    // users.json 存在时只认用户表；不存在则回退 ADMIN_PASSWORD（现有部署不炸）
+    const user = userStore.exists()
+      ? userStore.authenticate(body.username, body.password)
+      : (String(body.password || '') === ADMIN_PASSWORD ? { username: 'admin', role: 'admin' } : null);
+    if (!user) return json(res, { error: '密码错误' }, 401);
+    const token = makeToken(user);
+    return json(res, { ok: true, user }, 200, {
       'Set-Cookie': `${COOKIE_NAME}=${token}; Path=/; Max-Age=${SESSION_DAYS * 86400}; HttpOnly; SameSite=Lax${HOST !== '127.0.0.1' ? '; Secure' : ''}`,
     });
   }
@@ -346,6 +462,15 @@ async function handleApi(req, res, url) {
     return json(res, { ok: true }, 200, {
       'Set-Cookie': `${COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`,
     });
+  }
+
+  // 定时发布：cron 没有后台会话，用内部令牌校验；令牌未配置时接口不可用
+  if (route === 'admin/articles/publish-due' && req.method === 'POST') {
+    if (!validCron(req)) return json(res, { error: 'invalid cron token' }, CRON_TOKEN ? 401 : 503);
+    const arts = articlesFor(currentProject(url));
+    if (!arts) return json(res, { error: '该项目未配置 articlesDir' }, 400);
+    try { return json(res, await arts.publishDue()); }
+    catch (e) { return json(res, { error: e.message }, 500); }
   }
 
   if (needsLogin(req)) return json(res, { error: 'unauthorized' }, 401);
@@ -398,6 +523,116 @@ async function handleApi(req, res, url) {
 
   if (!route.startsWith('admin/')) return json(res, { error: 'not found: /api/' + route }, 404);
   const sub = route.slice('admin/'.length);
+  const user = currentUser(req);
+
+  if (sub === 'session' && req.method === 'GET') return json(res, { user, role: user.role });
+
+  // editor 权限：站点信息 / 外观 / 工具 / 联盟 / 内容类型 / 跳转规则不可进，媒体不可删
+  if (user.role === 'editor' && (EDITOR_DENIED_API.has(sub.split('/')[0]) || (sub === 'media' && req.method === 'DELETE'))) {
+    return json(res, { error: 'forbidden' }, 403);
+  }
+  // 写操作审计：只记路由与方法，不记请求体（避免把密码写进日志）
+  if (req.method !== 'GET' && sub !== 'session') {
+    auditFor(currentProject(url)).write({
+      user: user.username, project: currentProject(url), action: sub,
+      detail: `${req.method} ${url.searchParams.toString()}`,
+    });
+  }
+
+  // ---- 用户管理：dataDir/users.json，管理员可见 ----
+  if (sub === 'users') {
+    if (user.role !== 'admin') return json(res, { error: 'forbidden' }, 403);
+    try {
+      if (req.method === 'GET') return json(res, { users: userStore.list(), file: userStore.file });
+      const body = await readBody(req);
+      if (req.method === 'POST') return json(res, { ok: true, user: userStore.save(body.user || body) });
+      if (req.method === 'PUT') return json(res, { ok: true, user: userStore.save(body.user || body, String(body.username || '')) });
+      if (req.method === 'DELETE') return json(res, { ok: true, ...userStore.remove(String(body.username || '')) });
+      return send(res, 405, 'Method not allowed');
+    } catch (e) { return json(res, { error: e.message }, 400); }
+  }
+
+  // ---- 修订：保存前快照、历史列表、原文、回滚 ----
+  if (sub === 'revisions' || sub.startsWith('revisions/')) {
+    const pid = currentProject(url);
+    const rev = revisionsFor(pid);
+    try {
+      if (req.method === 'GET') {
+        const type = url.searchParams.get('type') || '';
+        const slug = url.searchParams.get('slug') || '';
+        if (sub === 'revisions/revision') return json(res, rev.read(type, slug, url.searchParams.get('id') || ''));
+        return json(res, { revisions: rev.list(type, slug) });
+      }
+      if (req.method === 'POST' && sub === 'revisions/restore') {
+        const body = await readBody(req);
+        const type = String(body.type || ''), slug = String(body.slug || ''), id = String(body.id || '');
+        const old = rev.read(type, slug, id);
+        const ext = old.ext === 'json' ? 'json' : 'md';
+        const current = currentContent(pid, type, slug);
+        if (current) rev.snapshot(type, slug, current, ext);
+        if (type === 'articles') {
+          const arts = articlesFor(pid);
+          if (!arts) throw new Error('该项目未配置 articlesDir');
+          arts.restore(slug, old.content);
+        } else if (type === 'pages') {
+          const pages = pagesFor(pid);
+          if (!pages) throw new Error('该项目未配置 pagesDir');
+          pages.save(slug, old.content);
+        } else if (type === 'deals') {
+          const deals = dealsFor(pid);
+          if (!deals) throw new Error('该项目未配置 dealsFile');
+          const entry = JSON.parse(old.content);
+          const rows = deals.read().deals;
+          const i = rows.findIndex((x) => x.id === entry.id);
+          if (i < 0) throw new Error('当前优惠活动里找不到这条记录');
+          rows[i] = entry;
+          deals.write(rows);
+        } else if (type === 'products') {
+          const products = productsFor(pid);
+          if (!products) throw new Error('该项目未配置 productsFile / productsDir');
+          const entry = JSON.parse(old.content);
+          const keyOf = (x) => String(x?.slug || x?.id || x?.key || '');
+          const rows = products.read().products;
+          const i = rows.findIndex((x) => keyOf(x) === keyOf(entry));
+          if (i < 0) throw new Error('当前产品里找不到这条记录');
+          rows[i] = entry;
+          products.write(rows);
+        } else throw new Error('不支持的历史类型：' + type);
+        return json(res, { ok: true, type, slug, id });
+      }
+      return send(res, 405, 'Method not allowed');
+    } catch (e) { return json(res, { error: e.message }, 400); }
+  }
+
+  // ---- 媒体库：递归列表 / 引用检查 / 上传（与文章共用 writeImages）/ 安全删除 ----
+  if (sub === 'media' || sub.startsWith('media/')) {
+    const p = registry.projects.find((x) => x.id === currentProject(url));
+    const media = mediaFor(p?.id);
+    if (!media) return json(res, { error: '该项目未配置 uploadDir，不能管理媒体库' }, 400);
+    try {
+      if (req.method === 'GET' && sub === 'media') {
+        return json(res, media.list({
+          offset: url.searchParams.get('offset'),
+          limit: url.searchParams.get('limit'),
+          q: url.searchParams.get('q') || '',
+        }));
+      }
+      if (req.method === 'GET' && sub === 'media/usage') {
+        return json(res, { refs: media.usage(url.searchParams.get('url') || '') });
+      }
+      if (req.method === 'POST' && sub === 'media/upload') {
+        const body = await readBody(req);
+        return json(res, { ok: true, ...writeImages(p, body.images) });
+      }
+      if (req.method === 'DELETE' && sub === 'media') {
+        const body = await readBody(req);
+        return json(res, media.remove(body.url, { force: body.force === true || body.force === 1 || body.force === '1' }));
+      }
+      return send(res, 405, 'Method not allowed');
+    } catch (e) {
+      return json(res, { error: e.message, refs: e.refs || [] }, e.status || 400);
+    }
+  }
 
   // ---- 文章：草稿 → 发布（GitHub），照搬老后台两步机制 ----
   if (sub.startsWith('articles')) {
@@ -405,6 +640,7 @@ async function handleApi(req, res, url) {
     if (!arts) return json(res, { error: '该项目未配置 articlesDir，不能管理文章' }, 400);
     try {
       if (req.method === 'GET') {
+        if (sub === 'articles/scheduled') return json(res, { scheduled: arts.scheduled() });
         const slug = url.searchParams.get('slug');
         if (slug) {
           const found = arts.read(slug);
@@ -420,7 +656,11 @@ async function handleApi(req, res, url) {
           const slug = String(body.slug || '');
           const md = String(body.md || '');
           if (!slug || !md) return json(res, { error: 'slug 和 md 必填' }, 400);
-          try { return json(res, arts.save(slug, md, body.sha)); }
+          try {
+            const before = arts.read(slug);
+            if (before?.md) revisionsFor(currentProject(url)).snapshot('articles', slug, before.md, 'md');
+            return json(res, arts.save(slug, md, body.sha));
+          }
           catch (e) { return json(res, { error: e.message }, 400); }
         }
         // 发布 / 更新：commit 到 GitHub
@@ -433,34 +673,13 @@ async function handleApi(req, res, url) {
             return json(res, { error: e.message }, status);
           }
         }
-        // 图片上传：直接写主机静态目录（图床模式），或提交到 GitHub
+        // 图片上传：与媒体库共用 lib/upload.mjs 的唯一实现
         if (sub === 'articles/upload-local') {
           const p = registry.projects.find((x) => x.id === currentProject(url));
-          if (!p.uploadDir) return json(res, { error: '该项目未配置 uploadDir，不能上传图片' }, 400);
-          const images = Array.isArray(body.images) ? body.images : [];
-          if (!images.length) return json(res, { error: '没有待上传的图片' }, 400);
-          if (images.length > 60) return json(res, { error: '一次最多 60 张图片' }, 400);
-          const now = new Date();
-          const ym = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}`;
-          const baseDir = path.resolve(p.uploadDir, ym);
-          fs.mkdirSync(baseDir, { recursive: true, mode: 0o755 });
-          const stamp = now.getTime().toString(36);
-          const urls = [];
-          for (let i = 0; i < images.length; i++) {
-            const item = images[i] || {};
-            const m = String(item.data || '').match(/^data:image\/(png|jpe?g|webp|gif|svg\+xml);base64,(.+)$/i);
-            if (!m) return json(res, { error: `第 ${i + 1} 张：仅支持 png/jpg/webp/gif/svg` }, 400);
-            const bytes = Buffer.from(m[2], 'base64');
-            if (!bytes.length || bytes.length > 4 * 1024 * 1024) return json(res, { error: '图片不能超过 4 MB' }, 400);
-            const ext = m[1].toLowerCase() === 'jpeg' ? 'jpg' : m[1].toLowerCase().replace('svg+xml', 'svg');
-            const base = String(item.name || 'image').replace(/\.[^.]+$/, '').replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, '-').slice(0, 60) || 'image';
-            const filename = `${base}-${stamp}-${i.toString(36)}.${ext}`;
-            const abs = path.join(baseDir, filename);
-            if (path.dirname(abs) !== baseDir) return json(res, { error: '非法文件名' }, 400);
-            fs.writeFileSync(abs, bytes, { mode: 0o644 });
-            urls.push(`/wp-content/uploads/${ym}/${filename}`);
-          }
-          return json(res, { ok: true, urls, url: urls[0], local: true });
+          try {
+            const r = writeImages(p, body.images);
+            return json(res, { ok: true, ...r, local: true });
+          } catch (e) { return json(res, { error: e.message }, 400); }
         }
         return json(res, { error: 'not found: POST /api/admin/' + sub }, 404);
       }
@@ -493,7 +712,16 @@ async function handleApi(req, res, url) {
       }
       if (req.method === 'PUT' && sub === 'deals') {
         const body = await readBody(req);
-        return json(res, { ok: true, count: deals.write(body.deals) });
+        const rev = revisionsFor(currentProject(url));
+        const old = deals.read().deals;
+        const next = Array.isArray(body.deals) ? body.deals : [];
+        for (const row of old) {
+          const updated = next.find((x) => x.id === row.id);
+          if (updated && JSON.stringify(updated) !== JSON.stringify(row)) {
+            rev.snapshot('deals', row.id, JSON.stringify(row, null, 2), 'json');
+          }
+        }
+        return json(res, { ok: true, count: deals.write(next) });
       }
       return send(res, 405, 'Method not allowed');
     } catch (e) {
@@ -517,6 +745,8 @@ async function handleApi(req, res, url) {
       if (req.method === 'POST' && sub === 'pages') {
         const body = await readBody(req);
         if (!body.slug || !body.md) return json(res, { error: 'slug 和 md 必填' }, 400);
+        const before = pages.read(body.slug);
+        if (before?.md) revisionsFor(currentProject(url)).snapshot('pages', body.slug, before.md, 'md');
         return json(res, pages.save(body.slug, body.md));
       }
       if (req.method === 'DELETE' && sub === 'pages') {
@@ -606,7 +836,19 @@ async function handleApi(req, res, url) {
       if (req.method === 'GET') return json(res, products.read());
       if (req.method === 'PUT') {
         const body = await readBody(req);
-        return json(res, { ok: true, count: products.write(body.products) });
+        const rev = revisionsFor(currentProject(url));
+        const keyOf = (x) => String(x?.slug || x?.id || x?.key || '');
+        const old = products.read().products;
+        const next = Array.isArray(body.products) ? body.products : [];
+        const nextMap = new Map(next.map((x) => [keyOf(x), x]));
+        for (const row of old) {
+          const key = keyOf(row);
+          const updated = nextMap.get(key);
+          if (updated && JSON.stringify(updated) !== JSON.stringify(row)) {
+            rev.snapshot('products', key, JSON.stringify(row, null, 2), 'json');
+          }
+        }
+        return json(res, { ok: true, count: products.write(next) });
       }
       return send(res, 405, 'Method not allowed');
     } catch (e) {

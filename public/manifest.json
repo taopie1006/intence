@@ -48,6 +48,17 @@
       "frontmatter": ["title", "description", "pubDate", "category", "tags", "draft"]
     },
     {
+      "slug": "content-media",
+      "name": "媒体库",
+      "nameEn": "Media",
+      "group": "内容",
+      "groupEn": "Content",
+      "kind": "media",
+      "api": "/api/admin/media",
+      "source": "uploadDir · 图片上传目录",
+      "enabled": true
+    },
+    {
       "slug": "content-pages",
       "name": "页面",
       "nameEn": "Pages",
@@ -215,6 +226,17 @@
       "kind": "json-list",
       "api": "/api/admin/redirects",
       "source": "data/store.json · redirects",
+      "enabled": true
+    },
+    {
+      "slug": "system-users",
+      "name": "用户",
+      "nameEn": "Users",
+      "group": "系统",
+      "groupEn": "System",
+      "kind": "users",
+      "api": "/api/admin/users",
+      "source": "dataDir/users.json · admin / editor",
       "enabled": true
     },
     {

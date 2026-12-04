@@ -144,7 +144,26 @@ A 阶段验收：菜单最终口径一致；优惠活动 / 工具 / 联盟都能
 
 > 若为了尽快上线要砍，**只砍 4b（多用户）**，4a（修订）保留。
 
-#### B 阶段：青松（qingsong）上线（B0 验收后才做）
+##### B0 阶段完成状态（2026-12-04，B0-1 → B0-3 → B0-2 → B0-4 全部验收）
+
+四项都做了，**4b 多用户没有砍**。全程只在 `.tmp-b0/` 临时副本验证，没写真实 qingsong store.json / 内容文件，没用生产 D1 凭证。
+
+- **B0-1 媒体库**：`lib/upload.mjs`（上传唯一实现，文章与媒体库共用）、`lib/media.mjs`（递归列表、服务端分页、引用扫描、路径校验删除）；新菜单 `content-media`；四个接口；文章封面 / 页面 / 产品 / 优惠 / 站点 logo-favicon 都能从媒体库选图。
+- **B0-3 定时发布**：`lib/articles.mjs` 加 `scheduled()` / `publishDue()`；草稿列表的 `draft` 取 md 里的字段，否则预约草稿会被一律当草稿；列表「已预约」徽标；`X-Intence-Cron` 令牌从 `INTENCE_CRON_TOKEN` 读，未配置时接口返回 503。
+- **B0-2 SEO**：文章 `noindex` / `canonical`、页面 `seoTitle` 从 frontmatter 到编辑器到写盘全通；qingsong 前台改了 5 个文件：`src/content.config.ts`（schema）、`src/layouts/BaseLayout.astro`（`canonicalUrl` 覆盖）、`PostSidebar.astro` / `PostStandard.astro`（传 `robots` / `canonicalUrl`）、`StaticPage.astro`（`seoTitle ?? title`）。`src/pages/*.astro` 只读核对，未动。
+- **B0-4 修订 + 多用户**：`lib/revisions.mjs`（每 slug 20 份、回滚前留快照）、`lib/users.mjs`（scrypt / admin-editor）、`lib/audit.mjs`（写操作 JSON 行）；历史弹窗带行级 diff；editor 的 API 403 与菜单隐藏两条都做了；用户管理在「系统 → 用户」，只有 admin 可见。
+
+验收记录：
+- API：上传→列表→搜索→引用命中→409 拒绝→解除引用→删除落盘；预约清单/令牌 401/到期发布；修订生成→回滚→回滚也留记录；editor 403（站点信息、媒体删除）/ 200（媒体列表）；审计日志有行。
+- 浏览器（临时端口 43220，Chrome 无头）：媒体库上传与选图回填；预约徽标中英；SEO 字段写回 md；editor 菜单隐藏、admin 用户管理、历史 diff 与回滚；全部零控制台错误。
+- qingsong `pnpm exec astro build` 通过；临时注入字段构建后 HTML 为 `noindex,follow`、自定义 canonical、页面 SEO 标题，随后已还原注入文件。
+- 版本：`package.json` 0.3.0，`CHANGELOG.md` 已写；**尚未 commit / push**。qingsong 仓库里原本未提交的 `deals.csv`、`tools.ts` 本轮没碰。
+
+下一步：**B1 上线前冻结**（只做只读核对，不部署、不碰生产 D1）；再 B2 推代码与主机部署。
+
+**B1 冻结核对（2026-12-04，只读，已做）**：B0 四项验收通过；本机 `projects.local.json` 的 qingsong `dataDir` 指向 `D:/Tao/WorkBuddy/qingsong-astro/data`，`publishMode=local`，`uploadDir` 指向项目上传目录；`git ls-files data/store.json` 为空（未进仓库）。主机部署时仍需在主机单独写 `projects.local.json` 指向主机真实路径。qingsong 仓库只有 `content.config.ts` + 4 个布局的 SEO 改动，以及原有的 `deals.csv`、`tools.ts` 改动；`src/content/` 无测试残留。未调用生产 D1、未部署、未提交 / push。
+
+#### B 阶段：青松（qingsong）上线（B0 已验收，可进 B1）
 
 目标：把 Intence 放到主机，让 qingsong 真实可用。
 

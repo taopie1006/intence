@@ -4,6 +4,10 @@ window.renderMarkdown = renderMarkdown;
 
 const GROUP_ORDER = ['当前项目', '内容', '外观', '系统'];
 const GROUP_ORDER_EN = ['Current project', 'Content', 'Appearance', 'System'];
+const EDITOR_DENIED = new Set([
+  'config-site', 'appearance-header', 'appearance-footer', 'appearance-blocks',
+  'content-tools', 'content-affiliate', 'content-types', 'system-redirects', 'system-users',
+]);
 
 const I18N = {
   zh: {
@@ -24,8 +28,9 @@ const I18N = {
     selectCategory: '选择类目…', searchCategory: '输入关键字筛选类目…', noCategoryMatch: '无匹配类目',
     selectedCategories: '已选附加类目', removeCategory: '移除',
     keywords: '关键词（逗号分隔）', author: '作者', seoTitle: 'SEO 标题（可空）',
+    canonical: '自定义 canonical（可空）', canonicalHint: '填完整地址，留空则用文章默认网址', noindex: 'noindex（输出 noindex,follow）',
     sidebar: '显示侧栏', draftFlag: '存为草稿（不生成前台页面）',
-    status: '状态', statePublished: '已发布', stateDraft: '草稿', stateLocal: '本地',
+    status: '状态', statePublished: '已发布', stateDraft: '草稿', stateLocal: '本地', stateScheduled: '已预约',
     hasDraft: '有草稿', noArticles: '没有文章', genSlug: '按标题生成',
     modeLocalHint: '本地模式：保存即写入项目 md 文件，前台 pnpm dev 即时生效，不走 GitHub。',
     modeGithubHint: '线上模式：保存草稿后点「发布」提交 GitHub，CI 构建后约 2–4 分钟生效。',
@@ -149,6 +154,17 @@ const I18N = {
     toRedirect: '转为重定向', redirectPrompt: '把 {path} 重定向到（/path 或完整 URL）：',
     redirectHint: '保存即生效，不用重新部署；改来源路径会先删旧规则再写新规则。',
     clearOldCountConfirm: '将清除 {count} 条 180 天前无访问的记录，确定？', noOldRecords: '没有 180 天前的记录',
+    // 媒体库
+    media: '媒体库', mediaUpload: '上传图片', mediaSearch: '搜索文件名', mediaEmpty: '还没有图片，先上传一张',
+    mediaDeleteConfirm: '确定删除这张图片？删除后无法恢复。', mediaRefs: '图片仍被以下内容引用，删前请先解除引用：',
+    mediaForceDelete: '仍要强制删除', mediaDeleted: '图片已删除', mediaPick: '从媒体库选', mediaPickTitle: '选择图片',
+    mediaNoConfig: '该项目没有配置 uploadDir，不能管理媒体库', mediaSelected: '已选择：{url}',
+    // 用户与修订
+    users: '用户', userNew: '新建用户', userName: '用户名', userPassword: '密码（新建必填，编辑留空不改）',
+    userRole: '角色', roleAdmin: '管理员', roleEditor: '编辑', userHint: 'admin 全权；editor 不能进站点信息 / 外观 / 工具 / 联盟 / 内容类型 / 跳转规则，也不能删媒体。',
+    userDenied: '当前角色没有权限', history: '历史', historyEmpty: '还没有历史版本', historyRestore: '恢复此版本',
+    historyRestoreConfirm: '确定恢复这个版本？恢复前会先保存当前版本。', historyDiff: '行级对比', historyLoadFail: '读取历史失败：',
+    auditSaved: '已写入操作日志',
   },
   en: {
     brand: 'Intence', project: 'Project', currentProject: 'Qingsong B2C',
@@ -167,8 +183,9 @@ const I18N = {
     selectCategory: 'Select a category…', searchCategory: 'Type to filter categories…', noCategoryMatch: 'No match',
     selectedCategories: 'Selected extra categories', removeCategory: 'Remove',
     keywords: 'Keywords (comma separated)', author: 'Author', seoTitle: 'SEO title (optional)',
+    canonical: 'Custom canonical (optional)', canonicalHint: 'Full URL; leave blank to use the default article URL', noindex: 'noindex (emits noindex,follow)',
     sidebar: 'Show sidebar', draftFlag: 'Save as draft (no front-end page)',
-    status: 'Status', statePublished: 'Published', stateDraft: 'Draft', stateLocal: 'Local',
+    status: 'Status', statePublished: 'Published', stateDraft: 'Draft', stateLocal: 'Local', stateScheduled: 'Scheduled',
     hasDraft: 'Has draft', noArticles: 'No articles', genSlug: 'Generate from title',
     modeLocalHint: 'Local mode: save writes the md file directly, front-end updates instantly.',
     modeGithubHint: 'Online mode: save draft then publish to GitHub, live in ~2-4 min.',
@@ -282,12 +299,23 @@ const I18N = {
     toRedirect: 'Make redirect', redirectPrompt: 'Redirect {path} to (/path or full URL):',
     redirectHint: 'Changes take effect immediately, no redeploy needed; changing the from path removes the old rule first.',
     clearOldCountConfirm: 'Clear {count} records with no visits in the last 180 days?', noOldRecords: 'No records older than 180 days',
+    // Media library
+    media: 'Media', mediaUpload: 'Upload images', mediaSearch: 'Search file name', mediaEmpty: 'No images yet — upload one first',
+    mediaDeleteConfirm: 'Delete this image? This cannot be undone.', mediaRefs: 'This image is still referenced by:',
+    mediaForceDelete: 'Delete anyway', mediaDeleted: 'Image deleted', mediaPick: 'Pick from media', mediaPickTitle: 'Choose an image',
+    mediaNoConfig: 'This project has no uploadDir configured', mediaSelected: 'Selected: {url}',
+    // Users & revisions
+    users: 'Users', userNew: 'New user', userName: 'Username', userPassword: 'Password (required on create, blank to keep)',
+    userRole: 'Role', roleAdmin: 'Admin', roleEditor: 'Editor', userHint: 'Admins can do everything; editors cannot access site info / appearance / tools / affiliate / content types / redirects and cannot delete media.',
+    userDenied: 'Your role has no access to this page', history: 'History', historyEmpty: 'No revisions yet', historyRestore: 'Restore this version',
+    historyRestoreConfirm: 'Restore this version? The current version will be saved first.', historyDiff: 'Line diff', historyLoadFail: 'Failed to load history: ',
+    auditSaved: 'Written to the audit log',
   },
 };
 
 let lang = localStorage.getItem('intence-lang') === 'en' ? 'en' : 'zh';
 let manifest = { items: [] };
-let session = { authRequired: false, authenticated: true, projects: [], defaultProject: '' };
+let session = { authRequired: false, authenticated: true, projects: [], defaultProject: '', user: null };
 let currentProject = localStorage.getItem('intence-project') || '';
 let currentProjectInfo = null;
 let activeSlug = null;
@@ -311,8 +339,8 @@ function t(key, vars) {
 function pick(obj, enKey, zhKey) { return lang === 'en' ? (obj[enKey] || obj[zhKey]) : obj[zhKey]; }
 function kindLabel(kind) {
   const map = lang === 'en'
-    ? { json: 'JSON', md: 'MD', 'json-list': 'List', 'json-tree': 'Tree' }
-    : { json: 'JSON', md: 'MD', 'json-list': '列表', 'json-tree': '树' };
+    ? { json: 'JSON', md: 'MD', 'json-list': 'List', 'json-tree': 'Tree', media: 'MEDIA' }
+    : { json: 'JSON', md: 'MD', 'json-list': '列表', 'json-tree': '树', media: '媒体' };
   return map[kind] || String(kind).toUpperCase();
 }
 function esc(s) {
@@ -414,6 +442,7 @@ function applyStaticI18n() {
   document.querySelectorAll('.lang-btn').forEach((b) => b.classList.toggle('active', b.dataset.lang === lang));
   document.getElementById('login-title').textContent = t('login');
   document.getElementById('login-hint').textContent = t('loginHint');
+  document.getElementById('login-username').placeholder = t('userName');
   document.getElementById('login-password').placeholder = t('password');
   document.getElementById('login-submit').textContent = t('login');
   if (currentProjectInfo) {
@@ -455,10 +484,12 @@ async function doLogin(e) {
   const password = document.getElementById('login-password').value;
   const res = await fetch('/api/login', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ password }),
+    body: JSON.stringify({ username: document.getElementById('login-username')?.value || 'admin', password }),
   });
   if (res.ok) {
+    session.user = (await res.json().catch(() => ({}))).user || null;
     session.authenticated = true;
+    elLogout.hidden = false;
     elOverlay.hidden = true;
     bootData();
   } else {
@@ -468,6 +499,7 @@ async function doLogin(e) {
 async function doLogout() {
   await fetch('/api/logout', { method: 'POST' });
   session.authenticated = false;
+  session.user = null;
   elPanel.hidden = true;
   elWelcome.hidden = false;
   elNav.innerHTML = '';
@@ -477,7 +509,8 @@ async function doLogout() {
 // ---------------- 菜单 ----------------
 
 function renderNav() {
-  const items = manifest.items.filter((x) => x.enabled);
+  const isEditor = session.user?.role === 'editor';
+  const items = manifest.items.filter((x) => x.enabled && !(isEditor && EDITOR_DENIED.has(x.slug)));
   const groups = new Map();
   for (const item of items) {
     const group = lang === 'en' ? (item.groupEn || item.group) : item.group;
@@ -561,9 +594,14 @@ async function api(url, options = {}) {
 
 async function loadEditor(item) {
   const box = document.getElementById('editor');
+  if (session.user?.role === 'editor' && EDITOR_DENIED.has(item.slug)) {
+    box.innerHTML = `<div class="hint error">${esc(t('userDenied'))}</div>`;
+    return;
+  }
   try {
     switch (item.slug) {
       case 'content-articles': return renderArticles(box, await api('/api/admin/articles'));
+      case 'content-media': return renderMedia(box);
       case 'content-types': return renderContentTypes(box);
       case 'content-deals': return renderDeals(box, await api('/api/admin/deals'));
       case 'content-affiliate': return renderTabs(box, item);
@@ -577,6 +615,7 @@ async function loadEditor(item) {
       case 'appearance-blocks': return renderBlocks(box, await api('/api/admin/blocks'));
       case 'content-comments': return renderComments(box, await api('/api/admin/comments'));
       case 'system-redirects': return renderRedirects(box, await api('/api/admin/redirects'));
+      case 'system-users': return renderUsers(box, await api('/api/admin/users'));
       case 'system-notfounds': return renderNotFounds(box, await api('/api/admin/notfounds'));
       default: box.innerHTML = `<div class="empty">${t('notConnected')}</div>`;
     }
@@ -585,6 +624,275 @@ async function loadEditor(item) {
     const msg = e.status === 404 ? t('apiNotFound') : e.message;
     box.innerHTML = `<div class="hint error">${esc(msg)}</div>`;
   }
+}
+
+// ---------------- 媒体库（上传目录的图片列表 / 上传 / 引用检查 / 选图器） ----------------
+
+async function renderMedia(box) {
+  let query = '', page = 1, size = 30, total = 0, items = [];
+  const sizes = [30, 50, 100];
+  async function load() {
+    const d = await api(`/api/admin/media?offset=${(page - 1) * size}&limit=${size}&q=${encodeURIComponent(query)}`);
+    items = d.items || []; total = d.total || 0;
+  }
+  function draw() {
+    const pages = Math.max(1, Math.ceil(total / size));
+    page = Math.min(Math.max(1, page), pages);
+    box.innerHTML = `
+      <div class="toolbar">
+        <input class="search" id="media-search" placeholder="${t('mediaSearch')}" value="${esc(query)}" />
+        <button class="btn-mini primary" id="media-upload">+ ${t('mediaUpload')}</button>
+        <input type="file" id="media-file" accept="image/*" multiple style="display:none" />
+        <span class="count">${total}</span>
+      </div>
+      <div class="hint">${esc(t('selectHint'))}</div>
+      ${items.length ? `<div class="media-grid">${items.map((x) => `
+        <div class="media-tile" data-url="${esc(x.url)}">
+          <div class="media-thumb"><img src="${esc(x.url)}" alt="${esc(x.name)}" loading="lazy" /></div>
+          <div class="media-name" title="${esc(x.name)}">${esc(x.name)}</div>
+          <div class="media-meta">${(x.bytes / 1024).toFixed(1)} KB · ${esc(String(x.mtime).slice(0, 10))}</div>
+          <button class="btn-mini danger media-del" data-url="${esc(x.url)}">${t('delete')}</button>
+        </div>`).join('')}</div>` : `<div class="empty">${t(query ? 'noCategoryMatch' : 'mediaEmpty')}</div>`}
+      <div class="pager">
+        <span class="pager-info">${total} · ${page}/${pages}</span>
+        <button class="btn-mini" data-mp="${page - 1}" ${page <= 1 ? 'disabled' : ''}>${t('prevPage')}</button>
+        <button class="btn-mini" data-mp="${page + 1}" ${page >= pages ? 'disabled' : ''}>${t('nextPage')}</button>
+        <label class="pager-size">${t('perPage')}<select id="media-size">${sizes.map((n) => `<option value="${n}" ${n === size ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+      </div>`;
+    const search = box.querySelector('#media-search');
+    search.addEventListener('input', async () => {
+      query = search.value; page = 1; const pos = search.selectionStart;
+      await load(); draw();
+      const s2 = box.querySelector('#media-search'); s2.focus(); s2.setSelectionRange(pos, pos);
+    });
+    box.querySelector('#media-upload').addEventListener('click', () => box.querySelector('#media-file').click());
+    box.querySelector('#media-file').addEventListener('change', async (e) => {
+      const files = [...(e.target.files || [])].filter((f) => f.type.startsWith('image/'));
+      e.target.value = '';
+      if (!files.length) return;
+      const prepared = [];
+      for (const f of files) {
+        try { prepared.push({ name: f.name, data: await artCompress(f) }); }
+        catch (err) { setSaveState(t('compressFail', { name: f.name, msg: err.message }), 'err'); return; }
+      }
+      try {
+        setSaveState(t('saving'), '');
+        await api('/api/admin/media/upload', { method: 'POST', body: JSON.stringify({ images: prepared }) });
+        setSaveState(t('saved'), 'ok'); await load(); draw();
+      } catch (err) { setSaveState(err.message, 'err'); }
+    });
+    box.querySelectorAll('[data-mp]').forEach((b) => b.addEventListener('click', async () => {
+      page = Number(b.dataset.mp); await load(); draw();
+    }));
+    box.querySelector('#media-size').addEventListener('change', async (e) => {
+      size = Number(e.target.value) || 30; page = 1; await load(); draw();
+    });
+    box.querySelectorAll('.media-del').forEach((b) => b.addEventListener('click', async () => {
+      const url = b.dataset.url;
+      if (!confirm(t('mediaDeleteConfirm'))) return;
+      async function del(force) {
+        try {
+          const r = await api('/api/admin/media', { method: 'DELETE', body: JSON.stringify({ url, force }) });
+          if (r.removed) setSaveState(t('mediaDeleted'), 'ok');
+          await load(); draw();
+        } catch (err) {
+          if (err.status === 409 && !force) {
+            const list = (err.data?.refs || err.refs || []).map((x) => `· ${x.type} / ${x.title} (${x.slug})`).join('\n');
+            if (confirm(`${t('mediaRefs')}\n${list}\n\n${t('mediaForceDelete')}?`)) return del(true);
+          }
+          setSaveState(err.message, 'err');
+        }
+      }
+      await del(false);
+    }));
+  }
+  await load(); draw();
+}
+
+/** 弹窗选图：搜索 + 分页 + 缩略图，选中回填 URL */
+function openMediaPicker(onPick) {
+  const overlay = document.createElement('div');
+  overlay.className = 'modal-overlay';
+  overlay.innerHTML = `<div class="modal media-modal">
+    <div class="modal-head"><strong>${t('mediaPickTitle')}</strong><button class="btn-mini" data-mclose>✕</button></div>
+    <div class="toolbar"><input class="search" data-mq placeholder="${t('mediaSearch')}" /><span class="count" data-mcount></span></div>
+    <div class="media-modal-body" data-mbody><div class="empty">${t('loading')}</div></div>
+    <div class="pager" data-mpager></div>
+  </div>`;
+  document.body.appendChild(overlay);
+  const body = overlay.querySelector('[data-mbody]');
+  let q = '', page = 1, size = 30, total = 0;
+  async function draw() {
+    const d = await api(`/api/admin/media?offset=${(page - 1) * size}&limit=${size}&q=${encodeURIComponent(q)}`);
+    total = d.total || 0;
+    const pages = Math.max(1, Math.ceil(total / size));
+    page = Math.min(Math.max(1, page), pages);
+    overlay.querySelector('[data-mcount]').textContent = String(total);
+    body.innerHTML = (d.items || []).length
+      ? `<div class="media-grid">${d.items.map((x) => `<button class="media-tile pick" data-url="${esc(x.url)}" data-name="${esc(x.name)}">
+          <span class="media-thumb"><img src="${esc(x.url)}" alt="${esc(x.name)}" loading="lazy" /></span>
+          <span class="media-name">${esc(x.name)}</span></button>`).join('')}</div>`
+      : `<div class="empty">${t('mediaEmpty')}</div>`;
+    body.querySelectorAll('[data-url]').forEach((b) => b.addEventListener('click', () => {
+      onPick(b.dataset.url, b.dataset.name);
+      close();
+    }));
+    overlay.querySelector('[data-mpager]').innerHTML = `<button class="btn-mini" data-go="${page - 1}" ${page <= 1 ? 'disabled' : ''}>${t('prevPage')}</button>
+      <span class="pager-info">${page}/${pages}</span>
+      <button class="btn-mini" data-go="${page + 1}" ${page >= pages ? 'disabled' : ''}>${t('nextPage')}</button>`;
+    overlay.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => { page = Number(b.dataset.go); draw(); }));
+  }
+  const input = overlay.querySelector('[data-mq]');
+  let timer;
+  input.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => { q = input.value; page = 1; draw(); }, 200);
+  });
+  function close() { overlay.remove(); document.removeEventListener('keydown', onKey); }
+  function onKey(e) { if (e.key === 'Escape') close(); }
+  overlay.querySelector('[data-mclose]').addEventListener('click', close);
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+  document.addEventListener('keydown', onKey);
+  draw().catch((e) => { body.innerHTML = `<div class="hint error">${esc(e.message)}</div>`; });
+}
+
+/** 给一组 input 挂「从媒体库选」按钮；用 data-media-input 标记，不依赖具体编辑器 */
+function bindMediaPickers(root) {
+  root.querySelectorAll('[data-media-input]').forEach((input) => {
+    if (input.parentElement.querySelector('.media-pick-btn')) return;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn-mini media-pick-btn';
+    btn.textContent = t('mediaPick');
+    btn.addEventListener('click', () => openMediaPicker((url) => {
+      input.value = url;
+      dirty = true;
+      setSaveState(t('mediaSelected', { url }), 'ok');
+    }));
+    input.insertAdjacentElement('afterend', btn);
+  });
+}
+
+// ---------------- 用户管理（admin only） ----------------
+
+async function renderUsers(box, data) {
+  let rows = (data.users || []).slice();
+  let editing = null;
+  const roleName = (r) => t(r === 'admin' ? 'roleAdmin' : 'roleEditor');
+  function drawList() {
+    box.innerHTML = `
+      <div class="toolbar"><button class="btn-mini primary" id="user-add">+ ${t('userNew')}</button>
+        <span class="count">${rows.length}</span></div>
+      <div class="hint">${esc(t('userHint'))}</div>
+      <div class="card"><table class="data-table"><thead><tr>
+        <th>${t('userName')}</th><th>${t('userRole')}</th><th>${t('date')}</th><th>${t('actions')}</th>
+      </tr></thead><tbody>${rows.map((u, i) => `<tr>
+        <td>${avatarHtml(u.username)}<span class="row-name" style="display:inline">${esc(u.username)}</span></td>
+        <td>${roleName(u.role)}</td><td class="sub">${esc(String(u.createdAt || '').slice(0, 10))}</td>
+        <td class="nowrap"><button class="btn-mini" data-ue="${i}">${t('edit')}</button>
+          <button class="btn-mini danger" data-ud="${i}">${t('delete')}</button></td>
+      </tr>`).join('')}</tbody></table></div>`;
+    box.querySelector('#user-add').addEventListener('click', () => { editing = { username: '', password: '', role: 'editor' }; drawEditor(); });
+    box.querySelectorAll('[data-ue]').forEach((b) => b.addEventListener('click', () => {
+      editing = { ...rows[Number(b.dataset.ue)], password: '' }; drawEditor();
+    }));
+    box.querySelectorAll('[data-ud]').forEach((b) => b.addEventListener('click', async () => {
+      const u = rows[Number(b.dataset.ud)];
+      if (!confirm(`${t('delete')} ${u.username}?`)) return;
+      try {
+        const r = await api('/api/admin/users', { method: 'DELETE', body: JSON.stringify({ username: u.username }) });
+        rows = r.users || rows.filter((x) => x.username !== u.username);
+        setSaveState(t('saved'), 'ok'); drawList();
+      } catch (e) { setSaveState(e.message, 'err'); }
+    }));
+  }
+  function drawEditor() {
+    const u = editing;
+    box.innerHTML = `
+      <div class="detail-head"><button class="btn-mini" id="user-back">← ${t('backList')}</button>
+        <h2>${u.username ? t('edit') + ' · ' + esc(u.username) : t('userNew')}</h2><span class="spacer"></span>
+        <button class="btn primary" id="user-save">${t('save')}</button></div>
+      <div class="card art-fields" style="max-width:520px;margin-top:16px">
+        <div class="art-field"><label>${t('userName')}</label><input id="u-name" value="${esc(u.username)}" ${u.username ? 'readonly' : ''} /></div>
+        <div class="art-field"><label>${t('userPassword')}</label><input type="password" id="u-pass" value="" /></div>
+        <div class="art-field"><label>${t('userRole')}</label><select id="u-role">
+          <option value="admin" ${u.role === 'admin' ? 'selected' : ''}>${t('roleAdmin')}</option>
+          <option value="editor" ${u.role === 'editor' ? 'selected' : ''}>${t('roleEditor')}</option></select></div>
+        <div class="form-actions"><button class="btn primary" id="u-save2">${t('save')}</button></div>
+      </div>`;
+    const save = async () => {
+      const payload = { username: document.getElementById('u-name').value.trim(),
+        password: document.getElementById('u-pass').value, role: document.getElementById('u-role').value };
+      try {
+        await api('/api/admin/users', { method: editing.username ? 'PUT' : 'POST', body: JSON.stringify({ user: payload }) });
+        rows = (await api('/api/admin/users')).users || [];
+        editing = null; setSaveState(t('saved'), 'ok'); drawList();
+      } catch (e) { setSaveState(e.message, 'err'); }
+    };
+    box.querySelector('#user-back').addEventListener('click', drawList);
+    box.querySelector('#user-save').addEventListener('click', save);
+    box.querySelector('#u-save2').addEventListener('click', save);
+  }
+  drawList();
+}
+
+// ---------------- 历史版本：列表 / 行级 diff / 回滚 ----------------
+
+function lineDiff(a, b) {
+  const x = String(a ?? '').split('\n'), y = String(b ?? '').split('\n');
+  let head = 0;
+  while (head < x.length && head < y.length && x[head] === y[head]) head++;
+  let tail = 0;
+  while (tail < x.length - head && tail < y.length - head && x[x.length - 1 - tail] === y[y.length - 1 - tail]) tail++;
+  const out = [];
+  for (let i = 0; i < head; i++) out.push('  ' + x[i]);
+  for (let i = head; i < x.length - tail; i++) out.push('- ' + x[i]);
+  for (let i = head; i < y.length - tail; i++) out.push('+ ' + y[i]);
+  for (let i = x.length - tail; i < x.length; i++) out.push('  ' + x[i]);
+  return out.join('\n');
+}
+
+async function openHistory({ type, slug, currentText = '', onRestored }) {
+  if (!slug) { setSaveState(t('slugRequired'), 'err'); return; }
+  const overlay = document.createElement('div');
+  overlay.className = 'modal-overlay';
+  overlay.innerHTML = `<div class="modal history-modal">
+    <div class="modal-head"><strong>${t('history')} · ${esc(slug)}</strong><button class="btn-mini" data-hclose>✕</button></div>
+    <div class="history-body"><div class="history-list" data-hlist>${t('loading')}</div><div class="history-doc" data-hdoc></div></div>
+  </div>`;
+  document.body.appendChild(overlay);
+  const listEl = overlay.querySelector('[data-hlist]');
+  const docEl = overlay.querySelector('[data-hdoc]');
+  function close() { overlay.remove(); document.removeEventListener('keydown', onKey); }
+  function onKey(e) { if (e.key === 'Escape') close(); }
+  overlay.querySelector('[data-hclose]').addEventListener('click', close);
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+  document.addEventListener('keydown', onKey);
+  try {
+    const data = await api(`/api/admin/revisions?type=${encodeURIComponent(type)}&slug=${encodeURIComponent(slug)}`);
+    const revs = data.revisions || [];
+    listEl.innerHTML = revs.length
+      ? revs.map((r) => `<button class="history-item" data-id="${esc(r.id)}">${esc(r.id.slice(0, 19).replace('T', ' '))}<span>${r.bytes} B</span></button>`).join('')
+      : `<div class="empty small">${t('historyEmpty')}</div>`;
+    listEl.querySelectorAll('[data-id]').forEach((b) => b.addEventListener('click', async () => {
+      listEl.querySelectorAll('.history-item').forEach((x) => x.classList.toggle('active', x === b));
+      try {
+        const r = await api(`/api/admin/revisions/revision?type=${encodeURIComponent(type)}&slug=${encodeURIComponent(slug)}&id=${encodeURIComponent(b.dataset.id)}`);
+        const title = esc(r.id.slice(0, 19).replace('T', ' '));
+        docEl.innerHTML = `<div class="toolbar"><strong>${title}</strong><button class="btn-mini primary" id="h-restore">${t('historyRestore')}</button></div>
+          <div class="section-title">${t('historyDiff')}</div><pre class="diff">${esc(lineDiff(currentText, r.content))}</pre>
+          <div class="section-title">${t('source')}</div><pre class="diff">${esc(r.content)}</pre>`;
+        docEl.querySelector('#h-restore').addEventListener('click', async () => {
+          if (!confirm(t('historyRestoreConfirm'))) return;
+          try {
+            await api('/api/admin/revisions/restore', { method: 'POST',
+              body: JSON.stringify({ type, slug, id: r.id }) });
+            close(); setSaveState(t('saved'), 'ok'); onRestored?.();
+          } catch (e) { setSaveState(e.message, 'err'); }
+        });
+      } catch (e) { docEl.innerHTML = `<div class="hint error">${esc(e.message)}</div>`; }
+    }));
+  } catch (e) { listEl.innerHTML = `<div class="hint error">${esc(t('historyLoadFail') + e.message)}</div>`; }
 }
 
 // ---------------- 文章 ----------------
@@ -625,7 +933,7 @@ function artParse(md) {
   return { data, body: text.slice(m[0].length) };
 }
 function artMakeMd(data, body) {
-  const order = ['title', 'description', 'pubDate', 'updatedDate', 'category', 'categories', 'tags', 'keywords', 'seoTitle', 'image', 'author', 'sidebar', 'draft'];
+  const order = ['title', 'description', 'pubDate', 'updatedDate', 'category', 'categories', 'tags', 'keywords', 'seoTitle', 'noindex', 'canonical', 'image', 'author', 'sidebar', 'draft'];
   const lines = [];
   for (const k of order) {
     if (!(k in data) || data[k] === undefined) continue;
@@ -938,7 +1246,7 @@ async function renderArticles(box, data) {
           <td><code>${esc(a.slug)}</code></td>
           <td>${esc(a.category || '')}</td>
           <td class="nowrap">${esc(String(a.pubDate || '').slice(0, 10))}</td>
-          <td>${a.source === 'repo' ? `<span class="badge">${t('statePublished')}</span>` : `<span class="status status-pending">${t('stateDraft')}</span>`}${a.hasDraft ? ' <span class="badge">' + t('hasDraft') + '</span>' : ''}</td>
+          <td>${a.scheduled ? `<span class="badge badge-scheduled">${t('stateScheduled')}</span> ` : ''}${a.source === 'repo' ? `<span class="badge">${t('statePublished')}</span>` : `<span class="status status-pending">${t('stateDraft')}</span>`}${a.hasDraft ? ' <span class="badge">' + t('hasDraft') + '</span>' : ''}</td>
           <td class="nowrap actions">
             <button class="btn-mini" data-act="edit">${t('edit')}</button>
             <button class="btn-mini danger" data-act="del">${t('delete')}</button>
@@ -998,6 +1306,7 @@ async function renderArticles(box, data) {
       <div class="art-head">
         <button class="btn-mini" id="art-back">← ${t('backList')}</button>
         <button class="btn-mini" id="art-import-md">${t('importMd')}</button>
+        <button class="btn-mini" id="art-history">${t('history')}</button>
         <input type="file" id="art-import-file" accept=".md,.markdown,.txt" style="display:none" />
         <span class="spacer"></span>
         ${isLocal ? '' : `<button class="btn-mini" id="art-publish">${ART_CURRENT.draft?.publishedAt ? t('update') : t('publish')}</button>`}
@@ -1009,7 +1318,7 @@ async function renderArticles(box, data) {
             <div class="art-field"><label>${t('articleTitle')}</label><input id="a-title" value="${esc(d.title || '')}" /></div>
             <div class="art-field"><label>${t('articleSlug')}</label><div class="slug-row"><input id="a-slug" value="${esc(ART_CURRENT.slug)}" /><button class="btn-mini" id="a-gen">${t('slugHint')}</button></div></div>
             <div class="art-field"><label>${t('description')}</label><textarea id="a-desc" rows="3">${esc(d.description || '')}</textarea></div>
-            <div class="art-field"><label>${t('image')}</label><div class="image-row"><input id="a-image" value="${esc(d.image || '')}" />${canUpload ? `<button class="btn-mini" id="a-cover-btn">${t('uploadCover')}</button><input type="file" id="a-cover-file" accept="image/*" style="display:none" />` : ''}</div></div>
+            <div class="art-field"><label>${t('image')}</label><div class="image-row"><input id="a-image" data-media-input value="${esc(d.image || '')}" />${canUpload ? `<button class="btn-mini" id="a-cover-btn">${t('uploadCover')}</button><input type="file" id="a-cover-file" accept="image/*" style="display:none" />` : ''}</div></div>
           </div>
           <div class="card art-body-card">
             <div class="art-body-head">
@@ -1017,7 +1326,7 @@ async function renderArticles(box, data) {
                 <button class="chip ${ART_MODE === 'preview' ? 'active' : ''}" data-mode="preview">${t('preview')}</button>
                 <button class="chip ${ART_MODE === 'source' ? 'active' : ''}" data-mode="source">${t('source')}</button>
               </div>
-              ${canUpload ? `<span class="upload-info" id="art-upload-info"></span><button class="btn-mini" id="art-img-btn">${t('insertImage')}</button><input type="file" id="art-images" multiple accept="image/*" style="display:none" />` : ''}
+              ${canUpload ? `<span class="upload-info" id="art-upload-info"></span><button class="btn-mini" id="art-media-btn">${t('mediaPick')}</button><button class="btn-mini" id="art-img-btn">${t('insertImage')}</button><input type="file" id="art-images" multiple accept="image/*" style="display:none" />` : ''}
             </div>
             <textarea id="a-body" class="art-body-input" style="display:${ART_MODE === 'source' ? 'block' : 'none'}" spellcheck="false" placeholder="${t('bodyPlaceholder')}">${esc(ART_CURRENT.body)}</textarea>
             <div id="a-preview" class="art-preview" style="display:${ART_MODE === 'preview' ? 'block' : 'none'}"></div>
@@ -1059,8 +1368,11 @@ async function renderArticles(box, data) {
               })()}</select>
             </div>
             <div class="art-field"><label>${t('seoTitle')}</label><input id="a-seotitle" value="${esc(d.seoTitle || '')}" /></div>
+            <div class="art-field"><label>${t('canonical')}</label><input id="a-canonical" value="${esc(d.canonical || '')}" />
+              <div class="field-hint">${esc(t('canonicalHint'))}</div></div>
             <div class="art-checks">
               <label><input type="checkbox" id="a-sidebar" ${d.sidebar !== false ? 'checked' : ''} /> ${t('sidebar')}</label>
+              <label><input type="checkbox" id="a-noindex" ${d.noindex === true ? 'checked' : ''} /> ${t('noindex')}</label>
               <label><input type="checkbox" id="a-draft" ${d.draft === true ? 'checked' : ''} /> ${t('draftFlag')}</label>
             </div>
           </div>
@@ -1161,22 +1473,35 @@ async function renderArticles(box, data) {
     }));
     document.getElementById('a-body').addEventListener('input', () => { if (ART_MODE === 'preview') artRefreshPreview(); });
     document.getElementById('art-save').addEventListener('click', doSave);
+    document.getElementById('art-history').addEventListener('click', () => {
+      const slug = document.getElementById('a-slug').value.trim();
+      openHistory({ type: 'articles', slug, currentText: collectMd(), onRestored: () => openEditor(slug) });
+    });
     const pub = document.getElementById('art-publish');
     if (pub) pub.addEventListener('click', doPublish);
     artRefreshPreview();
 
-    // ---- 图片上传 / 导入 MD ----
+    // -      artRefreshPreview();
+      bindMediaPickers(box);
+      const mediaBtn = document.getElementById('art-media-btn');
+      if (mediaBtn) mediaBtn.addEventListener('click', () => openMediaPicker((url, name) => {
+        artInsertText(`![${name}](${url})`);
+        dirty = true;
+      }));
+
+      // ---- 图片上传 / 导入 MD ----
 
     /** 把解析出的 frontmatter 字段填进表单，body 换成解析出的正文 */
     function artApplyData(data, body) {
       const dd = ART_CURRENT.data;
-      for (const k of ['title', 'description', 'pubDate', 'updatedDate', 'category', 'keywords', 'author', 'seoTitle', 'image']) {
+      for (const k of ['title', 'description', 'pubDate', 'updatedDate', 'category', 'keywords', 'author', 'seoTitle', 'canonical', 'image']) {
         if (data[k] !== undefined) dd[k] = data[k];
       }
       if (Array.isArray(data.categories)) dd.categories = data.categories;
       if (Array.isArray(data.tags)) dd.tags = data.tags;
       if (data.keywords && typeof data.keywords === 'string') dd.keywords = data.keywords.split(',').map((x) => x.trim()).filter(Boolean);
       if (data.sidebar !== undefined) dd.sidebar = Boolean(data.sidebar);
+      if (data.noindex !== undefined) dd.noindex = Boolean(data.noindex);
       if (data.draft !== undefined) dd.draft = Boolean(data.draft);
       if (body !== undefined) ART_CURRENT.body = body;
       dirty = true;
@@ -1256,6 +1581,7 @@ async function renderArticles(box, data) {
         keywords: split(document.getElementById('a-keywords').value),
         author: document.getElementById('a-author').value.trim(),
         sidebar: document.getElementById('a-sidebar').checked,
+        noindex: document.getElementById('a-noindex').checked,
         draft: document.getElementById('a-draft').checked,
       };
       const updated = document.getElementById('a-updated').value.trim();
@@ -1264,6 +1590,8 @@ async function renderArticles(box, data) {
       if (img) data.image = img;
       const seo = document.getElementById('a-seotitle').value.trim();
       if (seo) data.seoTitle = seo;
+      const canonical = document.getElementById('a-canonical').value.trim();
+      if (canonical) data.canonical = canonical;
       const body = document.getElementById('a-body').value;
       return artMakeMd(data, body);
     }
@@ -1629,6 +1957,7 @@ async function renderDeals(box, data) {
     box.innerHTML = `
       <div class="detail-head">
         <button class="btn-mini" id="deal-back">← ${t('backList')}</button>
+        ${editing.isNew ? '' : `<button class="btn-mini" id="deal-history">${t('history')}</button>`}
         <h2>${editing.isNew ? t('dealNew') : t('dealDetail')}</h2>
         <span class="badge">${esc(r.id || '')}</span>
         <span class="spacer"></span>
@@ -1653,7 +1982,15 @@ async function renderDeals(box, data) {
         </div>
       </div>`;
     box.querySelectorAll('[data-df]').forEach((inp) => inp.addEventListener('input', () => { r[inp.dataset.df] = inp.value; dirty = true; setSaveState(t('unsaved'), 'warn'); }));
+    const dealImage = box.querySelector('[data-df="image"]');
+    if (dealImage) { dealImage.dataset.mediaInput = '1'; bindMediaPickers(box); }
     box.querySelector('#deal-back').addEventListener('click', () => { if (dirty && !confirm(t('discardLeave'))) return; dirty = false; drawList(); });
+    const hist = box.querySelector('#deal-history');
+    if (hist) hist.addEventListener('click', () => {
+      openHistory({ type: 'deals', slug: r.id, currentText: JSON.stringify(r, null, 2), onRestored: async () => {
+        rows = (await api('/api/admin/deals')).deals.map((x) => ({ ...x })); editing = null; drawList();
+      } });
+    });
     const apply = async () => {
       if (!r.id.trim()) { setSaveState(t('idRequired', { name: r.title || '—' }), 'err'); return; }
       if (!r.title.trim()) { setSaveState(t('titleRequired', { id: r.id }), 'err'); return; }
@@ -1886,7 +2223,7 @@ async function renderTools(box, data) {
 // ---------------- 页面（src/content/pages/*.md） ----------------
 
 function pageMakeMd(data, body) {
-  const order = ['title', 'description', 'lead', 'template', 'crumb', 'path', 'component'];
+  const order = ['title', 'description', 'seoTitle', 'lead', 'template', 'crumb', 'path', 'component', 'image'];
   const keys = [...order.filter((k) => k in data), ...Object.keys(data).filter((k) => !order.includes(k) && k !== 'draft')];
   const lines = [];
   for (const key of keys) {
@@ -1958,13 +2295,14 @@ async function renderPages(box, data) {
     const d = current.data;
     const fields = [
       ['title', t('articleTitle')], ['slug', t('articleSlug')], ['description', t('description')],
-      ['lead', t('pageLead')], ['template', t('pageTemplate')], ['crumb', t('pageCrumb')],
-      ['path', t('pagePath')], ['component', t('pageComponent')],
+      ['seoTitle', t('seoTitle')], ['lead', t('pageLead')], ['template', t('pageTemplate')], ['crumb', t('pageCrumb')],
+      ['path', t('pagePath')], ['component', t('pageComponent')], ['image', t('image')],
     ];
     const sideFields = fields.filter(([key]) => key !== 'title');
     box.innerHTML = `
       <div class="art-head">
         <button class="btn-mini" id="page-back">← ${t('backList')}</button>
+        <button class="btn-mini" id="page-history">${t('history')}</button>
         <span class="badge">${esc(current.slug || t('newPage'))}</span>
         <span class="spacer"></span>
         <button class="btn primary" id="page-save">${t('save')}</button>
@@ -1986,7 +2324,7 @@ async function renderPages(box, data) {
           </div>
         </div>
         <aside class="art-side">
-          <div class="card art-fields">${sideFields.map(([key, label]) => `<div class="art-field"><label>${esc(label)}</label><input data-page="${key}" value="${esc(key === 'slug' ? current.slug : (d[key] || ''))}" /></div>`).join('')}</div>
+          <div class="card art-fields">${sideFields.map(([key, label]) => `<div class="art-field"><label>${esc(label)}</label><input data-page="${key}" ${key === 'image' ? 'data-media-input' : ''} value="${esc(key === 'slug' ? current.slug : (d[key] || ''))}" /></div>`).join('')}</div>
         </aside>
       </div>`;
     function drawBody() {
@@ -2000,6 +2338,7 @@ async function renderPages(box, data) {
     box.querySelectorAll('[data-page]').forEach((inp) => inp.addEventListener('input', () => {
       dirty = true; setSaveState(t('unsaved'), 'warn');
     }));
+    bindMediaPickers(box);
     box.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => {
       if (mode === 'source') current.body = document.getElementById('page-body').value;
       mode = b.dataset.mode;
@@ -2007,6 +2346,10 @@ async function renderPages(box, data) {
       drawBody();
     }));
     document.getElementById('page-back').addEventListener('click', () => { if (dirty && !confirm(t('discardLeave'))) return; dirty = false; drawList(); });
+    document.getElementById('page-history').addEventListener('click', () => {
+      const slug = current.slug;
+      openHistory({ type: 'pages', slug, currentText: pageMakeMd(current.data, current.body), onRestored: () => openEditor(slug) });
+    });
     document.getElementById('page-save').addEventListener('click', async () => {
       const vals = {};
       box.querySelectorAll('[data-page]').forEach((inp) => { vals[inp.dataset.page] = inp.value; });
@@ -2039,7 +2382,7 @@ async function renderSite(box, item, data) {
         ${(item.fields || []).map((f) => {
           const label = pick(f, 'labelEn', 'label');
           if (f.type === 'textarea') return `<div class="art-field"><label>${esc(label)}</label><textarea data-site="${esc(f.key)}" rows="4">${esc(values[f.key] || '')}</textarea></div>`;
-          return `<div class="art-field"><label>${esc(label)}</label><input data-site="${esc(f.key)}" value="${esc(values[f.key] || '')}" /></div>`;
+          return `<div class="art-field"><label>${esc(label)}</label><input data-site="${esc(f.key)}" ${/^(logo|favicon|image)$/i.test(f.key) ? 'data-media-input' : ''} value="${esc(values[f.key] || '')}" /></div>`;
         }).join('')}
       </div></div>
       <div class="toolbar" style="margin-top:14px"><button class="btn primary" id="site-save">${t('save')}</button></div>`;
@@ -2047,6 +2390,7 @@ async function renderSite(box, item, data) {
       values[inp.dataset.site] = inp.value;
       dirty = true; setSaveState(t('unsaved'), 'warn');
     }));
+    bindMediaPickers(box);
     document.getElementById('site-save').addEventListener('click', async () => {
       try {
         setSaveState(t('saving'), '');
@@ -2923,6 +3267,7 @@ async function renderProducts(box, data, fieldDefs) {
     box.innerHTML = `
       <div class="detail-head">
         <button class="btn-mini" id="prod-back">← ${t('backList')}</button>
+        ${editIndex < 0 ? '' : `<button class="btn-mini" id="prod-history">${t('history')}</button>`}
         <h2>${t('productDetail')}</h2>
         <span class="badge">${esc(r[nameKey] || r[slugKey] || t('add'))}</span>
         <span class="spacer"></span>
@@ -2943,8 +3288,8 @@ async function renderProducts(box, data, fieldDefs) {
             <div class="section-title">${t('productMain')}</div>
             <div class="art-fields">${fields.map((f) => `<div class="art-field"><label>${f.label}</label>
               ${Array.isArray(r[f.key])
-                ? `<input data-pk="${esc(f.key)}" value="${esc((r[f.key] || []).join(', '))}" />`
-                : `<input data-pk="${esc(f.key)}" value="${esc(r[f.key] ?? '')}" />`}
+                ? `<input data-pk="${esc(f.key)}" ${/^image(_url)?$/.test(f.key) ? 'data-media-input' : ''} value="${esc((r[f.key] || []).join(', '))}" />`
+                : `<input data-pk="${esc(f.key)}" ${/^image(_url)?$/.test(f.key) ? 'data-media-input' : ''} value="${esc(r[f.key] ?? '')}" />`}
               ${f.hint ? `<div class="field-hint">${f.hint}</div>` : ''}</div>`).join('')}
             ${has('_file') ? `<div class="art-field"><label>${t('productFile')}</label><input value="${esc(r._file)}" readonly /></div>` : ''}
             </div>
@@ -2952,6 +3297,14 @@ async function renderProducts(box, data, fieldDefs) {
           <div class="hint" style="margin-top:14px">${esc(t('productKeepHint'))}</div>
         </aside>
       </div>`;
+    bindMediaPickers(box);
+    const hist = box.querySelector('#prod-history');
+    if (hist) hist.addEventListener('click', () => {
+      const slug = String(r[slugKey] || '');
+      openHistory({ type: 'products', slug, currentText: JSON.stringify(r, null, 2), onRestored: async () => {
+        rows = (await api('/api/admin/products')).products.map((x) => ({ ...x })); editing = null; drawList();
+      } });
+    });
     box.querySelector('#prod-back').addEventListener('click', () => {
       if (dirty && !confirm(t('discardLeave'))) return;
       dirty = false; editing = null; drawList();
@@ -3415,6 +3768,7 @@ async function bootData() {
       currentProject = session.defaultProject || session.projects[0]?.id || '';
     }
     applyStaticI18n();
+    elLogout.hidden = !session.authRequired;
     if (session.authRequired && !session.authenticated) { showLogin(); return; }
     bootData();
   } catch (e) {
