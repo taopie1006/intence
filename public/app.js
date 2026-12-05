@@ -17,6 +17,11 @@ const I18N = {
     ovArticlesSub: '其中 {n} 篇已发布', ovScheduledSub: '等待自动发布', ovPagesSub: '静态页面',
     ovMediaSub: '上传目录图片', ovNoArticles: '还没有文章，从「文章」新建一篇。',
     connected: '已接入数据', notConnected: '未接入数据',
+    visits: '访客统计', visitors: '访客数', views: '浏览量', visitDays: '最近 30 天',
+    visitSources: '来源分类', visitReferrers: '来源站点', visitDirect: '直接访问',
+    visitSearch: '搜索引擎', visitSocial: '社交媒体', visitOther: '其他网站',
+    visitNoData: '还没有访客数据，前台页面加载后会自动记录。',
+    visitsHint: '数据来自前台页面埋点，只统计站点页面（不含后台）；访客按浏览器本地标识去重，属于近似值。',
     selectItem: '从左边选一项', selectHint: '已接通的数据类型可以在这里直接增删改，保存写回数据文件。',
     loading: '加载中…', save: '保存', saved: '已保存', saving: '保存中…',
     add: '新增', delete: '删除', edit: '编辑', cancel: '取消', confirm: '确认',
@@ -200,6 +205,11 @@ const I18N = {
     ovArticlesSub: '{n} published', ovScheduledSub: 'Waiting for scheduled publish', ovPagesSub: 'Static pages',
     ovMediaSub: 'Images in upload dir', ovNoArticles: 'No articles yet — create one from Articles.',
     connected: 'Connected', notConnected: 'Not connected',
+    visits: 'Visitor stats', visitors: 'Visitors', views: 'Pageviews', visitDays: 'Last 30 days',
+    visitSources: 'Source types', visitReferrers: 'Referring sites', visitDirect: 'Direct',
+    visitSearch: 'Search engines', visitSocial: 'Social media', visitOther: 'Other sites',
+    visitNoData: 'No visits yet — data is recorded when a front-end page loads.',
+    visitsHint: 'Collected from front-end pageviews only (the admin panel is excluded). Visitors are deduplicated by a browser-local id, so numbers are approximate.',
     selectItem: 'Pick an item', selectHint: 'Connected data types can be edited here and saved back to the data file.',
     loading: 'Loading…', save: 'Save', saved: 'Saved', saving: 'Saving…',
     add: 'Add', delete: 'Delete', edit: 'Edit', cancel: 'Cancel', confirm: 'Confirm',
@@ -754,7 +764,7 @@ function showItem(item) {
 }
 
 /** 概览：统计卡 + 最近文章 + 快捷入口（默认落地页） */
-async function renderOverview() {
+async function renderOverview(preloaded) {
   activeSlug = null;
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
   elNav.querySelectorAll('.nav-item').forEach((b) => b.classList.remove('active'));
@@ -770,7 +780,7 @@ async function renderOverview() {
       <div class="card"><h2>${esc(t('quickEntry'))}</h2><div class="quick-grid" id="ov-quick"></div></div>
     </div>`;
   try {
-    const d = await api('/api/admin/overview');
+    const d = preloaded || await api('/api/admin/overview');
     const c = d.counts || {};
     const stat = (k, v, sub) => `<div class="stat"><span class="stat-k">${esc(t(k))}</span><span class="stat-n">${esc(v)}</span><span class="stat-sub">${esc(sub)}</span></div>`;
     document.getElementById('ov-stats').innerHTML = [
@@ -857,7 +867,14 @@ async function loadEditor(item) {
   }
   try {
     switch (item.slug) {
-      case 'content-articles': return renderArticles(box, await api('/api/admin/articles'));
+      case 'content-articles': {
+        // 列表与项目信息并行取，列表先渲染；编辑器要用的类目/作者不在这里等
+        const [list, project] = await Promise.all([
+          api('/api/admin/articles'),
+          api('/api/project').catch(() => null),
+        ]);
+        return renderArticles(box, list, project);
+      }
       case 'content-media': return renderMedia(box);
       case 'content-types': return renderContentTypes(box);
       case 'content-deals': return renderDeals(box, await api('/api/admin/deals'));
@@ -873,6 +890,7 @@ async function loadEditor(item) {
       case 'system-redirects': return renderRedirects(box, await api('/api/admin/redirects'));
       case 'system-users': return renderUsers(box, await api('/api/admin/users'));
       case 'system-notfounds': return renderNotFounds(box, await api('/api/admin/notfounds'));
+      case 'system-visits': return renderVisits(box, await api('/api/admin/visits'));
       default: box.innerHTML = `<div class="empty">${t('notConnected')}</div>`;
     }
   } catch (e) {
@@ -1454,10 +1472,10 @@ async function getAuthorNames() {
 }
 
 
-async function renderArticles(box, data) {
+async function renderArticles(box, data, projectInfoArg) {
   let articles = data.articles.slice();
   let query = '';
-  const projectInfo = await api('/api/project');
+  const projectInfo = projectInfoArg || { siteUrl: '', uploadDir: '', articles: { mode: 'github' } };
   const mode = projectInfo.articles?.mode || 'github';
   const isLocal = mode === 'local';
   /** 已发布文章才有前台页面：站点 URL + slug/ */
@@ -1466,9 +1484,19 @@ async function renderArticles(box, data) {
     try { return new URL(encodeURIComponent(a.slug) + '/', String(projectInfo.siteUrl).replace(/\/?$/, '/')).href; }
     catch { return ''; }
   };
+  // 类目/作者只在编辑器里用：列表不等待它们，打开文章时再并行加载
   let taxonomy = { categories: [], tags: [] };
-  try { taxonomy = await api('/api/taxonomy'); } catch { /* 没配类目也能用，退化成自由输入 */ }
-  const authorList = await getAuthorNames();
+  let authorList = [];
+  let editorDepsP = null;
+  function ensureEditorDeps() {
+    if (!editorDepsP) {
+      editorDepsP = Promise.all([
+        api('/api/taxonomy').then((x) => { taxonomy = x || { categories: [], tags: [] }; }).catch(() => {}),
+        getAuthorNames().then((x) => { authorList = x || []; }).catch(() => {}),
+      ]);
+    }
+    return editorDepsP;
+  }
   // 编辑态：主类目（单选）与附加类目（多选）共用这份数据
   let extraCats = [];
 
@@ -1528,6 +1556,7 @@ async function renderArticles(box, data) {
   }
 
   async function openEditor(slug) {
+    const depsP = ensureEditorDeps();
     let md = '', source = 'none', draft = null;
     if (slug) {
       const r = await api('/api/admin/articles?slug=' + encodeURIComponent(slug));
@@ -1535,6 +1564,7 @@ async function renderArticles(box, data) {
     } else {
       md = artMakeMd({ title: '', description: '', pubDate: artNow(), category: '', categories: [], tags: [], keywords: [], author: '', sidebar: true, draft: false }, '');
     }
+    await depsP;
     let parsed;
     try { parsed = artParse(md); }
     catch (e) { setSaveState(e.message, 'err'); return; }
@@ -1907,6 +1937,8 @@ async function renderArticles(box, data) {
   }
 
   drawList();
+  // 列表已经在屏幕上，编辑器依赖后台预热，点「编辑」通常无需再等
+  ensureEditorDeps();
 }
 
 // ---------------- 多 Tab 入口：联盟（联盟产品 / 联盟链接） ----------------
@@ -2910,7 +2942,7 @@ async function renderSite(box, item, data) {
       <div class="card"><div class="art-fields">
         ${(item.fields || []).map((f) => {
           const label = pick(f, 'labelEn', 'label');
-          if (f.type === 'textarea') return `<div class="art-field"><label>${esc(label)}</label><textarea data-site="${esc(f.key)}" rows="4">${esc(values[f.key] || '')}</textarea></div>`;
+          if (f.type === 'textarea') return `<div class="art-field"><label>${esc(label)}</label><textarea data-site="${esc(f.key)}" rows="${Number(f.rows) || 4}">${esc(values[f.key] || '')}</textarea>${f.hint ? `<div class="field-hint">${esc(f.hint)}</div>` : ''}</div>`;
           if (f.type === 'user') {
             const cur = String(values[f.key] || '').trim();
             const opts = [...new Set([...managerNames, ...(cur ? [cur] : [])])];
@@ -4258,6 +4290,39 @@ async function renderNotFounds(box, data) {
   draw();
 }
 
+/** 访客统计：总数 + 来源分类 + 来源站点 + 最近 30 天（数据由前台 /api/track 写入 store.json） */
+async function renderVisits(box, data) {
+  const sourceLabel = (key) => ({
+    direct: t('visitDirect'), search: t('visitSearch'), social: t('visitSocial'), other: t('visitOther'),
+  }[key] || key);
+  function draw(d) {
+    const total = d.total || {};
+    const rankTable = (rows, head, labelFn = (x) => x) => rows.length
+      ? `<table class="data-table"><thead><tr><th>${esc(head)}</th><th>${t('count')}</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${esc(labelFn(r.name))}</td><td>${r.count}</td></tr>`).join('')}</tbody></table>`
+      : `<div class="empty small">${esc(t('visitNoData'))}</div>`;
+    const days = d.days || [];
+    box.innerHTML = `
+      <div class="toolbar"><button class="btn-mini" id="visits-refresh">${t('refresh')}</button></div>
+      <div class="overview-stats">
+        <div class="stat"><span class="stat-k">${t('visitors')}</span><span class="stat-n">${Number(total.visitors) || 0}</span></div>
+        <div class="stat"><span class="stat-k">${t('views')}</span><span class="stat-n">${Number(total.views) || 0}</span></div>
+      </div>
+      <div class="overview-cols">
+        <div class="card"><h2>${t('visitSources')}</h2>${rankTable(d.sources || [], t('visitSources'), sourceLabel)}</div>
+        <div class="card"><h2>${t('visitReferrers')}</h2>${rankTable(d.referrers || [], t('visitReferrers'))}</div>
+      </div>
+      <div class="card" style="margin-top:14px"><h2>${t('visitDays')}</h2>${days.length
+        ? `<table class="data-table"><thead><tr><th>${t('date')}</th><th>${t('visitors')}</th><th>${t('views')}</th></tr></thead><tbody>${days.map((r) => `<tr><td class="nowrap">${esc(r.day)}</td><td>${r.visitors}</td><td>${r.views}</td></tr>`).join('')}</tbody></table>`
+        : `<div class="empty small">${esc(t('visitNoData'))}</div>`}</div>
+      <div class="hint">${esc(t('visitsHint'))}</div>`;
+    document.getElementById('visits-refresh').addEventListener('click', async () => {
+      try { draw(await api('/api/admin/visits')); }
+      catch (e) { setSaveState(e.message, 'err'); }
+    });
+  }
+  draw(data);
+}
+
 // ---------------- 启动 ----------------
 
 function setLang(next) {
@@ -4303,6 +4368,8 @@ window.addEventListener('hashchange', () => {
 });
 
 async function bootData() {
+  // 概览与 manifest/project 并行取数；带 hash 直达其他面板时不预取，避免浪费一次请求
+  const overviewP = location.hash ? null : api('/api/admin/overview').catch(() => null);
   try {
     [manifest, currentProjectInfo] = await Promise.all([
       api('/api/manifest'),
@@ -4314,7 +4381,7 @@ async function bootData() {
     refreshPendingCount();
     const slug = decodeURIComponent(location.hash.replace(/^#/, ''));
     if (slug && manifest.items.some((x) => x.slug === slug && x.enabled)) navigate(slug);
-    else renderOverview();
+    else renderOverview(await overviewP);
   } catch (e) {
     if (e.message !== 'unauthorized') elNav.innerHTML = `<div class="hint error">${esc(e.message)}</div>`;
   }

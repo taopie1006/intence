@@ -592,6 +592,27 @@ function send(res, status, body, type = 'text/plain; charset=utf-8', extraHeader
 const json = (res, obj, status = 200, headers = {}) =>
   send(res, status, JSON.stringify(obj), MIME['.json'], headers);
 
+/**
+ * 静态资源（后台 JS/CSS 与上传图片）：带 ETag 的条件缓存。
+ * API 继续 no-store；静态资源每次校验，命中回 304，避免每次刷新重下 250KB 的 app.js。
+ * max-age=0 保证发布新版本后不会拿到旧界面。
+ */
+function sendStatic(req, res, data, type) {
+  const etag = `"${crypto.createHash('sha1').update(data).digest('base64').slice(0, 27)}"`;
+  const cacheControl = 'public, max-age=0, must-revalidate';
+  if (req.headers['if-none-match'] === etag) {
+    res.writeHead(304, { ETag: etag, 'Cache-Control': cacheControl });
+    return res.end();
+  }
+  res.writeHead(200, {
+    'Content-Type': type,
+    'Cache-Control': cacheControl,
+    ETag: etag,
+    'X-Content-Type-Options': 'nosniff',
+  });
+  res.end(data);
+}
+
 function safePath(urlPath) {
   const clean = decodeURIComponent(urlPath.split('?')[0]);
   const rel = clean === '/' ? 'index.html' : clean.replace(/^\/+/, '');
@@ -729,7 +750,7 @@ async function handleApi(req, res, url) {
       addComment: 1, hitRate: 3, bumpLike: 2, bumpClick: 1, bumpRedirectClick: 1,
       recordNotFound: 1, setCommentStatus: 2, deleteComment: 1, saveLinks: 1,
       importLinks: 2, putRedirect: 1, deleteRedirect: 1, deleteNotFound: 1,
-      clearOldNotFounds: 1,
+      clearOldNotFounds: 1, trackVisit: 1,
     };
     const results = [];
     for (const op of body.ops) {
@@ -817,6 +838,12 @@ async function handleApi(req, res, url) {
 
   if (sub === 'session' && req.method === 'GET') return json(res, { user, role: user.role });
 
+  // ---- 访客统计：只读聚合数据，editor 不可见 ----
+  if (sub === 'visits' && req.method === 'GET') {
+    if (user.role !== 'admin') return json(res, { error: 'forbidden' }, 403);
+    return json(res, storeFor(currentProject(url)).listVisits());
+  }
+
   // ---- 概览：一页取齐统计与最近文章（editor 也能看，数据只读） ----
   if (sub === 'overview' && req.method === 'GET') {
     const pid = currentProject(url);
@@ -826,7 +853,8 @@ async function handleApi(req, res, url) {
     let articles = [], recent = [], scheduled = 0;
     if (arts) {
       articles = arts.list();
-      scheduled = arts.scheduled().length;
+      // 同一份列表里已有 scheduled 标记，不再调用 arts.scheduled() 重扫一遍文件
+      scheduled = articles.filter((a) => a.scheduled).length;
       recent = articles.slice()
         .sort((a, b) => String(b.pubDate || b.savedAt || '').localeCompare(String(a.pubDate || a.savedAt || '')))
         .slice(0, 5)
@@ -835,7 +863,7 @@ async function handleApi(req, res, url) {
     let pageCount = 0;
     try { pageCount = (pages?.list() || []).length; } catch { /* 没配页面目录算 0 */ }
     let mediaCount = 0;
-    try { mediaCount = media?.list({ limit: 1 }).total || 0; } catch { /* 没配 uploadDir 算 0 */ }
+    try { mediaCount = media?.count() || 0; } catch { /* 没配 uploadDir 算 0 */ }
     return json(res, {
       counts: { articles: articles.length, published: articles.filter((a) => a.source === 'repo').length, scheduled, pages: pageCount, media: mediaCount },
       recent,
@@ -1423,7 +1451,7 @@ const server = http.createServer(async (req, res) => {
     if (!full.startsWith(dir + path.sep)) return send(res, 403, 'Forbidden');
     return fs.readFile(full, (err, data) => {
       if (err) return send(res, 404, 'Not found');
-      send(res, 200, data, MIME[path.extname(full).toLowerCase()] || 'application/octet-stream');
+      sendStatic(req, res, data, MIME[path.extname(full).toLowerCase()] || 'application/octet-stream');
     });
   }
 
@@ -1431,7 +1459,7 @@ const server = http.createServer(async (req, res) => {
   if (!full) return send(res, 403, 'Forbidden');
   fs.readFile(full, (err, data) => {
     if (err) return send(res, 404, 'Not found');
-    send(res, 200, data, MIME[path.extname(full).toLowerCase()] || 'application/octet-stream');
+    sendStatic(req, res, data, MIME[path.extname(full).toLowerCase()] || 'application/octet-stream');
   });
 });
 
