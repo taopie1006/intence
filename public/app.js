@@ -22,6 +22,11 @@ const I18N = {
     visitSearch: '搜索引擎', visitSocial: '社交媒体', visitOther: '其他网站',
     visitNoData: '还没有访客数据，前台页面加载后会自动记录。',
     visitsHint: '数据来自前台页面埋点，只统计站点页面（不含后台）；访客按浏览器本地标识去重，属于近似值。',
+    codes: '代码统计', codeStats: '统计脚本', codeHead: '头部代码', codeBody: '底部脚本',
+    codeStatsHint: '整段粘贴统计脚本（如 GA / GTM / 百度统计），原样输出到页面 head。保存后到概览点「发布到前台」生效。',
+    codeHeadHint: '原样输出到 head，可放 meta / link / script 等。保存并发布后生效。',
+    codeBodyHint: '原样输出到 body 末尾，可放需要放在页面底部的脚本。保存并发布后生效。',
+    codeSaved: '代码已保存，发布到前台后生效',
     selectItem: '从左边选一项', selectHint: '已接通的数据类型可以在这里直接增删改，保存写回数据文件。',
     loading: '加载中…', save: '保存', saved: '已保存', saving: '保存中…',
     add: '新增', delete: '删除', edit: '编辑', cancel: '取消', confirm: '确认',
@@ -210,6 +215,11 @@ const I18N = {
     visitSearch: 'Search engines', visitSocial: 'Social media', visitOther: 'Other sites',
     visitNoData: 'No visits yet — data is recorded when a front-end page loads.',
     visitsHint: 'Collected from front-end pageviews only (the admin panel is excluded). Visitors are deduplicated by a browser-local id, so numbers are approximate.',
+    codes: 'Code & stats', codeStats: 'Tracking scripts', codeHead: 'Head code', codeBody: 'Body scripts',
+    codeStatsHint: 'Paste full tracking scripts (GA / GTM / Baidu etc.). Output as-is in head; publish to make it live.',
+    codeHeadHint: 'Output as-is in head — meta / link / script tags. Publish to make it live.',
+    codeBodyHint: 'Output as-is at the end of body — scripts that belong at page bottom. Publish to make it live.',
+    codeSaved: 'Code saved — publish to make it live',
     selectItem: 'Pick an item', selectHint: 'Connected data types can be edited here and saved back to the data file.',
     loading: 'Loading…', save: 'Save', saved: 'Saved', saving: 'Saving…',
     add: 'Add', delete: 'Delete', edit: 'Edit', cancel: 'Cancel', confirm: 'Confirm',
@@ -763,6 +773,15 @@ function showItem(item) {
   loadEditor(item);
 }
 
+const visitSourceLabel = (key) => ({
+  direct: t('visitDirect'), search: t('visitSearch'), social: t('visitSocial'), other: t('visitOther'),
+}[key] || key);
+function visitRankTable(rows, head, labelFn = (x) => x) {
+  return rows.length
+    ? `<table class="data-table"><thead><tr><th>${esc(head)}</th><th>${t('count')}</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${esc(labelFn(r.name))}</td><td>${r.count}</td></tr>`).join('')}</tbody></table>`
+    : `<div class="empty small">${esc(t('visitNoData'))}</div>`;
+}
+
 /** 概览：统计卡 + 最近文章 + 快捷入口（默认落地页） */
 async function renderOverview(preloaded) {
   activeSlug = null;
@@ -778,17 +797,26 @@ async function renderOverview(preloaded) {
     <div class="overview-cols">
       <div class="card"><h2>${esc(t('recentArticles'))}</h2><div id="ov-recent">${esc(t('loading'))}</div></div>
       <div class="card"><h2>${esc(t('quickEntry'))}</h2><div class="quick-grid" id="ov-quick"></div></div>
-    </div>`;
+    </div>
+    <div class="overview-cols" id="ov-visits" style="margin-top:14px"></div>`;
   try {
     const d = preloaded || await api('/api/admin/overview');
     const c = d.counts || {};
-    const stat = (k, v, sub) => `<div class="stat"><span class="stat-k">${esc(t(k))}</span><span class="stat-n">${esc(v)}</span><span class="stat-sub">${esc(sub)}</span></div>`;
-    document.getElementById('ov-stats').innerHTML = [
+    const stat = (k, v, sub) => `<div class="stat"><span class="stat-k">${esc(t(k))}</span><span class="stat-n">${esc(v)}</span><span class="stat-sub">${esc(sub || '')}</span></div>`;
+    const stats = [
       stat('articles', c.articles ?? '—', t('ovArticlesSub', { n: c.published ?? 0 })),
       stat('stateScheduled', c.scheduled ?? '—', t('ovScheduledSub')),
       stat('pages', c.pages ?? '—', t('ovPagesSub')),
       stat('media', c.media ?? '—', t('ovMediaSub')),
-    ].join('');
+    ];
+    if (d.visits) {
+      stats.push(stat('visitors', d.visits.total?.visitors ?? 0));
+      stats.push(stat('views', d.visits.total?.views ?? 0));
+      document.getElementById('ov-visits').innerHTML = `
+        <div class="card"><h2>${esc(t('visitSources'))}</h2>${visitRankTable(d.visits.sources || [], t('visitSources'), visitSourceLabel)}</div>
+        <div class="card"><h2>${esc(t('visitReferrers'))}</h2>${visitRankTable(d.visits.referrers || [], t('visitReferrers'))}</div>`;
+    }
+    document.getElementById('ov-stats').innerHTML = stats.join('');
     document.getElementById('ov-recent').innerHTML = (d.recent || []).length
       ? `<div class="recent-list">${d.recent.map((a) => `<button class="recent-row" data-slug="${esc(a.slug)}">
           <span class="recent-title">${esc(a.title)}</span>
@@ -890,7 +918,8 @@ async function loadEditor(item) {
       case 'system-redirects': return renderRedirects(box, await api('/api/admin/redirects'));
       case 'system-users': return renderUsers(box, await api('/api/admin/users'));
       case 'system-notfounds': return renderNotFounds(box, await api('/api/admin/notfounds'));
-      case 'system-visits': return renderVisits(box, await api('/api/admin/visits'));
+      case 'system-codes':
+      case 'system-visits': return renderCodes(box, item, await api('/api/admin/codes'));
       default: box.innerHTML = `<div class="empty">${t('notConnected')}</div>`;
     }
   } catch (e) {
@@ -4290,37 +4319,51 @@ async function renderNotFounds(box, data) {
   draw();
 }
 
-/** 访客统计：总数 + 来源分类 + 来源站点 + 最近 30 天（数据由前台 /api/track 写入 store.json） */
-async function renderVisits(box, data) {
-  const sourceLabel = (key) => ({
-    direct: t('visitDirect'), search: t('visitSearch'), social: t('visitSocial'), other: t('visitOther'),
-  }[key] || key);
-  function draw(d) {
-    const total = d.total || {};
-    const rankTable = (rows, head, labelFn = (x) => x) => rows.length
-      ? `<table class="data-table"><thead><tr><th>${esc(head)}</th><th>${t('count')}</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${esc(labelFn(r.name))}</td><td>${r.count}</td></tr>`).join('')}</tbody></table>`
-      : `<div class="empty small">${esc(t('visitNoData'))}</div>`;
-    const days = d.days || [];
+/** 代码统计：统计脚本 / 头部代码 / 底部脚本，按 Tab 编辑 data/code.json */
+function renderCodes(box, item, data) {
+  const saved = { ...(data.values || {}) };
+  let values = { ...saved };
+  const defs = (item.tabs || []).length ? item.tabs : [
+    { key: 'statsCode', name: '统计脚本', nameEn: 'Tracking scripts' },
+    { key: 'headCode', name: '头部代码', nameEn: 'Head code' },
+    { key: 'bodyCode', name: '底部脚本', nameEn: 'Body scripts' },
+  ];
+  let tab = defs[0].key;
+  let isDirty = false;
+  const hintFor = (key) => ({
+    statsCode: t('codeStatsHint'), headCode: t('codeHeadHint'), bodyCode: t('codeBodyHint'),
+  }[key] || '');
+  const labelFor = (def) => pick(def, 'nameEn', 'name') || def.key;
+
+  function draw() {
+    const def = defs.find((x) => x.key === tab) || defs[0];
     box.innerHTML = `
-      <div class="toolbar"><button class="btn-mini" id="visits-refresh">${t('refresh')}</button></div>
-      <div class="overview-stats">
-        <div class="stat"><span class="stat-k">${t('visitors')}</span><span class="stat-n">${Number(total.visitors) || 0}</span></div>
-        <div class="stat"><span class="stat-k">${t('views')}</span><span class="stat-n">${Number(total.views) || 0}</span></div>
-      </div>
-      <div class="overview-cols">
-        <div class="card"><h2>${t('visitSources')}</h2>${rankTable(d.sources || [], t('visitSources'), sourceLabel)}</div>
-        <div class="card"><h2>${t('visitReferrers')}</h2>${rankTable(d.referrers || [], t('visitReferrers'))}</div>
-      </div>
-      <div class="card" style="margin-top:14px"><h2>${t('visitDays')}</h2>${days.length
-        ? `<table class="data-table"><thead><tr><th>${t('date')}</th><th>${t('visitors')}</th><th>${t('views')}</th></tr></thead><tbody>${days.map((r) => `<tr><td class="nowrap">${esc(r.day)}</td><td>${r.visitors}</td><td>${r.views}</td></tr>`).join('')}</tbody></table>`
-        : `<div class="empty small">${esc(t('visitNoData'))}</div>`}</div>
-      <div class="hint">${esc(t('visitsHint'))}</div>`;
-    document.getElementById('visits-refresh').addEventListener('click', async () => {
-      try { draw(await api('/api/admin/visits')); }
-      catch (e) { setSaveState(e.message, 'err'); }
+      <div class="toolbar">${defs.map((x) => `<button class="chip ${x.key === tab ? 'active' : ''}" data-code-tab="${esc(x.key)}">${esc(labelFor(x))}</button>`).join('')}</div>
+      <div class="card"><div class="art-field">
+        <label>${esc(labelFor(def))}</label>
+        <textarea data-code="${esc(tab)}" rows="16" spellcheck="false">${esc(values[tab] || '')}</textarea>
+        <div class="field-hint">${esc(hintFor(tab))}</div>
+      </div></div>
+      <div class="toolbar" style="margin-top:14px"><button class="btn primary" id="codes-save">${t('save')}</button></div>`;
+    box.querySelectorAll('[data-code-tab]').forEach((b) => b.addEventListener('click', () => {
+      if (isDirty && !confirm(t('discardLeave'))) return;
+      if (isDirty) values = { ...saved };
+      isDirty = false; tab = b.dataset.codeTab; draw();
+    }));
+    box.querySelector('[data-code]').addEventListener('input', (e) => {
+      values[e.target.dataset.code] = e.target.value;
+      isDirty = true; setSaveState(t('unsaved'), 'warn');
+    });
+    document.getElementById('codes-save').addEventListener('click', async () => {
+      try {
+        setSaveState(t('saving'), '');
+        const r = await api('/api/admin/codes', { method: 'PUT', body: JSON.stringify({ values }) });
+        Object.assign(saved, r.values || values);
+        values = { ...saved }; isDirty = false; setSaveState(t('codeSaved'), 'ok');
+      } catch (e) { setSaveState(e.message, 'err'); }
     });
   }
-  draw(data);
+  draw();
 }
 
 // ---------------- 启动 ----------------

@@ -21,8 +21,7 @@
         { "key": "tagline", "label": "标语", "labelEn": "Tagline", "type": "text" },
         { "key": "description", "label": "站点描述", "labelEn": "Description", "type": "textarea" },
         { "key": "logo", "label": "Logo 路径", "labelEn": "Logo path", "type": "text" },
-        { "key": "favicon", "label": "Favicon 路径", "labelEn": "Favicon path", "type": "text" },
-        { "key": "analyticsCode", "label": "统计代码", "labelEn": "Analytics code", "type": "textarea", "rows": 8, "hint": "整段粘贴到页面 <head>；保存后点概览页「发布到前台」才会生效" }
+        { "key": "favicon", "label": "Favicon 路径", "labelEn": "Favicon path", "type": "text" }
       ]
     },
     {
@@ -241,15 +240,20 @@
       "enabled": true
     },
     {
-      "slug": "system-visits",
-      "name": "访客统计",
-      "nameEn": "Visitor stats",
+      "slug": "system-codes",
+      "name": "代码统计",
+      "nameEn": "Code & stats",
       "group": "系统",
       "groupEn": "System",
-      "kind": "visits",
-      "api": "/api/admin/visits",
-      "source": "data/store.json · visits",
-      "enabled": true
+      "kind": "codes",
+      "api": "/api/admin/codes",
+      "source": "data/code.json",
+      "enabled": true,
+      "tabs": [
+        { "key": "statsCode", "name": "统计脚本", "nameEn": "Tracking scripts" },
+        { "key": "headCode", "name": "头部代码", "nameEn": "Head code" },
+        { "key": "bodyCode", "name": "底部脚本", "nameEn": "Body scripts" }
+      ]
     }
 
   ]

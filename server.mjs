@@ -25,6 +25,7 @@ import { createDeals } from './lib/deals.mjs';
 import { createTools } from './lib/tools.mjs';
 import { createTaxonomy } from './lib/taxonomy.mjs';
 import { createAppearance } from './lib/appearance.mjs';
+import { createCodes } from './lib/codes.mjs';
 import { createPages } from './lib/pages.mjs';
 import { createSystemPages, schemaForProject } from './lib/systempages.mjs';
 import { createProducts, productsDirFor } from './lib/products.mjs';
@@ -364,7 +365,7 @@ function publisherFor(projectId) {
   if (!publisherStores.has(p.id)) {
     const dataDir = path.isAbsolute(p.dataDir || 'data') ? p.dataDir : path.resolve(__dirname, p.dataDir || 'data');
     const contentFiles = Object.entries(p.dataFiles || {})
-      .filter(([key]) => ['site', 'categories', 'tags', 'deals', 'tools', 'products', 'promos', 'pages', 'systemPages'].includes(key))
+      .filter(([key]) => ['site', 'code', 'categories', 'tags', 'deals', 'tools', 'products', 'promos', 'pages', 'systemPages'].includes(key))
       .map(([key, file]) => ({ local: resolveInProject(p.id, file), repo: `data/${String(file).replace(/^.*[\\/]/, '')}`, label: key }));
     publisherStores.set(p.id, createPublisher({
       github,
@@ -433,6 +434,15 @@ function appearanceFor(projectId) {
     }));
   }
   return appearanceStores.get(projectId);
+}
+
+/** projectId -> 自建代码配置实例（data/code.json，独立于站点信息） */
+const codeStores = new Map();
+function codesFor(projectId) {
+  const file = dataFileFor(projectId, 'code', 'codeFile');
+  if (!file) return null;
+  if (!codeStores.has(projectId)) codeStores.set(projectId, createCodes({ file }));
+  return codeStores.get(projectId);
 }
 
 /** 项目的清单文件（外观区块的定义写在清单里） */
@@ -864,8 +874,12 @@ async function handleApi(req, res, url) {
     try { pageCount = (pages?.list() || []).length; } catch { /* 没配页面目录算 0 */ }
     let mediaCount = 0;
     try { mediaCount = media?.count() || 0; } catch { /* 没配 uploadDir 算 0 */ }
+    // 访客数据并入概览，不单独多一次请求；editor 仍不可见
+    let visits = null;
+    try { if (user.role === 'admin') visits = storeFor(pid).listVisits(); } catch { /* 没数据就留空 */ }
     return json(res, {
       counts: { articles: articles.length, published: articles.filter((a) => a.source === 'repo').length, scheduled, pages: pageCount, media: mediaCount },
+      visits,
       recent,
     });
   }
@@ -1159,6 +1173,22 @@ async function handleApi(req, res, url) {
     } catch (e) {
       return json(res, { error: e.message }, 400);
     }
+  }
+
+  // ---- 代码统计：统计脚本 / 头部代码 / 底部脚本（独立于站点信息） ----
+  if (sub === 'codes') {
+    const codes = codesFor(currentProject(url));
+    if (!codes) return json(res, { error: '该项目未配置 dataFiles.code / codeFile，不能管理站点代码' }, 400);
+    if (req.method === 'GET') {
+      const d = codes.read();
+      return json(res, { values: d.values, file: d.file });
+    }
+    if (req.method === 'PUT') {
+      const body = await readBody(req);
+      const d = codes.write(body.values || {});
+      return json(res, { ok: true, values: d.values, file: d.file });
+    }
+    return send(res, 405, 'Method not allowed');
   }
 
   // ---- 外观：站点信息 / 页头 / 页脚 / 区块管理器 ----
