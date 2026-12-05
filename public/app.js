@@ -18,7 +18,7 @@ const I18N = {
     ovMediaSub: '上传目录图片', ovNoArticles: '还没有文章，从「文章」新建一篇。',
     connected: '已接入数据', notConnected: '未接入数据',
     visits: '访客统计', visitors: '访客数', views: '浏览量', visitDays: '最近 30 天',
-    visitSources: '来源分类', visitReferrers: '来源站点', visitDirect: '直接访问',
+    visitSources: '来源分类', visitReferrers: '来源站点', visitPages: '页面浏览量', visitDirect: '直接访问',
     visitSearch: '搜索引擎', visitSocial: '社交媒体', visitOther: '其他网站',
     visitNoData: '还没有访客数据，前台页面加载后会自动记录。',
     visitsHint: '数据来自前台页面埋点，只统计站点页面（不含后台）；访客按浏览器本地标识去重，属于近似值。',
@@ -190,7 +190,7 @@ const I18N = {
     // 媒体库
     media: '媒体库', mediaUpload: '上传图片', mediaSearch: '搜索文件名', mediaEmpty: '还没有图片，先上传一张',
     mediaDeleteConfirm: '确定删除这张图片？删除后无法恢复。', mediaRefs: '图片仍被以下内容引用，删前请先解除引用：',
-    mediaForceDelete: '仍要强制删除', mediaDeleted: '图片已删除', mediaPick: '从媒体库选', mediaPickTitle: '选择图片',
+    mediaForceDelete: '仍要强制删除', mediaDeleted: '图片已删除', mediaPick: '从媒体库选', mediaPickTitle: '选择图片', mediaUrl: '图片 URL',
     mediaNoConfig: '该项目没有配置 uploadDir，不能管理媒体库', mediaSelected: '已选择：{url}',
     mediaView: '排列方式', mediaGrid: '分栏', mediaList: '列表', view: '查看',
     mediaDetail: '图片详情', mediaTitle: '标题', mediaAlt: '替代文字 (alt)', mediaCaption: '说明 (caption)',
@@ -211,7 +211,7 @@ const I18N = {
     ovMediaSub: 'Images in upload dir', ovNoArticles: 'No articles yet — create one from Articles.',
     connected: 'Connected', notConnected: 'Not connected',
     visits: 'Visitor stats', visitors: 'Visitors', views: 'Pageviews', visitDays: 'Last 30 days',
-    visitSources: 'Source types', visitReferrers: 'Referring sites', visitDirect: 'Direct',
+    visitSources: 'Source types', visitReferrers: 'Referring sites', visitPages: 'Page views', visitDirect: 'Direct',
     visitSearch: 'Search engines', visitSocial: 'Social media', visitOther: 'Other sites',
     visitNoData: 'No visits yet — data is recorded when a front-end page loads.',
     visitsHint: 'Collected from front-end pageviews only (the admin panel is excluded). Visitors are deduplicated by a browser-local id, so numbers are approximate.',
@@ -372,7 +372,7 @@ const I18N = {
     // Media library
     media: 'Media', mediaUpload: 'Upload images', mediaSearch: 'Search file name', mediaEmpty: 'No images yet — upload one first',
     mediaDeleteConfirm: 'Delete this image? This cannot be undone.', mediaRefs: 'This image is still referenced by:',
-    mediaForceDelete: 'Delete anyway', mediaDeleted: 'Image deleted', mediaPick: 'Pick from media', mediaPickTitle: 'Choose an image',
+    mediaForceDelete: 'Delete anyway', mediaDeleted: 'Image deleted', mediaPick: 'Pick from media', mediaPickTitle: 'Choose an image', mediaUrl: 'Image URL',
     mediaNoConfig: 'This project has no uploadDir configured', mediaSelected: 'Selected: {url}',
     mediaView: 'View', mediaGrid: 'Grid', mediaList: 'List', view: 'View',
     mediaDetail: 'Image details', mediaTitle: 'Title', mediaAlt: 'Alt text', mediaCaption: 'Caption',
@@ -798,7 +798,8 @@ async function renderOverview(preloaded) {
       <div class="card"><h2>${esc(t('recentArticles'))}</h2><div id="ov-recent">${esc(t('loading'))}</div></div>
       <div class="card"><h2>${esc(t('quickEntry'))}</h2><div class="quick-grid" id="ov-quick"></div></div>
     </div>
-    <div class="overview-cols" id="ov-visits" style="margin-top:14px"></div>`;
+    <div class="overview-cols" id="ov-visits" style="margin-top:14px"></div>
+    <div id="ov-pages" style="margin-top:14px"></div>`;
   try {
     const d = preloaded || await api('/api/admin/overview');
     const c = d.counts || {};
@@ -806,8 +807,6 @@ async function renderOverview(preloaded) {
     const stats = [
       stat('articles', c.articles ?? '—', t('ovArticlesSub', { n: c.published ?? 0 })),
       stat('stateScheduled', c.scheduled ?? '—', t('ovScheduledSub')),
-      stat('pages', c.pages ?? '—', t('ovPagesSub')),
-      stat('media', c.media ?? '—', t('ovMediaSub')),
     ];
     if (d.visits) {
       stats.push(stat('visitors', d.visits.total?.visitors ?? 0));
@@ -815,6 +814,8 @@ async function renderOverview(preloaded) {
       document.getElementById('ov-visits').innerHTML = `
         <div class="card"><h2>${esc(t('visitSources'))}</h2>${visitRankTable(d.visits.sources || [], t('visitSources'), visitSourceLabel)}</div>
         <div class="card"><h2>${esc(t('visitReferrers'))}</h2>${visitRankTable(d.visits.referrers || [], t('visitReferrers'))}</div>`;
+      document.getElementById('ov-pages').innerHTML = `
+        <div class="card"><h2>${esc(t('visitPages'))}</h2>${visitRankTable(d.visits.pages || [], t('visitPages'), (p) => p)}</div>`;
     }
     document.getElementById('ov-stats').innerHTML = stats.join('');
     document.getElementById('ov-recent').innerHTML = (d.recent || []).length
@@ -1025,7 +1026,9 @@ function openMediaDetail(url, onChange) {
     <div class="media-detail-body">
       <div class="media-detail-preview"><img src="${esc(url)}" alt="" /></div>
       <div class="media-detail-fields">
-        <div class="field-hint">${esc(url)}</div>
+        <div class="art-field"><label>${t('mediaUrl')}</label>
+          <div class="slug-row"><input data-mu readonly value="${esc(url)}" /><button class="btn-mini" id="md-copy-url">${t('copyUrl')}</button></div>
+        </div>
         <div class="art-field"><label>${t('mediaTitle')}</label><input data-mf="title" /></div>
         <div class="art-field"><label>${t('mediaAlt')}</label><input data-mf="alt" /></div>
         <div class="art-field"><label>${t('mediaCaption')}</label><textarea data-mf="caption" rows="3"></textarea></div>
@@ -1045,6 +1048,16 @@ function openMediaDetail(url, onChange) {
   overlay.querySelectorAll('[data-xclose]').forEach((b) => b.addEventListener('click', close));
   overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
   document.addEventListener('keydown', onKey);
+
+  overlay.querySelector('#md-copy-url').addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    try {
+      await navigator.clipboard.writeText(url);
+      const original = btn.textContent;
+      btn.textContent = t('copyDone');
+      setTimeout(() => { btn.textContent = original; }, 1500);
+    } catch (err) { setSaveState(err.message, 'err'); }
+  });
 
   const refsEl = overlay.querySelector('#md-refs');
   api(`/api/admin/media/meta?url=${encodeURIComponent(url)}`).then((m) => {

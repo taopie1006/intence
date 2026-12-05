@@ -858,8 +858,6 @@ async function handleApi(req, res, url) {
   if (sub === 'overview' && req.method === 'GET') {
     const pid = currentProject(url);
     const arts = articlesFor(pid);
-    const pages = pagesFor(pid);
-    const media = mediaFor(pid);
     let articles = [], recent = [], scheduled = 0;
     if (arts) {
       articles = arts.list();
@@ -870,15 +868,11 @@ async function handleApi(req, res, url) {
         .slice(0, 5)
         .map((a) => ({ slug: a.slug, title: a.title, pubDate: a.pubDate || '', scheduled: Boolean(a.scheduled), source: a.source }));
     }
-    let pageCount = 0;
-    try { pageCount = (pages?.list() || []).length; } catch { /* 没配页面目录算 0 */ }
-    let mediaCount = 0;
-    try { mediaCount = media?.count() || 0; } catch { /* 没配 uploadDir 算 0 */ }
     // 访客数据并入概览，不单独多一次请求；editor 仍不可见
     let visits = null;
     try { if (user.role === 'admin') visits = storeFor(pid).listVisits(); } catch { /* 没数据就留空 */ }
     return json(res, {
-      counts: { articles: articles.length, published: articles.filter((a) => a.source === 'repo').length, scheduled, pages: pageCount, media: mediaCount },
+      counts: { articles: articles.length, published: articles.filter((a) => a.source === 'repo').length, scheduled },
       visits,
       recent,
     });

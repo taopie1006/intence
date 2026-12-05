@@ -1,6 +1,6 @@
 {
   "name": "intence",
-  "version": "0.5.6",
+  "version": "0.5.7",
   "private": true,
   "type": "module",
   "description": "Intence（营务司）：清单驱动、多站点共用的轻量内容管理后台",
