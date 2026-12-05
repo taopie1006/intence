@@ -38,6 +38,7 @@ import { createMedia } from './lib/media.mjs';
 import { createRevisions } from './lib/revisions.mjs';
 import { createUsers, EDITOR_DENIED_API } from './lib/users.mjs';
 import { createAudit } from './lib/audit.mjs';
+import { createUpdater, createUpdateSettings } from './lib/updates.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -147,6 +148,17 @@ function loadRegistry() {
 }
 
 const registry = loadRegistry();
+
+/** 自动更新设置与注册表放同一目录：本地是项目根，主机是 shared/（current 版本目录里的符号链接指向它），升级不丢 */
+function configDir() {
+  for (const name of ['projects.local.json', 'projects.json']) {
+    try { return path.dirname(fs.realpathSync(path.join(__dirname, name))); } catch { /* 下一项 */ }
+  }
+  return __dirname;
+}
+const updater = createUpdater();
+const updateSettings = createUpdateSettings({ file: path.join(configDir(), 'updates.json') });
+
 /** projectId -> store 实例（懒创建）。source=d1 的项目走 Cloudflare D1，其余读本地 store.json */
 const stores = new Map();
 function storeFor(projectId) {
@@ -876,6 +888,18 @@ async function handleApi(req, res, url) {
       visits,
       recent,
     });
+  }
+
+  // ---- 版本更新：检查 GitHub Release / 自动更新开关，仅管理员 ----
+  if (sub.startsWith('update/') && user.role !== 'admin') return json(res, { error: 'forbidden' }, 403);
+  if (sub === 'update/check' && req.method === 'GET') {
+    return json(res, await updater.check({ force: url.searchParams.get('force') === '1', current: VERSION }));
+  }
+  if (sub === 'update/settings' && req.method === 'GET') {
+    return json(res, updateSettings.read());
+  }
+  if (sub === 'update/settings' && req.method === 'PUT') {
+    return json(res, updateSettings.save(await readBody(req)));
   }
 
   // editor 权限：站点信息 / 外观 / 工具 / 联盟 / 内容类型 / 跳转规则不可进，媒体不可删

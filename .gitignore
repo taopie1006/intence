@@ -3,6 +3,7 @@
 data/
 /data-*/
 projects.local.json
+updates.json
 
 # 环境变量（密码等），但示例文件要进仓库
 .env

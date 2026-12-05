@@ -19,6 +19,14 @@ const I18N = {
     connected: '已接入数据', notConnected: '未接入数据',
     visits: '访客统计', visitors: '访客数', views: '浏览量', visitDays: '最近 30 天',
     visitSources: '来源分类', visitReferrers: '来源站点', visitPages: '页面浏览量', visitDirect: '直接访问',
+    updateCheck: '检查更新', updateAvailable: '发现新版本', updateUpToDate: '已是最新版本',
+    updateCurrent: '当前版本', updateLatest: '最新版本', updatePublished: '发布时间', updateNotes: '更新说明',
+    updateView: '查看更新', updateForce: '重新检查', updateChecking: '正在检查…', updateFail: '检查失败',
+    updateOpenRelease: '打开 Release 页面', updateCmd: '手动升级命令',
+    updateCmdHint: '在主机以 root 执行；只替换后台程序，不会改动 data/ 里的站点数据。',
+    updateAuto: '自动更新（默认关闭）',
+    updateAutoHint: '开启后由主机定时任务检查并升级；需先在主机安装 scripts/self-update.sh 并配置 cron。设置保存在安装目录，升级版本不会丢。',
+    updateAutoSaved: '自动更新设置已保存',
     visitSearch: '搜索引擎', visitSocial: '社交媒体', visitOther: '其他网站',
     visitNoData: '还没有访客数据，前台页面加载后会自动记录。',
     visitsHint: '数据来自前台页面埋点，只统计站点页面（不含后台）；访客按浏览器本地标识去重，属于近似值。',
@@ -212,6 +220,14 @@ const I18N = {
     connected: 'Connected', notConnected: 'Not connected',
     visits: 'Visitor stats', visitors: 'Visitors', views: 'Pageviews', visitDays: 'Last 30 days',
     visitSources: 'Source types', visitReferrers: 'Referring sites', visitPages: 'Page views', visitDirect: 'Direct',
+    updateCheck: 'Check for updates', updateAvailable: 'Update available', updateUpToDate: 'You are up to date',
+    updateCurrent: 'Current', updateLatest: 'Latest', updatePublished: 'Published', updateNotes: 'Release notes',
+    updateView: 'View update', updateForce: 'Re-check', updateChecking: 'Checking…', updateFail: 'Check failed',
+    updateOpenRelease: 'Open release page', updateCmd: 'Manual upgrade command',
+    updateCmdHint: 'Run as root on the host; only backend code is replaced — data/ is never touched.',
+    updateAuto: 'Automatic updates (off by default)',
+    updateAutoHint: 'When enabled, a host cron job checks and upgrades; install scripts/self-update.sh and its cron entry first. Settings live in the install dir and survive upgrades.',
+    updateAutoSaved: 'Automatic update setting saved',
     visitSearch: 'Search engines', visitSocial: 'Social media', visitOther: 'Other sites',
     visitNoData: 'No visits yet — data is recorded when a front-end page loads.',
     visitsHint: 'Collected from front-end pageviews only (the admin panel is excluded). Visitors are deduplicated by a browser-local id, so numbers are approximate.',
@@ -412,6 +428,7 @@ const elSidebarVersion = document.getElementById('sidebar-version');
 const elBrandFavicon = document.getElementById('brand-favicon');
 const elBrandMark = document.getElementById('brand-mark');
 const SIDEBAR_KEY = 'intence-sidebar-collapsed';
+let updateInfo = null;
 
 /** 顶栏品牌图标取当前项目的 favicon；站点 URL 作为相对路径基准，加载失败则退回抽象标记 */
 function applyBrandFavicon() {
@@ -554,7 +571,7 @@ function applyStaticI18n() {
     elProjectPath.textContent = currentProjectInfo.id + ' · ' + t(modeKey);
   }
   applyBrandFavicon();
-  elSidebarVersion.textContent = 'Intence v' + String(session.version || '');
+  renderVersionBadge();
   applySidebarState();
 }
 
@@ -793,6 +810,7 @@ async function renderOverview(preloaded) {
       ${session.user?.role === 'admin' && currentProjectInfo?.publishConfigured
         ? `<button class="btn-mini primary" id="publish-site" title="${esc(t('publishSiteHint'))}">${esc(t('publishSite'))}</button>` : ''}
     </div>
+    <div id="ov-update" hidden></div>
     <div class="overview-stats" id="ov-stats"><div class="empty small">${esc(t('loading'))}</div></div>
     <div class="overview-cols">
       <div class="card"><h2>${esc(t('recentArticles'))}</h2><div id="ov-recent">${esc(t('loading'))}</div></div>
@@ -815,8 +833,9 @@ async function renderOverview(preloaded) {
         <div class="card"><h2>${esc(t('visitSources'))}</h2>${visitRankTable(d.visits.sources || [], t('visitSources'), visitSourceLabel)}</div>
         <div class="card"><h2>${esc(t('visitReferrers'))}</h2>${visitRankTable(d.visits.referrers || [], t('visitReferrers'))}</div>`;
       document.getElementById('ov-pages').innerHTML = `
-        <div class="card"><h2>${esc(t('visitPages'))}</h2>${visitRankTable(d.visits.pages || [], t('visitPages'), (p) => p)}</div>`;
+        <div class="card"><h2>${esc(t('visitPages'))}</h2>${visitRankTable((d.visits.pages || []).slice(0, 10), t('visitPages'), (p) => p)}</div>`;
     }
+    renderUpdateBanner(document.getElementById('ov-update'));
     document.getElementById('ov-stats').innerHTML = stats.join('');
     document.getElementById('ov-recent').innerHTML = (d.recent || []).length
       ? `<div class="recent-list">${d.recent.map((a) => `<button class="recent-row" data-slug="${esc(a.slug)}">
@@ -4379,6 +4398,125 @@ function renderCodes(box, item, data) {
   draw();
 }
 
+// ---------------- 版本更新提示 ----------------
+
+function renderVersionBadge() {
+  const v = String(session?.version || '');
+  elSidebarVersion.innerHTML = `Intence v${esc(v)}${updateInfo?.available ? `<span class="version-dot" title="${esc(t('updateAvailable'))}"></span>` : ''}`;
+}
+
+function renderUpdateBanner(el) {
+  if (!el) return;
+  if (!updateInfo?.available) { el.hidden = true; el.innerHTML = ''; return; }
+  el.hidden = false;
+  el.innerHTML = `<div class="update-banner">
+    <span class="update-banner-dot"></span>
+    <span>${esc(t('updateAvailable'))} · <strong>v${esc(updateInfo.latest)}</strong></span>
+    <button class="btn-mini primary" id="ov-update-open">${esc(t('updateView'))}</button>
+  </div>`;
+  el.querySelector('#ov-update-open').addEventListener('click', openUpdateModal);
+}
+
+async function checkUpdates(force = false) {
+  if (session?.user?.role !== 'admin') return;
+  try {
+    updateInfo = await api('/api/admin/update/check' + (force ? '?force=1' : ''));
+  } catch (e) {
+    updateInfo = { available: false, error: e.message, current: session.version, latest: '', body: '', url: '', publishedAt: '' };
+  }
+  renderVersionBadge();
+  renderUpdateBanner(document.getElementById('ov-update'));
+  return updateInfo;
+}
+
+/** 命令里只允许安全字符，避免把 Release tag 直接拼进 shell */
+function upgradeCommand(u) {
+  const tag = String(u?.tag || '').replace(/[^0-9A-Za-z._-]/g, '');
+  return `bash /var/www/Qingsongb2c/Intence/shared/self-update.sh --yes ${tag}`.trim();
+}
+
+function openUpdateModal() {
+  if (session?.user?.role !== 'admin') return;
+  const overlay = document.createElement('div');
+  overlay.className = 'modal-overlay';
+  overlay.innerHTML = `<div class="modal update-modal">
+    <div class="modal-head"><strong>${esc(t('updateCheck'))}</strong><button class="btn-mini" data-uclose>✕</button></div>
+    <div class="update-body" data-ubody><div class="empty">${esc(t('loading'))}</div></div>
+    <div class="modal-foot">
+      <button class="btn-mini" data-urecheck>${esc(t('updateForce'))}</button>
+      <button class="btn-mini primary" data-uopen hidden>${esc(t('updateOpenRelease'))}</button>
+    </div>
+  </div>`;
+  document.body.appendChild(overlay);
+  const body = overlay.querySelector('[data-ubody]');
+  let settings = { autoUpdate: false };
+  api('/api/admin/update/settings').then((s) => {
+    settings = s || { autoUpdate: false };
+    const cb = body.querySelector('[data-auto]');
+    if (cb) cb.checked = Boolean(settings.autoUpdate);
+  }).catch(() => {});
+
+  function close() { overlay.remove(); document.removeEventListener('keydown', onKey); }
+  function onKey(e) { if (e.key === 'Escape') close(); }
+  document.addEventListener('keydown', onKey);
+  overlay.querySelector('[data-uclose]').addEventListener('click', close);
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+
+  function draw() {
+    const u = updateInfo || {};
+    const status = u.error
+      ? `<div class="hint error">${esc(t('updateFail'))}：${esc(u.error)}</div>`
+      : u.available
+        ? `<div class="hint ok">${esc(t('updateAvailable'))} · v${esc(u.latest)}</div>`
+        : `<div class="hint">${esc(t('updateUpToDate'))}</div>`;
+    body.innerHTML = `
+      <div class="update-meta">
+        <div><span class="update-k">${esc(t('updateCurrent'))}</span><code>v${esc(session?.version || '')}</code></div>
+        <div><span class="update-k">${esc(t('updateLatest'))}</span><code>${u.latest ? 'v' + esc(u.latest) : '—'}</code></div>
+        ${u.publishedAt ? `<div><span class="update-k">${esc(t('updatePublished'))}</span><span>${esc(String(u.publishedAt).slice(0, 10))}</span></div>` : ''}
+      </div>
+      ${status}
+      ${u.error ? '' : `<div class="update-section"><h3>${esc(t('updateNotes'))}</h3>${u.body ? renderMarkdown(u.body) : '<div class="field-hint">—</div>'}</div>`}
+      ${u.available ? `<div class="update-section"><h3>${esc(t('updateCmd'))}</h3>
+        <div class="field-hint">${esc(t('updateCmdHint'))}</div>
+        <div class="slug-row"><input data-ucmd readonly value="${esc(upgradeCommand(u))}" /><button class="btn-mini" data-ucopy>${esc(t('copyUrl'))}</button></div>
+      </div>` : ''}
+      <div class="update-section update-auto">
+        <div class="art-checks"><label><input type="checkbox" data-auto ${settings.autoUpdate ? 'checked' : ''} /> ${esc(t('updateAuto'))}</label></div>
+        <div class="field-hint">${esc(t('updateAutoHint'))}</div>
+      </div>`;
+    const openBtn = overlay.querySelector('[data-uopen]');
+    openBtn.hidden = !u.url;
+    openBtn.onclick = () => { if (u.url) window.open(u.url, '_blank', 'noopener'); };
+    overlay.querySelector('[data-ucopy]')?.addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      try {
+        await navigator.clipboard.writeText(overlay.querySelector('[data-ucmd]').value);
+        btn.textContent = t('copyDone');
+        setTimeout(() => { btn.textContent = t('copyUrl'); }, 1200);
+      } catch { /* 剪贴板不可用时保持原样 */ }
+    });
+    overlay.querySelector('[data-auto]').addEventListener('change', async (e) => {
+      try {
+        settings = await api('/api/admin/update/settings', { method: 'PUT', body: JSON.stringify({ autoUpdate: e.target.checked }) });
+        setSaveState(t('updateAutoSaved'), 'ok');
+      } catch (err) {
+        e.target.checked = !e.target.checked;
+        setSaveState(err.message, 'err');
+      }
+    });
+  }
+  draw();
+  const recheck = overlay.querySelector('[data-urecheck]');
+  recheck.addEventListener('click', async () => {
+    recheck.disabled = true;
+    body.innerHTML = `<div class="empty">${esc(t('updateChecking'))}</div>`;
+    await checkUpdates(true);
+    draw();
+    recheck.disabled = false;
+  });
+}
+
 // ---------------- 启动 ----------------
 
 function setLang(next) {
@@ -4401,6 +4539,7 @@ document.getElementById('overview-btn').addEventListener('click', () => { if (!d
 elLogout.addEventListener('click', doLogout);
 elSidebarToggle.addEventListener('click', () => { localStorage.setItem(SIDEBAR_KEY, '1'); applySidebarState(); });
 elSidebarReopen.addEventListener('click', () => { localStorage.removeItem(SIDEBAR_KEY); applySidebarState(); });
+elSidebarVersion.addEventListener('click', openUpdateModal);
 
 /** 侧栏菜单滚动条：平时透明，滚动或悬停时淡入浅色细条（样式见 #nav 的 scrollbar 规则） */
 (function initNavScrollbar() {
@@ -4465,6 +4604,7 @@ async function bootData() {
     }
     if (session.authRequired && !session.authenticated) { showLogin(); return; }
     bootData();
+    checkUpdates();
   } catch (e) {
     elNav.innerHTML = `<div class="hint error">${esc(e.message)}</div>`;
   }
