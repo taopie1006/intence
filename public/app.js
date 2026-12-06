@@ -852,6 +852,7 @@ function navigate(slug) {
 
 function showItem(item) {
   if (!item) return;
+  elPanel.classList.remove('is-overview');
   document.getElementById('project-card').classList.remove('is-current');
   const name = lang === 'en' ? (item.nameEn || item.name) : item.name;
   elPanel.innerHTML = `
@@ -879,6 +880,7 @@ function visitRankTable(rows, head, labelFn = (x) => x) {
 async function renderOverview(preloaded) {
   activeSlug = null;
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+  elPanel.classList.add('is-overview');
   elNav.querySelectorAll('.nav-item').forEach((b) => b.classList.remove('active'));
   document.getElementById('project-card').classList.add('is-current');
   elPanel.innerHTML = `<div class="panel-head">

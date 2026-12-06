@@ -752,3 +752,31 @@ a.row-name:hover { color: var(--accent); text-decoration: underline; text-underl
 .main .badge,
 .main .history-item span { font-size: max(12px, calc(10px + var(--main-fs-bump))); }
 
+/* ===== 非概览面板：主要文字统一 14px =====
+   概览页（#panel.is-overview）保持上面原有字号不变；这里只抬其它面板的正文/表格/表单/按钮。
+   次要文字（字段标签、提示、徽标、元信息）仍是 12px，避免密度过高。 */
+.main section:not(.is-overview) .hint,
+.main section:not(.is-overview) .field-value,
+.main section:not(.is-overview) th,
+.main section:not(.is-overview) td,
+.main section:not(.is-overview) .btn,
+.main section:not(.is-overview) .btn-mini,
+.main section:not(.is-overview) .search,
+.main section:not(.is-overview) .tpl-row-title,
+.main section:not(.is-overview) .art-field select,
+.main section:not(.is-overview) .art-field input,
+.main section:not(.is-overview) .art-field textarea,
+.main section:not(.is-overview) .comment-body,
+.main section:not(.is-overview) .data-table input,
+.main section:not(.is-overview) .field-grid input,
+.main section:not(.is-overview) .empty.small,
+.main section:not(.is-overview) .empty p,
+.main section:not(.is-overview) .art-body-input,
+.main section:not(.is-overview) .cat-search,
+.main section:not(.is-overview) .linklike,
+.main section:not(.is-overview) .row-name,
+.main section:not(.is-overview) .table-empty,
+.main section:not(.is-overview) .card-head,
+.main section:not(.is-overview) .section-title,
+.main section:not(.is-overview) .wp-side h3 { font-size: 14px; }
+
