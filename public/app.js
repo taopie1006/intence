@@ -441,6 +441,7 @@ const elViewSite = document.getElementById('view-site');
 const elSidebarVersion = document.getElementById('sidebar-version');
 const elBrandFavicon = document.getElementById('brand-favicon');
 const elBrandMark = document.getElementById('brand-mark');
+const elTabFavicon = document.getElementById('tab-favicon');
 const SIDEBAR_KEY = 'intence-sidebar-collapsed';
 let updateInfo = null;
 
@@ -457,13 +458,25 @@ function applyBrand(brand) {
   applyBrandFavicon(brand);
 }
 
+/** 标签页图标跟随当前项目 favicon；取不到或加载失败时留空图标，不显示浏览器默认地球 */
+function applyTabFavicon(src) {
+  if (!elTabFavicon) return;
+  elTabFavicon.onerror = null;
+  elTabFavicon.href = src || 'data:,';
+  if (src) elTabFavicon.onerror = () => {
+    elTabFavicon.onerror = null;
+    elTabFavicon.href = 'data:,';
+  };
+}
+
 /** 顶栏品牌图标优先取项目 brand.favicon，其次兼容站点 site.favicon；加载失败退回抽象标记 */
 function applyBrandFavicon(brand) {
-  if (!elBrandFavicon || !elBrandMark) return;
   const raw = brand?.favicon || currentProjectInfo?.siteFavicon || '';
   const base = brand?.siteUrl || currentProjectInfo?.siteUrl || location.origin;
   let src = '';
   try { if (raw) src = new URL(raw, base).href; } catch { src = ''; }
+  applyTabFavicon(src);
+  if (!elBrandFavicon || !elBrandMark) return;
   if (!src) { elBrandFavicon.hidden = true; elBrandMark.hidden = false; return; }
   elBrandFavicon.onload = () => { elBrandMark.hidden = true; elBrandFavicon.hidden = false; };
   elBrandFavicon.onerror = () => { elBrandMark.hidden = false; elBrandFavicon.hidden = true; };
