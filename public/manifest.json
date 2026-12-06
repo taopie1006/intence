@@ -21,9 +21,7 @@
         { "key": "tagline", "label": "标语", "labelEn": "Tagline", "type": "text" },
         { "key": "description", "label": "站点描述", "labelEn": "Description", "type": "textarea" },
         { "key": "logo", "label": "Logo 路径", "labelEn": "Logo path", "type": "text" },
-        { "key": "favicon", "label": "Favicon 路径", "labelEn": "Favicon path", "type": "text" },
-        { "key": "themeColor", "label": "主题色", "labelEn": "Theme color", "type": "text", "hint": "主色，影响前台强调色和后台按钮/链接；留空沿用当前主题。支持 #hex、rgb()、hsl()、oklch()。", "hintEn": "Accent color for both the site and this admin; leave blank to keep the current theme. Accepts #hex, rgb(), hsl(), oklch()." },
-        { "key": "themeFont", "label": "正文字体", "labelEn": "Body font", "type": "text", "hint": "字体栈，例如：\"Mona Sans\", \"PingFang SC\", sans-serif；留空沿用当前字体。", "hintEn": "Font stack, e.g. \"Mona Sans\", \"PingFang SC\", sans-serif; blank keeps the current font." }
+        { "key": "favicon", "label": "Favicon 路径", "labelEn": "Favicon path", "type": "text" }
       ]
     },
     {
@@ -151,6 +149,42 @@
       "api": "/api/admin/types",
       "source": "dataDir/content-types.json · 自建类型定义与记录；内置项不在这里",
       "enabled": true
+    },
+    {
+      "slug": "appearance-style",
+      "name": "样式",
+      "nameEn": "Style",
+      "group": "外观",
+      "groupEn": "Appearance",
+      "kind": "theme",
+      "api": "/api/admin/theme",
+      "source": "data/site.json · theme",
+      "enabled": true,
+      "fields": [
+        { "key": "primary", "label": "主色 / 强调色", "labelEn": "Primary", "type": "color", "hint": "按钮、激活态；留空沿用当前主题。" },
+        { "key": "background", "label": "页面背景色", "labelEn": "Background", "type": "color" },
+        { "key": "text", "label": "正文颜色", "labelEn": "Body text", "type": "color" },
+        { "key": "textSecondary", "label": "次要文字颜色", "labelEn": "Secondary text", "type": "color" },
+        { "key": "heading", "label": "标题颜色", "labelEn": "Heading", "type": "color" },
+        { "key": "link", "label": "链接颜色", "labelEn": "Link", "type": "color" },
+        { "key": "onPrimary", "label": "按钮文字颜色", "labelEn": "On primary", "type": "color" },
+        { "key": "border", "label": "边框 / 分隔线颜色", "labelEn": "Border", "type": "color" },
+        { "key": "fontBody", "label": "正文字体", "labelEn": "Body font", "type": "text", "hint": "字体栈；留空沿用当前字体。" },
+        { "key": "fontHeading", "label": "标题字体", "labelEn": "Heading font", "type": "text", "hint": "留空则跟随正文字体。" },
+        { "key": "googleFont", "label": "Google 字体", "labelEn": "Google font", "type": "googleFont", "hint": "在线加载，不下载到本站；选择后填入正文字体和标题字体。" }
+      ],
+      "googleFonts": [
+        { "value": "", "label": "不使用 Google 字体" },
+        { "value": "Noto+Sans+SC:wght@400;500;600;700", "label": "Noto Sans SC（中文）" },
+        { "value": "Noto+Serif+SC:wght@400;600;700", "label": "Noto Serif SC（中文衬线）" },
+        { "value": "Inter:wght@400;500;600;700", "label": "Inter" },
+        { "value": "Roboto:wght@400;500;700", "label": "Roboto" },
+        { "value": "Mona+Sans:wght@400;500;600;700", "label": "Mona Sans" },
+        { "value": "Figtree:wght@400;500;600;700", "label": "Figtree" },
+        { "value": "Urbanist:wght@400;500;600;700", "label": "Urbanist" },
+        { "value": "Playfair+Display:wght@400;600;700", "label": "Playfair Display" },
+        { "value": "JetBrains+Mono:wght@400;500;600", "label": "JetBrains Mono" }
+      ]
     },
     {
       "slug": "appearance-header",

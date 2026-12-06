@@ -4,8 +4,11 @@
   --border: #e8eaee;
   --border-soft: #f0f1f3;
   --text: #1a1d21;
+  --heading: #1a1d21;
   --muted: #8b919b;
   --muted-2: #a8adb5;
+  --link: #4f46e5;
+  --on-accent: #ffffff;
   --accent: #4f46e5;
   --accent-soft: #eef2ff;
   --accent-border: #dfe3ff;
@@ -22,6 +25,7 @@ body {
   background: var(--bg);
   -webkit-font-smoothing: antialiased;
 }
+h1, h2, h3, h4, h5, h6 { color: var(--heading); font-family: var(--admin-heading-font, inherit); }
 .topbar {
   position: sticky; top: 0; z-index: 30;
   height: 60px;
@@ -40,7 +44,7 @@ body {
 }
 .brand-mark::after {
   content: ""; position: absolute; inset: 6px;
-  border: 2px solid #fff; border-radius: 2px; opacity: .9;
+  border: 2px solid var(--on-accent); border-radius: 2px; opacity: .9;
 }
 .brand-favicon { width: 22px; height: 22px; border-radius: 6px; object-fit: contain; flex: none; }
 .tag {
@@ -168,7 +172,7 @@ body {
 @media (max-width: 900px) { .overview-cols { grid-template-columns: 1fr; } }
 .empty { color: var(--muted); text-align: center; padding-top: 12vh; }
 .empty-icon { font-size: 34px; color: var(--border); margin-bottom: 12px; }
-.empty h1 { color: var(--text); font-size: 19px; font-weight: 600; margin: 0 0 6px; letter-spacing: -.01em; }
+.empty h1 { color: var(--heading); font-size: 19px; font-weight: 600; margin: 0 0 6px; letter-spacing: -.01em; }
 .empty p { margin: 0; font-size: 13px; }
 .panel-head { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; flex-wrap: wrap; }
 .panel-head h1 { font-size: 20px; font-weight: 600; margin: 0; letter-spacing: -.02em; }
@@ -252,7 +256,7 @@ td { color: var(--muted-2); }
   border: 1px solid var(--border); background: var(--surface); color: var(--text);
   font: inherit; font-size: 13px; padding: 7px 16px; border-radius: 7px; cursor: pointer;
 }
-.btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+.btn.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .btn.primary:hover { background: #4338ca; }
 .btn:disabled { opacity: .45; cursor: default; }
 .search {
@@ -267,7 +271,7 @@ td { color: var(--muted-2); }
 .data-table .col-title { min-width: 280px; }
 .data-table th, .data-table td { padding-left: 12px; padding-right: 12px; }
 .data-table code { overflow-wrap: anywhere; }
-.row-link { color: var(--accent); text-decoration: none; }
+.row-link { color: var(--link); text-decoration: none; }
 .row-link:hover { text-decoration: underline; }
 .data-table .actions .row-link { margin: 0 6px; }
 /* ===== 模板页字段编辑（首页 / 简介 / FAQ 这类版式在模板里的页面） ===== */
@@ -352,7 +356,7 @@ td { color: var(--muted-2); }
   width: 40px; height: 40px; margin: 0 auto 16px; border-radius: 11px;
   background: var(--accent); position: relative;
 }
-.login-mark::after { content: ""; position: absolute; inset: 11px; border: 2px solid #fff; border-radius: 3px; }
+.login-mark::after { content: ""; position: absolute; inset: 11px; border: 2px solid var(--on-accent); border-radius: 3px; }
 .login-logo { width: 48px; height: 48px; margin: 0 auto 14px; display: block; object-fit: contain; }
 .login-card h1 { font-size: 18px; font-weight: 600; margin: 0 0 6px; }
 .login-card p { font-size: 13px; color: var(--muted); margin: 0 0 20px; }
@@ -445,7 +449,7 @@ td { color: var(--muted-2); }
   background: var(--bg); padding: 0.12em 0.36em; border-radius: 4px;
 }
 .art-preview pre code { background: none; padding: 0; }
-.art-preview a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.art-preview a { color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
 .art-preview hr { border: 0; border-top: 1px solid var(--border); margin: 1.5em 0; }
 .art-preview .table-scroll { overflow-x: auto; }
 .art-preview table { width: 100%; border-collapse: collapse; margin: 1em 0; }

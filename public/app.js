@@ -5,7 +5,7 @@ window.renderMarkdown = renderMarkdown;
 const GROUP_ORDER = ['当前项目', '内容', '外观', '系统'];
 const GROUP_ORDER_EN = ['Current project', 'Content', 'Appearance', 'System'];
 const EDITOR_DENIED = new Set([
-  'config-site', 'appearance-header', 'appearance-footer', 'appearance-blocks',
+  'config-site', 'appearance-style', 'appearance-header', 'appearance-footer', 'appearance-blocks',
   'content-tools', 'content-affiliate', 'content-types', 'system-redirects', 'system-users',
 ]);
 
@@ -445,13 +445,39 @@ const elTabFavicon = document.getElementById('tab-favicon');
 const SIDEBAR_KEY = 'intence-sidebar-collapsed';
 let updateInfo = null;
 
+/** 外观 → 样式的 8 个语义色 + 字体，实时作用到后台界面 */
+function applyThemeVars(theme, root = document.documentElement) {
+  const c = theme?.colors || {};
+  const set = (key, value) => {
+    if (value) root.style.setProperty(key, value);
+    else root.style.removeProperty(key);
+  };
+  set('--accent', c.primary);
+  set('--accent-soft', c.primary ? `color-mix(in oklab, ${c.primary} 14%, white)` : '');
+  set('--accent-border', c.primary ? `color-mix(in oklab, ${c.primary} 45%, white)` : '');
+  set('--bg', c.background);
+  set('--surface', c.background ? `color-mix(in oklab, ${c.background} 94%, white)` : '');
+  set('--text', c.text);
+  set('--muted', c.textSecondary);
+  set('--muted-2', c.textSecondary ? `color-mix(in oklab, ${c.textSecondary} 70%, white)` : '');
+  set('--heading', c.heading);
+  set('--link', c.link);
+  set('--on-accent', c.onPrimary);
+  set('--border', c.border);
+  set('--border-soft', c.border ? `color-mix(in oklab, ${c.border} 55%, white)` : '');
+  set('--admin-font', theme?.fontBody || '');
+  set('--admin-heading-font', theme?.fontHeading || theme?.fontBody || '');
+}
+
 /** 通用品牌：项目 brand 块驱动配色与顶栏图标；没配就退回 style.css 默认值 */
 const BRAND_CSS_VARS = [['accent', '--accent'], ['accentSoft', '--accent-soft'], ['accentBorder', '--accent-border']];
 function applyBrand(brand) {
   const root = document.documentElement;
   // 站点外观里的主题色 / 字体也作用于后台；项目没配时退回项目 brand，再退回默认样式
-  const themeColor = String(currentProjectInfo?.themeColor || brand?.themeColor || '').trim();
-  const themeFont = String(currentProjectInfo?.themeFont || brand?.themeFont || '').trim();
+  const theme = currentProjectInfo?.theme || brand?.theme || null;
+  applyThemeVars(theme, root);
+  const themeColor = String(theme?.colors?.primary || currentProjectInfo?.themeColor || brand?.themeColor || '').trim();
+  const themeFont = String(theme?.fontBody || currentProjectInfo?.themeFont || brand?.themeFont || '').trim();
   const colors = {
     accent: themeColor || brand?.accent || '',
     accentSoft: themeColor ? `color-mix(in oklab, ${themeColor} 14%, white)` : (brand?.accentSoft || ''),
@@ -459,12 +485,11 @@ function applyBrand(brand) {
   };
   for (const [key, cssVar] of BRAND_CSS_VARS) {
     if (colors[key]) root.style.setProperty(cssVar, colors[key]);
-    else root.style.removeProperty(cssVar);
+    else if (!theme?.colors?.primary) root.style.removeProperty(cssVar);
   }
-  if (themeFont) root.style.setProperty('--admin-font', themeFont);
-  else root.style.removeProperty('--admin-font');
+  if (themeFont && !theme?.fontBody) root.style.setProperty('--admin-font', themeFont);
   // 服务端为登录页注入的默认品牌样式：当前项目没配品牌/主题时撤掉，避免串色
-  if (!brand && !themeColor && !themeFont) document.getElementById('intence-brand-vars')?.remove();
+  if (!brand && !theme && !themeColor && !themeFont) document.getElementById('intence-brand-vars')?.remove();
   applyBrandFavicon(brand);
 }
 
@@ -982,6 +1007,7 @@ async function loadEditor(item) {
       case 'content-pages': return renderPages(box, await api('/api/admin/pages'));
       case 'content-taxonomy': return renderTaxonomy(box, await api('/api/admin/taxonomy'));
       case 'config-site': return renderSite(box, item, await api('/api/admin/site'));
+      case 'appearance-style': return renderStyle(box, item, await api('/api/admin/theme'));
       case 'appearance-header': return renderHeader(box, await api('/api/admin/nav'));
       case 'appearance-footer': return renderFooter(box, await api('/api/admin/footer'));
       case 'appearance-blocks': return renderBlocks(box, await api('/api/admin/blocks'));
@@ -3084,6 +3110,126 @@ async function renderSite(box, item, data) {
         dirty = false; setSaveState(t('siteSaved'), 'ok');
       } catch (e) { setSaveState(e.message, 'err'); }
     });
+  }
+  draw();
+}
+
+// ---------------- 外观 → 样式（8 个语义色 + 字体） ----------------
+
+function renderStyle(box, item, data) {
+  const values = { ...(data.values || {}), colors: { ...((data.values || {}).colors || {}) } };
+  const fields = item.fields || [];
+  const colorFields = fields.filter((f) => f.type === 'color');
+  const fontFields = fields.filter((f) => ['fontBody', 'fontHeading'].includes(f.key));
+  const googleField = fields.find((f) => f.type === 'googleFont');
+  const presets = item.googleFonts || [];
+  const fallbacks = {
+    primary: '#4f46e5', background: '#f7f8fa', text: '#1a1d21', textSecondary: '#8b919b',
+    heading: '#1a1d21', link: '#4f46e5', onPrimary: '#ffffff', border: '#e8eaee',
+  };
+  const label = (f) => pick(f, 'labelEn', 'label');
+  const hint = (f) => pick(f, 'hintEn', 'hint');
+
+  function googleFamily(value) {
+    return String(value || '').split(':')[0].replace(/\+/g, ' ').trim();
+  }
+  function applyGoogleLink(value) {
+    let link = document.getElementById('intence-google-font');
+    if (!value) { link?.remove(); return; }
+    if (!link) {
+      link = document.createElement('link');
+      link.id = 'intence-google-font';
+      link.rel = 'stylesheet';
+      document.head.appendChild(link);
+    }
+    link.href = `https://fonts.googleapis.com/css2?family=${value}&display=swap`;
+  }
+  function changed() {
+    applyThemeVars(values);
+    dirty = true; setSaveState(t('unsaved'), 'warn');
+  }
+
+  function draw() {
+    box.innerHTML = `
+      <div class="card"><div class="art-fields">
+        <div class="section-title">${lang === 'en' ? 'Colors' : '颜色'}</div>
+        ${colorFields.map((f) => {
+          const v = values.colors[f.key] || '';
+          return `<div class="art-field" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <label style="min-width:132px">${esc(label(f))}</label>
+            <input type="color" data-theme-color="${esc(f.key)}" value="${esc(v || fallbacks[f.key] || '#4f46e5')}" style="width:44px;height:30px;padding:0;border:1px solid var(--border);border-radius:6px;background:transparent;cursor:pointer" />
+            <input type="text" data-theme-hex="${esc(f.key)}" value="${esc(v)}" placeholder="${lang === 'en' ? 'Default' : '留空 = 默认'}" style="width:150px" />
+            ${hint(f) ? `<span class="field-hint" style="flex-basis:100%">${esc(hint(f))}</span>` : ''}
+          </div>`;
+        }).join('')}
+      </div></div>
+      <div class="card" style="margin-top:14px"><div class="art-fields">
+        <div class="section-title">${lang === 'en' ? 'Fonts' : '字体'}</div>
+        ${googleField ? `<div class="art-field"><label>${esc(label(googleField))}</label>
+          <select data-theme-google>
+            ${presets.map((p) => `<option value="${esc(p.value || '')}" ${p.value === values.googleFont ? 'selected' : ''}>${esc(p.label || p.value || '')}</option>`).join('')}
+          </select>
+          ${hint(googleField) ? `<div class="field-hint">${esc(hint(googleField))}</div>` : ''}
+        </div>` : ''}
+        ${fontFields.map((f) => `<div class="art-field"><label>${esc(label(f))}</label>
+          <input type="text" data-theme-font="${esc(f.key)}" value="${esc(values[f.key] || '')}" placeholder="${lang === 'en' ? 'Default' : '留空 = 默认'}" />
+          ${hint(f) ? `<div class="field-hint">${esc(hint(f))}</div>` : ''}
+        </div>`).join('')}
+      </div></div>
+      <div class="toolbar" style="margin-top:14px">
+        <button class="btn primary" id="theme-save">${t('save')}</button>
+        <button class="btn-mini" id="theme-reset" style="margin-left:8px">${lang === 'en' ? 'Reset to default' : '恢复默认'}</button>
+      </div>`;
+
+    box.querySelectorAll('[data-theme-color]').forEach((inp) => inp.addEventListener('input', () => {
+      values.colors[inp.dataset.themeColor] = inp.value;
+      const hex = box.querySelector(`[data-theme-hex="${inp.dataset.themeColor}"]`);
+      if (hex) hex.value = inp.value;
+      changed();
+    }));
+    box.querySelectorAll('[data-theme-hex]').forEach((inp) => inp.addEventListener('input', () => {
+      const v = inp.value.trim();
+      const key = inp.dataset.themeHex;
+      values.colors[key] = /^(#[0-9a-fA-F]{3,8}|[A-Za-z]{3,20}|(?:rgb|rgba|hsl|hsla|oklch|oklab)\([^;{}]+\))$/.test(v) ? v : '';
+      const picker = box.querySelector(`[data-theme-color="${key}"]`);
+      if (picker && /^#[0-9a-fA-F]{6}$/.test(values.colors[key])) picker.value = values.colors[key];
+      changed();
+    }));
+    box.querySelectorAll('[data-theme-font]').forEach((inp) => inp.addEventListener('input', () => {
+      values[inp.dataset.themeFont] = inp.value;
+      changed();
+    }));
+    box.querySelector('[data-theme-google]')?.addEventListener('change', (e) => {
+      const v = e.target.value;
+      values.googleFont = v;
+      if (v) {
+        const family = googleFamily(v);
+        values.fontBody = family;
+        values.fontHeading = family;
+        for (const inp of box.querySelectorAll('[data-theme-font]')) inp.value = values[inp.dataset.themeFont] || '';
+      }
+      applyGoogleLink(v);
+      changed();
+    });
+    document.getElementById('theme-reset').addEventListener('click', () => {
+      for (const key of Object.keys(values.colors)) values.colors[key] = '';
+      for (const key of ['fontBody', 'fontHeading', 'googleFont']) values[key] = '';
+      applyGoogleLink('');
+      draw(); changed();
+    });
+    document.getElementById('theme-save').addEventListener('click', async () => {
+      try {
+        setSaveState(t('saving'), '');
+        const saved = await api('/api/admin/theme', { method: 'PUT', body: JSON.stringify({ values }) });
+        Object.assign(values, saved.values || values);
+        values.colors = { ...((saved.values || values).colors || {}) };
+        if (currentProjectInfo) currentProjectInfo.theme = values;
+        applyThemeVars(values);
+        dirty = false; setSaveState(t('siteSaved'), 'ok');
+      } catch (e) { setSaveState(e.message, 'err'); }
+    });
+    applyThemeVars(values);
+    applyGoogleLink(values.googleFont || '');
   }
   draw();
 }

@@ -201,15 +201,49 @@ function brandFor(projectId) {
 function loginBrand() {
   const projectId = BRAND_PROJECT || registry.defaultProject;
   const brand = brandFor(projectId) || {};
-  // 登录页在选项目之前也要显示站点图标：项目 brand 没配 favicon 时退回站点信息里的 favicon
+  // 登录页在选项目之前也要显示站点图标，并沿用「外观 → 样式」里的配色 / 字体
   try {
-    const site = appearanceFor(projectId)?.read().site || {};
+    const data = appearanceFor(projectId)?.read() || {};
+    const site = data.site || {};
+    const theme = data.theme || {};
+    brand.theme = theme;
     if (!brand.favicon && site.favicon) brand.favicon = String(site.favicon).trim();
     if (!brand.siteUrl && site.url) brand.siteUrl = String(site.url).trim();
+    if (!brand.themeColor && theme.colors?.primary) brand.themeColor = cleanThemeColor(theme.colors.primary);
+    if (!brand.themeFont && theme.fontBody) brand.themeFont = cleanThemeFont(theme.fontBody);
     if (!brand.themeColor && site.themeColor) brand.themeColor = cleanThemeColor(site.themeColor);
     if (!brand.themeFont && site.themeFont) brand.themeFont = cleanThemeFont(site.themeFont);
   } catch { /* 项目还没有站点信息文件 */ }
   return Object.keys(brand).length ? brand : null;
+}
+/** 外观 → 样式的 8 个语义色 + 字体，映射到后台 CSS 变量（登录页也用这一份） */
+function themeCssDecls(theme) {
+  const c = theme?.colors || {};
+  const out = [];
+  if (c.primary) out.push(
+    `--accent:${c.primary}`,
+    `--accent-soft:color-mix(in oklab, ${c.primary} 14%, white)`,
+    `--accent-border:color-mix(in oklab, ${c.primary} 45%, white)`,
+  );
+  if (c.background) out.push(
+    `--bg:${c.background}`,
+    `--surface:color-mix(in oklab, ${c.background} 94%, white)`,
+  );
+  if (c.text) out.push(`--text:${c.text}`);
+  if (c.textSecondary) out.push(
+    `--muted:${c.textSecondary}`,
+    `--muted-2:color-mix(in oklab, ${c.textSecondary} 70%, white)`,
+  );
+  if (c.heading) out.push(`--heading:${c.heading}`);
+  if (c.link) out.push(`--link:${c.link}`);
+  if (c.onPrimary) out.push(`--on-accent:${c.onPrimary}`);
+  if (c.border) out.push(
+    `--border:${c.border}`,
+    `--border-soft:color-mix(in oklab, ${c.border} 55%, white)`,
+  );
+  if (theme?.fontBody) out.push(`--admin-font:${theme.fontBody}`);
+  if (theme?.fontHeading || theme?.fontBody) out.push(`--admin-heading-font:${theme.fontHeading || theme.fontBody}`);
+  return out;
 }
 function brandStyleTag(brand) {
   if (!brand) return '';
@@ -217,15 +251,17 @@ function brandStyleTag(brand) {
     .filter(([key]) => brand[key])
     .map(([key, cssVar]) => `${cssVar}:${brand[key]}`);
   // 站点外观里配的主色 / 字体也作用于后台（含登录页），留空则沿用项目 brand 或默认值
+  decls.push(...themeCssDecls(brand.theme));
   const color = cleanThemeColor(brand.themeColor);
-  if (color) decls.push(
+  if (color && !decls.some((d) => d.startsWith('--accent:'))) decls.push(
     `--accent:${color}`,
     `--accent-soft:color-mix(in oklab, ${color} 14%, white)`,
     `--accent-border:color-mix(in oklab, ${color} 45%, white)`,
   );
   const font = cleanThemeFont(brand.themeFont);
-  if (font) decls.push(`--admin-font:${font}`);
-  return decls.length ? `<style id="intence-brand-vars">:root{${decls.join(';')}}</style>` : '';
+  if (font && !decls.some((d) => d.startsWith('--admin-font:'))) decls.push(`--admin-font:${font}`);
+  const unique = [...new Set(decls)];
+  return unique.length ? `<style id="intence-brand-vars">:root{${unique.join(';')}}</style>` : '';
 }
 
 /** projectId -> store 实例（懒创建）。source=d1 的项目走 Cloudflare D1，其余读本地 store.json */
@@ -970,20 +1006,24 @@ async function handleApi(req, res, url) {
     const arts = articlesFor(p.id);
     let siteUrl = '';
     let siteFavicon = '';
+    let theme = { colors: {}, fontBody: '', fontHeading: '', googleFont: '' };
     let themeColor = '';
     let themeFont = '';
     try {
-      const site = appearanceFor(p.id).read().site || {};
+      const data = appearanceFor(p.id).read() || {};
+      const site = data.site || {};
+      theme = data.theme || theme;
       siteUrl = String(site.url || '');
       siteFavicon = String(site.favicon || '');
-      themeColor = cleanThemeColor(site.themeColor);
-      themeFont = cleanThemeFont(site.themeFont);
+      themeColor = cleanThemeColor(theme.colors?.primary || site.themeColor);
+      themeFont = cleanThemeFont(theme.fontBody || site.themeFont);
     } catch { /* 项目没配站点文件 */ }
     return json(res, {
       ...p,
       brand: brandFor(p.id),
       siteUrl,
       siteFavicon,
+      theme,
       themeColor,
       themeFont,
       dataDirResolved: path.isAbsolute(p.dataDir) ? p.dataDir : path.resolve(__dirname, p.dataDir),
@@ -1368,13 +1408,14 @@ async function handleApi(req, res, url) {
     return send(res, 405, 'Method not allowed');
   }
 
-  // ---- 外观：站点信息 / 页头 / 页脚 / 区块管理器 ----
-  if (['site', 'nav', 'footer', 'blocks'].includes(sub)) {
+  // ---- 外观：站点信息 / 样式 / 页头 / 页脚 / 区块管理器 ----
+  if (['site', 'theme', 'nav', 'footer', 'blocks'].includes(sub)) {
     const appearance = appearanceFor(currentProject(url));
     if (!appearance) return json(res, { error: '该项目未配置 dataFiles.site / siteFile，不能管理外观' }, 400);
     try {
       if (req.method === 'GET') {
         if (sub === 'site') return json(res, { values: appearance.read().site, file: appearance.files.site });
+        if (sub === 'theme') return json(res, { values: appearance.read().theme, file: appearance.files.site });
         if (sub === 'nav') return json(res, { nav: appearance.read().nav, file: appearance.files.site });
         if (sub === 'footer') {
           const d = appearance.read();
@@ -1386,6 +1427,7 @@ async function handleApi(req, res, url) {
       if (req.method === 'PUT') {
         const body = await readBody(req);
         if (sub === 'site') return json(res, { ok: true, ...appearance.writeSection('site', body.values || {}) });
+        if (sub === 'theme') return json(res, { ok: true, ...appearance.writeSection('theme', body.values || {}) });
         if (sub === 'nav') return json(res, { ok: true, ...appearance.writeSection('nav', body.nav) });
         if (sub === 'footer') {
           appearance.writeSection('columns', body.columns);
