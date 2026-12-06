@@ -644,8 +644,13 @@ function needsLogin(req) {
   if (!authRequired()) return false;
   return !validToken(parseCookies(req.headers.cookie)[COOKIE_NAME]);
 }
+/** 管理 Token 要签真实管理员：validToken 会查 users.json，签不存在的 admin 会让 cookie 立即失效 */
+function tokenLoginUser() {
+  if (!userStore.exists()) return null;
+  return userStore.list().find((u) => u.role === 'admin' && u.enabled !== false) || null;
+}
 function currentUser(req) {
-  if (validAdminToken(req)) return { username: 'admin', role: 'admin' };
+  if (validAdminToken(req)) return tokenLoginUser() || { username: 'admin', role: 'admin' };
   return validToken(parseCookies(req.headers.cookie)[COOKIE_NAME]) || { username: 'anonymous', role: 'admin' };
 }
 
@@ -793,9 +798,11 @@ async function handleApi(req, res, url) {
         return json(res, { error: 'Token 校验失败' }, 401);
       }
       if (!userStore.exists()) return json(res, { ok: true, bootstrapRequired: true, user: { username: 'admin', role: 'admin' } });
-      auditLogin('token', 'admin');
-      return json(res, { ok: true, via: 'token', user: { username: 'admin', role: 'admin' } }, 200,
-        cookieFor({ username: 'admin', role: 'admin' }, 1));
+      // 签真实管理员：用户表里的用户名才过得了 validToken 的存在性校验
+      const admin = tokenLoginUser();
+      if (!admin) return json(res, { error: '用户表里没有启用的管理员' }, 403);
+      auditLogin('token', admin.username);
+      return json(res, { ok: true, via: 'token', user: admin }, 200, cookieFor(admin, admin.v));
     }
     // 用户名密码（users.json）：日常主方式，按 IP + 用户名限流
     if (userStore.exists()) {

@@ -165,7 +165,7 @@ const I18N = {
     // 404
     path: '路径', count: '次数', last: '最近', clearOld: '清理 180 天前',
     // 登录
-    password: '密码', login: '登录', loginHint: '输入后台密码', loginError: '密码错误', logout: '退出',
+    password: '密码', login: '登录', loginHint: '输入用户名或邮箱与密码', loginId: '用户名或邮箱', loginError: '密码错误', logout: '退出',
     adminToken: '管理 Token（ADMIN_TOKEN）', loginTokenHint: '使用服务器 .env 里的 ADMIN_TOKEN 登录', enter: '进入',
     useToken: '使用管理 Token 登录', backToPassword: '返回用户名密码登录',
     createAdmin: '创建第一个管理员', bootstrapHint: 'Token 验证通过，设置用户名密码后即可日常登录',
@@ -362,7 +362,7 @@ const I18N = {
     addRedirect: 'Add redirect',
     redirectFromBad: 'From path must start with /', redirectToRequired: 'To is required',
     path: 'Path', count: 'Count', last: 'Last', clearOld: 'Clear older than 180 days',
-    password: 'Password', login: 'Log in', loginHint: 'Enter admin password', loginError: 'Wrong password', logout: 'Log out',
+    password: 'Password', login: 'Log in', loginHint: 'Enter username or email and password', loginId: 'Username or email', loginError: 'Wrong password', logout: 'Log out',
     adminToken: 'Admin token (ADMIN_TOKEN)', loginTokenHint: 'Use the ADMIN_TOKEN from the server .env', enter: 'Enter',
     useToken: 'Sign in with admin token', backToPassword: 'Back to username and password',
     createAdmin: 'Create the first admin', bootstrapHint: 'Token verified. Set a username and password for daily sign-in.',
@@ -667,7 +667,7 @@ function applyLoginChrome() {
   if (elTitle) elTitle.textContent = bootstrapMode ? t('createAdmin') : (session.siteName || (tokenMode ? '站点后台' : t('login')));
   if (elHint) elHint.textContent = bootstrapMode ? t('bootstrapHint') : (session.siteTagline || (tokenMode ? t('loginTokenHint') : t('loginHint')));
   if (elToken) { elToken.hidden = !tokenMode; elToken.required = tokenMode; elToken.placeholder = t('adminToken'); }
-  if (elUser) { elUser.hidden = tokenMode; elUser.placeholder = t('userName'); elUser.value = bootstrapMode ? '' : 'admin'; }
+  if (elUser) { elUser.hidden = tokenMode; elUser.placeholder = t('loginId'); elUser.value = bootstrapMode ? '' : 'admin'; }
   if (elPass) { elPass.hidden = tokenMode; elPass.required = !tokenMode; elPass.placeholder = t('password'); }
   if (elSubmit) elSubmit.textContent = bootstrapMode ? t('createAdmin') : (tokenMode ? t('enter') : t('login'));
   if (elFoot) elFoot.hidden = !tokenMode;
