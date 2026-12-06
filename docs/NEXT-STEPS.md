@@ -31,6 +31,7 @@
 
 - Intence 仓库只放通用代码、manifest、文档；`data/`、`projects.local.json` 已 gitignore，不进仓库。
 - 内容数据归各自站点：青松在 `qingsong-astro/data/`（主机 `/var/www/Qingsongb2c/data/`）；HouseScenery 在自己仓库的 `src/data/` + D1（主机 `/var/www/HouseScenery/`）。
+- **两个路径不一样是历史原因，不要求物理路径一致**：青松原本把内容写在 `src/data/*.ts`，为了让主机和后台读到 JSON，才在仓库根另建 `data/` 并用 `data2json` / `json2data` 同步；HouseScenery 建站时内容已经是 `src/data/*.json`，没有 TS 那一层，所以直接用 `src/data/`。统一的是「每站一个仓库内的数据目录 + 配置映射」这条契约，不是目录名。
 - Intence 只通过配置**读取/写入**这两个站点的数据，不复制一份到自己仓库：本机读 `projects.local.json`，主机读 `shared/projects.local.json` 的 `dataDir` / `dataFiles` / `articlesDir` / `uploadDir` / `D1` 等映射。
 - 运行时数据（青松 `store.json` / `users.json`；HouseScenery D1 的评论/留言/点赞/404/点击）只留在各自站点，不进 Intence 仓库。
 - 这里的"从两个网站读数据"是指**本机/主机文件系统路径**，不是去 HTTP 抓网站页面；令牌只从环境变量读，不写配置文件。
