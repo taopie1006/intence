@@ -763,9 +763,6 @@ a.row-name:hover { color: var(--accent); text-decoration: underline; text-underl
 .main section:not(.is-overview) .btn-mini,
 .main section:not(.is-overview) .search,
 .main section:not(.is-overview) .tpl-row-title,
-.main section:not(.is-overview) .art-field select,
-.main section:not(.is-overview) .art-field input,
-.main section:not(.is-overview) .art-field textarea,
 .main section:not(.is-overview) .comment-body,
 .main section:not(.is-overview) .data-table input,
 .main section:not(.is-overview) .field-grid input,
@@ -779,4 +776,11 @@ a.row-name:hover { color: var(--accent); text-decoration: underline; text-underl
 .main section:not(.is-overview) .card-head,
 .main section:not(.is-overview) .section-title,
 .main section:not(.is-overview) .wp-side h3 { font-size: 14px; }
+
+/* 表单控件与占位文字不跟正文放大：下拉/占位保持小字，避免输入框里一片大字 */
+.main section:not(.is-overview) .art-field select,
+.main section:not(.is-overview) .art-field input,
+.main section:not(.is-overview) .art-field textarea { font-size: 12px; }
+.main section:not(.is-overview) input::placeholder,
+.main section:not(.is-overview) textarea::placeholder { font-size: 12px; }
 
