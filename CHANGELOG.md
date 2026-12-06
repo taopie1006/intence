@@ -2,6 +2,13 @@
 
 版本号以 `package.json` 为准，发布时同步打 tag（`v0.2.0`）。0.x 阶段按「一批功能 = 一个次版本」走，修 bug 走修订号。
 
+## v0.5.10 — 2026-12-06（后台入口默认 /admin、登录修复随行）
+
+- 后台入口路径默认改为 **`/admin/`**；`BASE_PATH` 仍可在安装时自定义（显式留空表示根路径，供本地开发），启动时会校验路径合法性。`GET /api/session` 新增 `basePath` 字段。
+- 版本/更新弹窗显示当前入口路径，并说明改入口必须同时改安装目录 `.env` 的 `BASE_PATH` 与反向代理规则、重启后生效；不提供在线改路径的伪开关。
+- 随行带上 v0.5.9 之后未发版的修复：管理 Token 登录改签 `users.json` 里第一个启用的管理员（原来签不存在的 `admin` 导致 cookie 无效）；登录框支持**用户名或邮箱**（邮箱忽略大小写，重复邮箱拒绝登录）；`docs/DECISIONS.md` 6.1 记录邮件能力为通用版预留口子。
+- 部署说明更新：反代规则需与 `BASE_PATH` 一致，且 `/admin` 的反代规则要放在 LiteSpeed 的 `/admin` 403 拒绝规则之前；旧 `/managercenter/` 建议 301 到新入口，避免落回旧 Astro 后台。
+
 ## v0.5.9 — 2026-12-06（修复自动更新开关在主机无法保存）
 
 - 修复 `PUT /api/admin/update/settings`：原先写 `updates.json.tmp` 再 rename，主机 `shared/` 目录对运行用户 `intence` 不可写，保存「自动更新」开关必然失败；改为原地写文件。主机升级前需预建 `shared/updates.json`（属主 `intence:nogroup`，644）。

@@ -470,7 +470,7 @@ housescenery 项目是 `source: "d1"`：切到它会直接读写**线上 D1**，
    [Install]
    WantedBy=multi-user.target
    ```
-4. 复用 qingsong 的 `/managercenter/` 路径：在 OLS/Nginx 把该路径反代到 `127.0.0.1:43210`。`HOST` 保持 `127.0.0.1`，不新开子域名。
+4. 后台入口默认 `/admin/`。`.env` 里 `BASE_PATH=/admin`（可改成自己的 slug；`BASE_PATH=` 留空表示根路径，只用于本地开发）。在 OLS/Nginx 把**同一路径**反代到 `127.0.0.1:43210`，例如 `RewriteRule ^/admin(/.*)?$ http://intence-node/admin$1 [P,L]`，且规则要放在 `/admin` 的 403 拒绝规则之前。`HOST` 保持 `127.0.0.1`，不新开子域名。改入口必须同时改 `.env` 与反代规则并重启服务，后台内不提供在线改路径（改了反代不会跟着变）。
 5. pull 只更新工具代码，`data/store.json` 是主机本地文件，不会被覆盖。
 
 ## 下一步（历史记录，已被顶部「项目总路线」覆盖）

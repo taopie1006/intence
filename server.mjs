@@ -115,8 +115,19 @@ const ADMIN_TOKEN = process.env.ADMIN_TOKEN || '';
 // 未配置时桥接接口一律 503，避免把写通道意外暴露出去。
 const STORE_SECRET = process.env.STORE_SECRET || '';
 const CRON_TOKEN = process.env.INTENCE_CRON_TOKEN || '';
-// 子路径挂载（反代把 /managercenter/* 原样转发过来时剥掉前缀）；留空即根路径运行
-const BASE_PATH = (process.env.BASE_PATH || '').replace(/\/+$/, '');
+/** 后台入口前缀：默认 /admin；环境变量可覆盖，显式留空表示根路径（本地开发） */
+function normalizeBasePath(raw) {
+  let value = String(raw ?? '').trim();
+  if (!value) return '';
+  if (!value.startsWith('/')) value = '/' + value;
+  value = value.replace(/\/+$/, '');
+  if (value === '/') return '';
+  if (!/^\/[A-Za-z0-9][A-Za-z0-9._~\/-]*$/.test(value) || value.includes('..') || value.includes('//')) {
+    throw new Error(`BASE_PATH 不合法：${raw}（只能用字母数字、- _ . ~ /；不能有 // 或 ..；留空表示根路径）`);
+  }
+  return value;
+}
+const BASE_PATH = normalizeBasePath(process.env.BASE_PATH === undefined ? '/admin' : process.env.BASE_PATH);
 // Unix domain socket，设置后优先于 PORT（反代地址用 uds://... 时填这里）
 const SOCKET_PATH = process.env.SOCKET || '';
 // 站点品牌（各站 .env 各配一份；不配则用中性文案与抽象图标）
@@ -762,6 +773,7 @@ async function handleApi(req, res, url) {
       })),
       registrySource: registry.source,
       version: VERSION,
+      basePath: BASE_PATH,
       // 没启用登录的本机开发不需要 bootstrap；匿名会话本身就有 admin 权限
       bootstrapRequired: authRequired() && !userStore.exists(),
       user: !needsLogin(req) ? currentUser(req) : null,

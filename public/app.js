@@ -23,6 +23,7 @@ const I18N = {
     updateCurrent: '当前版本', updateLatest: '最新版本', updatePublished: '发布时间', updateNotes: '更新说明',
     updateView: '查看更新', updateForce: '重新检查', updateChecking: '正在检查…', updateFail: '检查失败',
     updateOpenRelease: '打开 Release 页面', updateCmd: '手动升级命令',
+    updateEntry: '后台入口', updateEntryHint: '改入口要同时改安装目录 .env 的 BASE_PATH 和反向代理规则，再重启服务；后台里不能直接改，否则代理不会跟着变。',
     updateCmdHint: '在主机以 root 执行；只替换后台程序，不会改动 data/ 里的站点数据。',
     updateAuto: '自动更新（默认关闭）',
     updateAutoHint: '开启后由主机定时任务检查并升级；需先在主机安装 scripts/self-update.sh 并配置 cron。设置保存在安装目录，升级版本不会丢。',
@@ -230,6 +231,7 @@ const I18N = {
     updateCurrent: 'Current', updateLatest: 'Latest', updatePublished: 'Published', updateNotes: 'Release notes',
     updateView: 'View update', updateForce: 'Re-check', updateChecking: 'Checking…', updateFail: 'Check failed',
     updateOpenRelease: 'Open release page', updateCmd: 'Manual upgrade command',
+    updateEntry: 'Admin entry path', updateEntryHint: 'To change it, update BASE_PATH in the install .env and the reverse-proxy rule, then restart. It cannot be changed here because the proxy would not follow.',
     updateCmdHint: 'Run as root on the host; only backend code is replaced — data/ is never touched.',
     updateAuto: 'Automatic updates (off by default)',
     updateAutoHint: 'When enabled, a host cron job checks and upgrades; install scripts/self-update.sh and its cron entry first. Settings live in the install dir and survive upgrades.',
@@ -4599,6 +4601,11 @@ function openUpdateModal() {
         ${u.publishedAt ? `<div><span class="update-k">${esc(t('updatePublished'))}</span><span>${esc(String(u.publishedAt).slice(0, 10))}</span></div>` : ''}
       </div>
       ${status}
+      <div class="update-section">
+        <h3>${esc(t('updateEntry'))}</h3>
+        <div class="slug-row"><input data-uentry readonly value="${esc(session?.basePath ? session.basePath + '/' : '/')}" /><button class="btn-mini" data-uentrycopy>${esc(t('copyUrl'))}</button></div>
+        <div class="field-hint">${esc(t('updateEntryHint'))}</div>
+      </div>
       ${u.error ? '' : `<div class="update-section"><h3>${esc(t('updateNotes'))}</h3>${u.body ? renderMarkdown(u.body) : '<div class="field-hint">—</div>'}</div>`}
       ${u.available ? `<div class="update-section"><h3>${esc(t('updateCmd'))}</h3>
         <div class="field-hint">${esc(t('updateCmdHint'))}</div>
@@ -4615,6 +4622,14 @@ function openUpdateModal() {
       const btn = e.currentTarget;
       try {
         await navigator.clipboard.writeText(overlay.querySelector('[data-ucmd]').value);
+        btn.textContent = t('copyDone');
+        setTimeout(() => { btn.textContent = t('copyUrl'); }, 1200);
+      } catch { /* 剪贴板不可用时保持原样 */ }
+    });
+    overlay.querySelector('[data-uentrycopy]')?.addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      try {
+        await navigator.clipboard.writeText(overlay.querySelector('[data-uentry]').value);
         btn.textContent = t('copyDone');
         setTimeout(() => { btn.textContent = t('copyUrl'); }, 1200);
       } catch { /* 剪贴板不可用时保持原样 */ }
