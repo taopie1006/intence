@@ -22,6 +22,7 @@ import { createArticles } from './lib/articles.mjs';
 import { createGithub } from './lib/github.mjs';
 import { createPublisher } from './lib/publish.mjs';
 import { createDeals } from './lib/deals.mjs';
+import { createRedirects } from './lib/redirects.mjs';
 import { createTools } from './lib/tools.mjs';
 import { createTaxonomy } from './lib/taxonomy.mjs';
 import { createAppearance } from './lib/appearance.mjs';
@@ -123,6 +124,9 @@ const SITE_NAME = process.env.SITE_NAME || '';
 const SITE_TAGLINE = process.env.SITE_TAGLINE || '';
 const SITE_LOGO = process.env.SITE_LOGO || '';
 const COOKIE_NAME = 'intence_session';
+// 通用免统计标记：登录后台时写下，前台埋点见到就跳过这台浏览器。
+// 非 HttpOnly（前端 JS 也能读），Path=/ 让同域站点请求都能带上；退出时一并清掉。
+const NOCOUNT_COOKIE = 'intence_nocount';
 const SESSION_DAYS = 30;
 
 // ---------------- 项目注册表 ----------------
@@ -158,6 +162,42 @@ function configDir() {
 }
 const updater = createUpdater();
 const updateSettings = createUpdateSettings({ file: path.join(configDir(), 'updates.json') });
+
+// 品牌（配色 / 图标）：项目配置里的通用 brand 块，不写死任何站点。
+// 登录页发生在选项目之前，取 SITE_BRAND_PROJECT 指定项目的 brand（没配则用默认项目）。
+const BRAND_PROJECT = process.env.SITE_BRAND_PROJECT || '';
+const BRAND_VARS = {
+  accent: '--accent', accentSoft: '--accent-soft', accentBorder: '--accent-border',
+};
+function cleanBrandColor(v) {
+  const s = String(v ?? '').trim();
+  return s.length <= 120 && /^[#A-Za-z0-9.,%()\s-]+$/.test(s) ? s : '';
+}
+function brandFor(projectId) {
+  const p = registry.projects.find((x) => x.id === projectId) || registry.projects[0];
+  const b = p?.brand;
+  if (!b || typeof b !== 'object') return null;
+  const out = {};
+  for (const [key] of Object.entries(BRAND_VARS)) {
+    const v = cleanBrandColor(b[key]);
+    if (v) out[key] = v;
+  }
+  for (const key of ['siteUrl', 'logo', 'favicon']) {
+    if (typeof b[key] === 'string' && b[key].trim()) out[key] = b[key].trim();
+  }
+  return Object.keys(out).length ? out : null;
+}
+function loginBrand() {
+  return brandFor(BRAND_PROJECT || registry.defaultProject);
+}
+function brandStyleTag(brand) {
+  if (!brand) return '';
+  const decls = Object.entries(BRAND_VARS)
+    .filter(([key]) => brand[key])
+    .map(([key, cssVar]) => `${cssVar}:${brand[key]}`)
+    .join(';');
+  return decls ? `<style id="intence-brand-vars">:root{${decls}}</style>` : '';
+}
 
 /** projectId -> store 实例（懒创建）。source=d1 的项目走 Cloudflare D1，其余读本地 store.json */
 const stores = new Map();
@@ -207,6 +247,7 @@ function articlesFor(projectId) {
       articlesRepoDir: p.articlesRepoDir || 'src/content/articles',
       tagsRepoFile: p.tagsRepoFile || 'src/data/tags.ts',
       draftsDir: path.join(dataDir, 'articles'),
+      fields: p.fields || null,
       github,
     }));
   }
@@ -216,13 +257,30 @@ function currentProject(url) {
   const asked = url.searchParams.get('project');
   return (asked && registry.projects.some((p) => p.id === asked)) ? asked : registry.defaultProject;
 }
-/** projectId -> deals 实例（懒创建；dataFiles.deals 优先，兼容旧 dealsFile） */
+/** projectId -> deals 实例（dealsDir 多文件优先；否则 dataFiles.deals / 旧 dealsFile 单文件） */
 const dealStores = new Map();
 function dealsFor(projectId) {
+  const p = registry.projects.find((x) => x.id === projectId) || registry.projects[0];
   const file = dataFileFor(projectId, 'deals', 'dealsFile');
-  if (!file) return null;
-  if (!dealStores.has(projectId)) dealStores.set(projectId, createDeals({ csvFile: file }));
-  return dealStores.get(projectId);
+  const dir = p?.dealsDir ? (path.isAbsolute(p.dealsDir) ? p.dealsDir : resolveInProject(p.id, p.dealsDir)) : '';
+  if (!dir && !file) return null;
+  if (!dealStores.has(p.id)) dealStores.set(p.id, createDeals({
+    csvFile: file,
+    dealsDir: dir,
+    fieldMap: p.dealsFieldMap || null,
+    readOnly: p.dealsReadOnly === true,
+  }));
+  return dealStores.get(p.id);
+}
+/** projectId -> 跳转文件实例（redirectsFile = 项目 public/_redirects；没配就仍走 store.json / D1） */
+const redirectStores = new Map();
+function redirectsFor(projectId) {
+  const p = registry.projects.find((x) => x.id === projectId) || registry.projects[0];
+  if (!p?.redirectsFile) return null;
+  if (!redirectStores.has(p.id)) {
+    redirectStores.set(p.id, createRedirects({ file: resolveInProject(p.id, p.redirectsFile) }));
+  }
+  return redirectStores.get(p.id);
 }
 /** projectId -> tools 实例（懒创建；dataFiles.tools 优先，兼容旧 toolsFile） */
 const toolStores = new Map();
@@ -406,6 +464,8 @@ function taxonomyFor(projectId) {
     taxonomyStores.set(p.id, createTaxonomy({
       categoriesFile, tagsFile,
       taxonomyFile: resolveInProject(p.id, p.taxonomyFile),
+      treePath: p.taxonomy?.treePath,
+      tagsPath: p.taxonomy?.tagsPath,
     }));
   }
   return taxonomyStores.get(p.id);
@@ -417,7 +477,11 @@ function pagesFor(projectId) {
   const pagesDir = dataFileFor(projectId, 'pagesDir', 'pagesDir');
   const pagesFile = dataFileFor(projectId, 'pages', 'pagesFile');
   if (!pagesDir && !pagesFile) return null;
-  if (!pageStores.has(projectId)) pageStores.set(projectId, createPages({ pagesDir, pagesFile }));
+  if (!pageStores.has(projectId)) {
+    const p = registry.projects.find((x) => x.id === projectId) || registry.projects[0];
+    const pageFields = p?.fields?.page || (p?.fields && !p.fields.article ? p.fields : null);
+    pageStores.set(projectId, createPages({ pagesDir, pagesFile, fields: pageFields }));
+  }
   return pageStores.get(projectId);
 }
 
@@ -440,9 +504,12 @@ function appearanceFor(projectId) {
   const siteFile = dataFileFor(projectId, 'site', 'siteFile');
   if (!siteFile) return null;
   if (!appearanceStores.has(projectId)) {
+    const p = registry.projects.find((x) => x.id === projectId) || registry.projects[0];
     appearanceStores.set(projectId, createAppearance({
       siteFile,
       promosFile: dataFileFor(projectId, 'promos', 'promosFile'),
+      map: p.appearance?.map || null,
+      linkKey: p.appearance?.linkKey || 'href',
     }));
   }
   return appearanceStores.get(projectId);
@@ -635,6 +702,13 @@ function sendStatic(req, res, data, type) {
   res.end(data);
 }
 
+/** 首页注入品牌变量：登录页在选项目前就要生效，不用等 JS 执行 */
+function injectBrandCss(html) {
+  const tag = brandStyleTag(loginBrand());
+  const text = String(html);
+  return tag && text.includes('</head>') ? text.replace('</head>', `${tag}</head>`) : text;
+}
+
 function safePath(urlPath) {
   const clean = decodeURIComponent(urlPath.split('?')[0]);
   const rel = clean === '/' ? 'index.html' : clean.replace(/^\/+/, '');
@@ -661,6 +735,12 @@ async function readBody(req) {
 async function handleApi(req, res, url) {
   const route = url.pathname.replace(/^\/api\//, '').replace(/\/$/, '');
 
+  // 已登录但还没带免统计标记（老会话）时补一次，不必让用户重新登录
+  const hasNoCountCookie = () => /(?:^|;\s*)intence_nocount=1(?:;|$)/.test(String(req.headers.cookie || ''));
+  const ensureNoCountHeaders = () => (authRequired() && !needsLogin(req) && !hasNoCountCookie())
+    ? { 'Set-Cookie': `${NOCOUNT_COOKIE}=1; Path=/; Max-Age=${SESSION_DAYS * 86400}; SameSite=Lax${HOST !== '127.0.0.1' ? '; Secure' : ''}` }
+    : {};
+
   // 登录相关：不需鉴权
   if (route === 'session') {
     return json(res, {
@@ -670,18 +750,24 @@ async function handleApi(req, res, url) {
       siteName: SITE_NAME,
       siteTagline: SITE_TAGLINE,
       siteLogo: SITE_LOGO,
+      brand: loginBrand(),
       defaultProject: registry.defaultProject,
       projects: registry.projects.map((p) => ({
         id: p.id, name: p.name, nameEn: p.nameEn, note: p.note || '',
       })),
       registrySource: registry.source,
       version: VERSION,
-      bootstrapRequired: !userStore.exists(),
+      // 没启用登录的本机开发不需要 bootstrap；匿名会话本身就有 admin 权限
+      bootstrapRequired: authRequired() && !userStore.exists(),
       user: !needsLogin(req) ? currentUser(req) : null,
-    });
+    }, 200, ensureNoCountHeaders());
   }
+  const secureSuffix = HOST !== '127.0.0.1' ? '; Secure' : '';
   const cookieFor = (user, v) => ({
-    'Set-Cookie': `${COOKIE_NAME}=${makeToken(user, v)}; Path=/; Max-Age=${SESSION_DAYS * 86400}; HttpOnly; SameSite=Lax${HOST !== '127.0.0.1' ? '; Secure' : ''}`,
+    'Set-Cookie': [
+      `${COOKIE_NAME}=${makeToken(user, v)}; Path=/; Max-Age=${SESSION_DAYS * 86400}; HttpOnly; SameSite=Lax${secureSuffix}`,
+      `${NOCOUNT_COOKIE}=1; Path=/; Max-Age=${SESSION_DAYS * 86400}; SameSite=Lax${secureSuffix}`,
+    ],
   });
   const validAdminTokenValue = (body, req) => {
     if (!ADMIN_TOKEN) return false;
@@ -708,7 +794,8 @@ async function handleApi(req, res, url) {
       }
       if (!userStore.exists()) return json(res, { ok: true, bootstrapRequired: true, user: { username: 'admin', role: 'admin' } });
       auditLogin('token', 'admin');
-      return json(res, { ok: true, via: 'token', user: { username: 'admin', role: 'admin' } });
+      return json(res, { ok: true, via: 'token', user: { username: 'admin', role: 'admin' } }, 200,
+        cookieFor({ username: 'admin', role: 'admin' }, 1));
     }
     // 用户名密码（users.json）：日常主方式，按 IP + 用户名限流
     if (userStore.exists()) {
@@ -748,7 +835,10 @@ async function handleApi(req, res, url) {
   }
   if (route === 'logout' && req.method === 'POST') {
     return json(res, { ok: true }, 200, {
-      'Set-Cookie': `${COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`,
+      'Set-Cookie': [
+        `${COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`,
+        `${NOCOUNT_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax`,
+      ],
     });
   }
 
@@ -836,6 +926,7 @@ async function handleApi(req, res, url) {
     } catch { /* 项目没配站点文件 */ }
     return json(res, {
       ...p,
+      brand: brandFor(p.id),
       siteUrl,
       siteFavicon,
       dataDirResolved: path.isAbsolute(p.dataDir) ? p.dataDir : path.resolve(__dirname, p.dataDir),
@@ -1119,13 +1210,24 @@ async function handleApi(req, res, url) {
     if (!deals) return json(res, { error: '该项目未配置 dataFiles.deals / dealsFile，不能管理优惠活动' }, 400);
     try {
       if (req.method === 'GET' && sub === 'deals') {
-        return json(res, { deals: deals.read().deals, file: deals.file });
+        const info = deals.read();
+        const desc = deals.describe();
+        return json(res, {
+          deals: info.deals,
+          file: info.file || info.dir,
+          files: info.files || [],
+          source: desc.source,
+          readOnly: desc.readOnly,
+        });
       }
+      const readOnlyError = () => json(res, { error: '该项目优惠数据是 CSV 生成的品牌文件（dealsDir），后台只读' }, 403);
       if (req.method === 'POST' && sub === 'deals/import') {
+        if (deals.describe().readOnly) return readOnlyError();
         const body = await readBody(req);
         return json(res, { ok: true, ...deals.importText(String(body.text || '')) });
       }
       if (req.method === 'PUT' && sub === 'deals') {
+        if (deals.describe().readOnly) return readOnlyError();
         const body = await readBody(req);
         const rev = revisionsFor(currentProject(url));
         const old = deals.read().deals;
@@ -1366,6 +1468,8 @@ async function handleApi(req, res, url) {
   }
 
   const store = storeFor(currentProject(url));
+  // 文件数据源优先：HouseScenery 用 public/_redirects，即使项目 source=d1 也能管跳转
+  const redirects = redirectsFor(currentProject(url));
 
   try {
     // ---- GET ----
@@ -1379,8 +1483,26 @@ async function handleApi(req, res, url) {
         return json(res, { comments, total: comments.length });
       }
       if (sub === 'links') return json(res, await store.getLinkTable());
+      if (sub === 'messages') {
+        if (typeof store.listMessages !== 'function') return json(res, { error: '该项目没有 D1 留言数据' }, 400);
+        const status = url.searchParams.get('status') || 'all';
+        if (!['all', 'new', 'read', 'spam'].includes(status)) return json(res, { error: 'bad status' }, 400);
+        const messages = await store.listMessages(status);
+        return json(res, { messages, total: messages.length });
+      }
+      if (sub === 'likes') {
+        if (typeof store.listLikes !== 'function') return json(res, { error: '该项目没有 D1 点赞数据' }, 400);
+        const likes = await store.listLikes();
+        return json(res, { likes, total: likes.reduce((n, r) => n + (Number(r.likes) || 0), 0) });
+      }
+      if (sub === 'clicks') {
+        if (typeof store.listLinkHits !== 'function') return json(res, { error: '该项目没有 D1 点击数据' }, 400);
+        const clicks = await store.listLinkHits();
+        return json(res, { clicks, total: clicks.reduce((n, r) => n + (Number(r.hits) || 0), 0) });
+      }
       if (sub === 'redirects') {
-        if (isD1(currentProject(url))) return json(res, { error: 'D1 数据源没有跳转规则表（/go 走联盟短链）' }, 400);
+        if (redirects) return json(res, { redirects: redirects.read().redirects, file: redirects.file, source: 'file' });
+        if (isD1(currentProject(url))) return json(res, { error: 'D1 数据源没有跳转规则表（/go 走联盟短链）；要管理请配置 redirectsFile' }, 400);
         return json(res, { redirects: store.listRedirects() });
       }
       if (sub === 'notfounds') return json(res, { notfounds: await store.listNotFounds() });
@@ -1414,6 +1536,15 @@ async function handleApi(req, res, url) {
         try { return json(res, { ok: true, ...(await store.importLinks(String(body.text || ''), body.format)) }); }
         catch (e) { return json(res, { error: e.message }, 400); }
       }
+      if (sub === 'messages') {
+        if (typeof store.setMessageStatus !== 'function') return json(res, { error: '该项目没有 D1 留言数据' }, 400);
+        const id = String(body.id || body.key || '').replace(/^m_/, '');
+        if (!id || !['read', 'new', 'spam', 'delete'].includes(body.action)) return json(res, { error: 'bad request' }, 400);
+        const ok = body.action === 'delete'
+          ? await store.deleteMessage(id)
+          : await store.setMessageStatus(id, body.action);
+        return ok ? json(res, { ok: true }) : json(res, { error: 'not found' }, 404);
+      }
       if (sub === 'notfounds') {
         if (body.action === 'clear-old') {
           const days = Math.min(3650, Math.max(1, Number(body.days) || 180));
@@ -1445,12 +1576,15 @@ async function handleApi(req, res, url) {
         catch (e) { return json(res, { error: e.message }, 400); }
       }
       if (sub === 'redirects') {
-        if (isD1(currentProject(url))) return json(res, { error: 'D1 数据源没有跳转规则表（/go 走联盟短链）' }, 400);
         const { from, to, code } = body;
         if (!from || !String(from).startsWith('/') || !to) return json(res, { error: 'from 必须以 / 开头，to 必填' }, 400);
         if (!/^https?:\/\//.test(to) && !String(to).startsWith('/')) return json(res, { error: 'to 必须是 /path 或完整 URL' }, 400);
         const rec = { from: String(from), to: String(to), code: [301, 302, 307, 308].includes(code) ? code : 301 };
-        return json(res, { ok: true, rule: store.putRedirect(rec) });
+        try {
+          if (redirects) return json(res, { ok: true, rule: redirects.put(rec) });
+          if (isD1(currentProject(url))) return json(res, { error: 'D1 数据源没有跳转规则表（/go 走联盟短链）；要管理请配置 redirectsFile' }, 400);
+          return json(res, { ok: true, rule: store.putRedirect(rec) });
+        } catch (e) { return json(res, { error: e.message }, 400); }
       }
       return json(res, { error: 'not found: PUT /api/admin/' + sub }, 404);
     }
@@ -1459,10 +1593,13 @@ async function handleApi(req, res, url) {
     if (req.method === 'DELETE') {
       const body = await readBody(req);
       if (sub === 'redirects') {
-        if (isD1(currentProject(url))) return json(res, { error: 'D1 数据源没有跳转规则表（/go 走联盟短链）' }, 400);
         if (!body.from) return json(res, { error: 'bad request' }, 400);
-        store.deleteRedirect(String(body.from));
-        return json(res, { ok: true });
+        try {
+          if (redirects) return json(res, { ok: true, removed: redirects.remove(String(body.from)) });
+          if (isD1(currentProject(url))) return json(res, { error: 'D1 数据源没有跳转规则表（/go 走联盟短链）；要管理请配置 redirectsFile' }, 400);
+          store.deleteRedirect(String(body.from));
+          return json(res, { ok: true });
+        } catch (e) { return json(res, { error: e.message }, 400); }
       }
       return json(res, { error: 'not found: DELETE /api/admin/' + sub }, 404);
     }
@@ -1507,6 +1644,10 @@ const server = http.createServer(async (req, res) => {
   if (!full) return send(res, 403, 'Forbidden');
   fs.readFile(full, (err, data) => {
     if (err) return send(res, 404, 'Not found');
+    if (path.basename(full) === 'index.html') {
+      const html = injectBrandCss(data.toString('utf8'));
+      return sendStatic(req, res, Buffer.from(html, 'utf8'), MIME['.html']);
+    }
     sendStatic(req, res, data, MIME[path.extname(full).toLowerCase()] || 'application/octet-stream');
   });
 });

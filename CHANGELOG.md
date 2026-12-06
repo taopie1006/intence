@@ -2,13 +2,17 @@
 
 版本号以 `package.json` 为准，发布时同步打 tag（`v0.2.0`）。0.x 阶段按「一批功能 = 一个次版本」走，修 bug 走修订号。
 
-## 未发布 — 2026-12-05（后台检查更新提示、默认关闭的自动更新开关）
+## v0.5.8 — 2026-12-06（后台字号、免统计登录态、HouseScenery 面板整理）
 
+- 后台左侧菜单以外的右侧内容区字号整体加大一号（约 +2px）；顶栏、侧栏、登录页与全局弹窗不变。想再调大小只改 `--main-fs-bump`。
+- 通用免统计登录态：登录后台成功即写 `intence_nocount=1`（`Path=/`、与会话同寿命，退出清除）；前台埋点命中该 cookie 直接跳过，不计数、不消耗限流。老会话刷新一次后台会自动补写，不用重新登录。青松前台已接入；其他同域站点照抄常量 + 判断即可。
 - 概览的「页面浏览量」卡片补上内边距，列表最多显示 10 条。
 - 后台新增版本检查：侧栏版本号可点击，概览在有新版本时顶部显示提示条；详情弹窗展示当前/最新版本、发布时间、Release 说明、可复制的升级命令，以及只管理员可见的自动更新开关（**默认关闭**）。
 - 后端 `GET /api/admin/update/check`（GitHub Releases，内存缓存 10 分钟，`force=1` 强制刷新，令牌只从环境变量读）与 `GET/PUT /api/admin/update/settings`；设置存安装目录 `updates.json`，升级版本不覆盖。editor 访问 403。
 - 新增 `scripts/self-update.sh`：主机 cron 调用，只有开关打开才升级；下载 Release tarball、按 `2755 root:nogroup` 布置版本目录、备份 `store.json`、原子切 `current`、重启并做健康检查，失败自动回滚；不触碰 `data/` 与前台目录。脚本是交付物，尚未装到主机。
-- 本次改动**不升版本、不打 tag、不建 Release、不上线**。
+- HouseScenery：联盟链接页新增「点击统计」tab，`link_hits` 全表返回，不再截断 1000 行；独立「点赞 / 点击」面板从 manifest 关闭，代码与路由保留；「留言」面板按现状保留，不加邮件通知。
+- 通用化配置：项目 `brand` 块驱动登录页配色与 logo（`SITE_BRAND_PROJECT` 可指定）；新增 `redirectsFile` 直接读写站点 `public/_redirects`；`dealsDir` / `dealsFieldMap` / `dealsReadOnly` 支持品牌文件只读；`taxonomy.treePath/tagsPath` 与 `fields.article/page` 字段映射通用化。
+- 补充 HouseScenery 数据可达性文档与通用版决策文档；`.gitignore` 忽略 `.local/`。
 
 ## v0.5.7 — 2026-12-05（概览精简、页面浏览量排行、媒体详情 URL）
 

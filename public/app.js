@@ -70,6 +70,7 @@ const I18N = {
     dealId: 'ID', dealCampaign: '活动方', dealCoupon: '优惠码', dealStart: '开始日期', dealEnd: '截止日期',
     dealImage: '图片', dealDateHint: '日期格式 2026-11-23，截止可空 = 长期有效',
     importFile: '导入文件', imported: '导入', dealImportHint: '粘贴 CSV 内容（含表头 id,title,...），按 ID 合并导入，不删已有条目',
+    dealsReadOnlyHint: '只读：优惠数据由 CSV 生成，后台不做逐条编辑',
     csvEmpty: 'CSV 是空的',
     // 工具目录（tools.ts）
     toolName: '名称', toolTagline: '一句话简介', toolPrice: '起价', toolFree: '免费额度',
@@ -128,6 +129,11 @@ const I18N = {
     approve: '通过', spam: '标垃圾', reply: '回复', replyPlaceholder: '以站长身份回复…',
     page: '页面', who: '访客', content: '内容', date: '时间', status: '状态', actions: '操作',
     noComments: '没有符合条件的评论',
+    // D1 留言 / 点赞 / 点击（HouseScenery）
+    message: '留言', statusNew: '未读', statusRead: '已读',
+    markRead: '标已读', markUnread: '标未读', noMessages: '没有符合条件的留言',
+    msgDeleteConfirm: '确定删除这条留言？',
+    statsReadOnlyHint: '只读统计 · 数据直读 D1，不经 Worker', noStats: '还没有统计数据',
     // 内容类型（CPT 式）
     typeNew: '新建类型', typeSettings: '类型设置', typeBuiltin: '内置',
     typeName: '类型名称', typeNameEn: '英文名', typeSlug: '类型 slug',
@@ -269,6 +275,7 @@ const I18N = {
     dealId: 'ID', dealCampaign: 'Campaign', dealCoupon: 'Coupon', dealStart: 'Start date', dealEnd: 'End date',
     dealImage: 'Image', dealDateHint: 'Date format 2026-11-23; empty end date = never expires',
     importFile: 'Import file', imported: 'Import', dealImportHint: 'Paste CSV content (with header id,title,...); merges by ID, existing rows are kept',
+    dealsReadOnlyHint: 'Read-only: deals are generated from CSV; edit the source instead',
     csvEmpty: 'CSV is empty',
     toolName: 'Name', toolTagline: 'Tagline', toolPrice: 'From price', toolFree: 'Free tier',
     toolCats: 'Categories', toolIcon: 'Icon', toolHref: 'Main link', toolHrefType: 'Link type', toolAffiliate: 'Affiliate slug',
@@ -325,6 +332,11 @@ const I18N = {
     approve: 'Approve', spam: 'Spam', reply: 'Reply', replyPlaceholder: 'Reply as site owner…',
     page: 'Page', who: 'Visitor', content: 'Content', date: 'Date', status: 'Status', actions: 'Actions',
     noComments: 'No comments match this filter',
+    // D1 messages / likes / clicks (HouseScenery)
+    message: 'Message', statusNew: 'New', statusRead: 'Read',
+    markRead: 'Mark read', markUnread: 'Mark unread', noMessages: 'No messages match this filter',
+    msgDeleteConfirm: 'Delete this message?',
+    statsReadOnlyHint: 'Read-only stats · fetched directly from D1, not via Worker', noStats: 'No stats yet',
     typeNew: 'New type', typeSettings: 'Type settings', typeBuiltin: 'Built-in',
     typeName: 'Type name', typeNameEn: 'English name', typeSlug: 'Type slug',
     typeSlugHint: 'Lowercase letters / digits / hyphens; cannot change after creation',
@@ -430,11 +442,24 @@ const elBrandMark = document.getElementById('brand-mark');
 const SIDEBAR_KEY = 'intence-sidebar-collapsed';
 let updateInfo = null;
 
-/** 顶栏品牌图标取当前项目的 favicon；站点 URL 作为相对路径基准，加载失败则退回抽象标记 */
-function applyBrandFavicon() {
+/** 通用品牌：项目 brand 块驱动配色与顶栏图标；没配就退回 style.css 默认值 */
+const BRAND_CSS_VARS = [['accent', '--accent'], ['accentSoft', '--accent-soft'], ['accentBorder', '--accent-border']];
+function applyBrand(brand) {
+  const root = document.documentElement;
+  for (const [key, cssVar] of BRAND_CSS_VARS) {
+    if (brand && brand[key]) root.style.setProperty(cssVar, brand[key]);
+    else root.style.removeProperty(cssVar);
+  }
+  // 服务端为登录页注入的默认品牌样式：当前项目没配品牌时撤掉，避免串色
+  if (!brand) document.getElementById('intence-brand-vars')?.remove();
+  applyBrandFavicon(brand);
+}
+
+/** 顶栏品牌图标优先取项目 brand.favicon，其次兼容站点 site.favicon；加载失败退回抽象标记 */
+function applyBrandFavicon(brand) {
   if (!elBrandFavicon || !elBrandMark) return;
-  const raw = currentProjectInfo?.siteFavicon || '';
-  const base = currentProjectInfo?.siteUrl || location.origin;
+  const raw = brand?.favicon || currentProjectInfo?.siteFavicon || '';
+  const base = brand?.siteUrl || currentProjectInfo?.siteUrl || location.origin;
   let src = '';
   try { if (raw) src = new URL(raw, base).href; } catch { src = ''; }
   if (!src) { elBrandFavicon.hidden = true; elBrandMark.hidden = false; return; }
@@ -570,7 +595,7 @@ function applyStaticI18n() {
       : currentProjectInfo.source === 'd1' ? 'modeD1Short' : 'modeLocalShort';
     elProjectPath.textContent = currentProjectInfo.id + ' · ' + t(modeKey);
   }
-  applyBrandFavicon();
+  applyBrand(currentProjectInfo?.brand || session.brand || null);
   renderVersionBadge();
   applySidebarState();
 }
@@ -651,11 +676,12 @@ function applyLoginChrome() {
     elToggle.textContent = tokenMode ? t('backToPassword') : t('useToken');
   }
 
-  // 站点有 logo 就换成图片，没有则保留抽象标记
+  // 站点有 logo 就换成图片：环境变量 SITE_LOGO 优先，其次登录品牌的 brand.logo
   const mark = document.getElementById('login-mark');
   if (mark) {
     let img = document.getElementById('login-logo');
-    if (session.siteLogo) {
+    const logoUrl = session.siteLogo || session.brand?.logo || '';
+    if (logoUrl) {
       if (!img) {
         img = document.createElement('img');
         img.id = 'login-logo';
@@ -663,7 +689,7 @@ function applyLoginChrome() {
         img.alt = '';
         mark.parentNode.insertBefore(img, mark);
       }
-      img.src = session.siteLogo;
+      img.src = logoUrl;
       mark.hidden = true;
     } else {
       mark.hidden = false;
@@ -935,6 +961,9 @@ async function loadEditor(item) {
       case 'appearance-footer': return renderFooter(box, await api('/api/admin/footer'));
       case 'appearance-blocks': return renderBlocks(box, await api('/api/admin/blocks'));
       case 'content-comments': return renderComments(box, await api('/api/admin/comments'));
+      case 'content-messages': return renderMessages(box, await api('/api/admin/messages'));
+      case 'content-likes': return renderD1Stats(box, await api('/api/admin/likes'), 'likes');
+      case 'content-clicks': return renderD1Stats(box, await api('/api/admin/clicks'), 'clicks');
       case 'system-redirects': return renderRedirects(box, await api('/api/admin/redirects'));
       case 'system-users': return renderUsers(box, await api('/api/admin/users'));
       case 'system-notfounds': return renderNotFounds(box, await api('/api/admin/notfounds'));
@@ -2025,6 +2054,7 @@ async function renderTabs(box, item) {
     catch (e) { sub.innerHTML = `<div class="hint error">${esc(e.message)}</div>`; return; }
     if (def.slug === 'deals') return renderDeals(sub, data);
     if (def.slug === 'affiliate') return renderLinks(sub, data);
+    if (def.slug === 'clicks') return renderD1Stats(sub, data, 'clicks');
     if (def.slug === 'products') return renderProducts(sub, data, def.fields);
     if (def.slug === 'tools') return renderTools(sub, data);
     sub.innerHTML = `<div class="empty">${t('notConnected')}</div>`;
@@ -2232,6 +2262,7 @@ async function renderContentTypes(box) {
 
 async function renderDeals(box, data) {
   let rows = (data.deals || []).map((d) => ({ ...d }));
+  const readOnly = data.readOnly === true; // 品牌 JSON 由 CSV 生成，后台只读
   let query = '';
   let editing = null; // { row, isNew, index }
 
@@ -2243,14 +2274,15 @@ async function renderDeals(box, data) {
     box.innerHTML = `
       <div class="toolbar">
         <input class="search" id="deal-search" placeholder="${t('search')}" value="${esc(query)}" />
+        ${readOnly ? '' : `
         <button class="btn-mini primary" id="deal-add">+ ${t('dealNew')}</button>
         <button class="btn-mini" id="deal-import">${t('import')}</button>
         <button class="btn-mini" id="deal-import-file">${t('importFile')}</button>
         <input type="file" id="deal-csv-file" accept=".csv,.txt" style="display:none" />
-        <button class="btn primary" id="deal-save" ${dirty ? '' : 'disabled'}>${t('saveAll')}</button>
+        <button class="btn primary" id="deal-save" ${dirty ? '' : 'disabled'}>${t('saveAll')}</button>`}
         <span class="count">${shown.length} / ${rows.length}</span>
       </div>
-      <div class="hint">${t('dealDateHint')} · ${t('dealImportHint')}</div>
+      <div class="hint">${readOnly ? t('dealsReadOnlyHint') : `${t('dealDateHint')} · ${t('dealImportHint')}`}</div>
       <div class="card"><table class="data-table"><thead><tr>
         <th>${t('title')}</th><th>${t('dealCampaign')}</th><th>${t('dealCoupon')}</th>
         <th>${t('dealTime')}</th><th>${t('actions')}</th>
@@ -2261,8 +2293,8 @@ async function renderDeals(box, data) {
           <td>${esc(r.campaign || '—')}</td>
           <td>${r.coupon ? `<code>${esc(r.coupon)}</code>` : '<span class="muted-dash">—</span>'}</td>
           <td class="nowrap sub">${esc(r.startDate || '')}${r.endDate ? ' → ' + esc(r.endDate) : ''}</td>
-          <td class="nowrap"><button class="btn-mini" data-edit="${i}">${t('edit')}</button>
-            <button class="btn-mini danger" data-del="${i}">${t('delete')}</button></td>
+          <td class="nowrap">${readOnly ? '' : `<button class="btn-mini" data-edit="${i}">${t('edit')}</button>
+            <button class="btn-mini danger" data-del="${i}">${t('delete')}</button>`}</td>
         </tr>`;
       }).join('')}</tbody></table></div>
       ${pagerHtml('deals', info, query ? t('filteredNote', { count: rows.length }) : '')}`;
@@ -2276,6 +2308,7 @@ async function renderDeals(box, data) {
       const s2 = document.getElementById('deal-search');
       s2.focus(); s2.setSelectionRange(pos, pos);
     });
+    if (!readOnly) {
     document.getElementById('deal-add').addEventListener('click', () => {
       editing = { row: { id: '', title: '', content: '', campaign: '', coupon: '', href: '', startDate: '', endDate: '', image: '' }, isNew: true, index: -1 };
       drawEditor();
@@ -2307,6 +2340,7 @@ async function renderDeals(box, data) {
         dirty = false; setSaveState(t('saved'), 'ok'); drawList();
       } catch (e) { rows = backup; setSaveState(e.message, 'err'); drawList(); }
     }));
+    }
   }
 
   async function importText(text) {
@@ -4287,6 +4321,95 @@ async function renderRedirects(box, data) {
   draw();
 }
 
+// ---------------- D1 留言（HouseScenery 联系表单落库）----------------
+async function renderMessages(box, data) {
+  let rows = (data.messages || []).slice();
+  let status = 'all';
+  const filters = [['all', 'statusAll'], ['new', 'statusNew'], ['read', 'statusRead'], ['spam', 'statusSpam']];
+
+  async function reload() {
+    rows = (await api('/api/admin/messages?status=' + encodeURIComponent(status))).messages || [];
+  }
+  function draw() {
+    const info = paginate('msg', rows);
+    box.innerHTML = `
+      <div class="toolbar">
+        ${filters.map(([key, label]) => `<button class="chip ${status === key ? 'active' : ''}" data-msg-status="${key}">${t(label)}</button>`).join('')}
+        <button class="btn-mini" id="msg-refresh">${t('refresh')}</button><span class="count">${info.count}</span>
+      </div>
+      <div class="card"><table class="data-table"><thead><tr>
+        <th>${t('who')}</th><th>${t('email')}</th><th>${t('message')}</th><th>${t('date')}</th><th>${t('status')}</th><th>${t('actions')}</th>
+      </tr></thead><tbody>${info.slice.length ? info.slice.map((r) => {
+        const i = rows.indexOf(r);
+        return `<tr>
+          <td class="nowrap">${esc(r.name || '-')}</td><td>${esc(r.email)}</td>
+          <td>${esc(String(r.content || '').slice(0, 400))}</td>
+          <td class="nowrap">${esc(String(r.created || '').slice(0, 16).replace('T', ' '))}</td>
+          <td>${esc(r.status)}</td>
+          <td class="nowrap">
+            ${r.status === 'read'
+              ? `<button class="btn-mini" data-msg-act="new" data-i="${i}">${t('markUnread')}</button>`
+              : `<button class="btn-mini" data-msg-act="read" data-i="${i}">${t('markRead')}</button>`}
+            ${r.status !== 'spam' ? `<button class="btn-mini" data-msg-act="spam" data-i="${i}">${t('spam')}</button>` : ''}
+            <button class="btn-mini danger" data-msg-act="delete" data-i="${i}">${t('delete')}</button>
+          </td></tr>`;
+      }).join('') : `<tr><td colspan="6" class="empty">${t('noMessages')}</td></tr>`}</tbody></table></div>
+      ${pagerHtml('msg', info)}`;
+    box.querySelectorAll('[data-msg-status]').forEach((b) => b.addEventListener('click', async () => {
+      status = b.dataset.msgStatus;
+      try { await reload(); setSaveState(''); draw(); }
+      catch (e) { setSaveState(e.message, 'err'); }
+    }));
+    box.querySelectorAll('[data-msg-act]').forEach((b) => b.addEventListener('click', async () => {
+      const r = rows[Number(b.dataset.i)];
+      if (!r) return;
+      const action = b.dataset.msgAct;
+      if (action === 'delete' && !confirm(t('msgDeleteConfirm'))) return;
+      try {
+        await api('/api/admin/messages', { method: 'POST', body: JSON.stringify({ id: r.id, action }) });
+        setSaveState(t('saved'), 'ok');
+        await reload(); draw();
+      } catch (e) { setSaveState(e.message, 'err'); }
+    }));
+    box.querySelector('#msg-refresh').addEventListener('click', async () => {
+      try { await reload(); setSaveState(''); draw(); }
+      catch (e) { setSaveState(e.message, 'err'); }
+    });
+    bindPager(box, 'msg', draw);
+  }
+  draw();
+}
+
+/** D1 点赞 / 点击：只读统计，直接读 D1，不经 Worker */
+async function renderD1Stats(box, data, kind) {
+  const field = kind === 'likes' ? 'likes' : 'clicks';
+  // data[field] 是接口返回的数组名；行里的数值字段 likes 用 likes、clicks 用 hits
+  const valueKey = kind === 'likes' ? 'likes' : 'hits';
+  let rows = (data[field] || []).slice();
+  function draw() {
+    const info = paginate(kind, rows);
+    const isLikes = kind === 'likes';
+    box.innerHTML = `
+      <div class="toolbar"><button class="btn-mini" id="${kind}-refresh">${t('refresh')}</button>
+        <span class="count">${info.count}</span></div>
+      <div class="hint">${t('statsReadOnlyHint')}</div>
+      <div class="card"><table class="data-table"><thead><tr>
+        <th>${t('linkSlug')}</th><th>${isLikes ? t('count') : t('hits')}</th>
+        ${isLikes ? '' : `<th>${t('last')}</th>`}
+      </tr></thead><tbody>${info.slice.length ? info.slice.map((r) => `<tr>
+        <td>${esc(r.slug)}</td><td>${Number(r[valueKey]) || 0}</td>
+        ${isLikes ? '' : `<td class="nowrap">${esc(String(r.updated || '').slice(0, 16).replace('T', ' '))}</td>`}
+      </tr>`).join('') : `<tr><td colspan="${isLikes ? 2 : 3}" class="empty">${t('noStats')}</td></tr>`}</tbody></table></div>
+      ${pagerHtml(kind, info)}`;
+    box.querySelector(`#${kind}-refresh`).addEventListener('click', async () => {
+      try { rows = (await api('/api/admin/' + kind))[field] || []; setSaveState(''); draw(); }
+      catch (e) { setSaveState(e.message, 'err'); }
+    });
+    bindPager(box, kind, draw);
+  }
+  draw();
+}
+
 // ---------------- 404 记录 ----------------
 
 async function renderNotFounds(box, data) {
@@ -4570,6 +4693,7 @@ async function bootData() {
       api('/api/manifest'),
       api('/api/project'),
     ]);
+    applyBrand(currentProjectInfo?.brand || null);
     renderProjectSelect();
     applyStaticI18n();
     renderNav();
@@ -4593,8 +4717,9 @@ async function bootData() {
     }
     applyStaticI18n();
     elLogout.hidden = !session.authRequired;
-    // 首次 token 登录即便已经 authenticated，也必须完成 bootstrap 才能用
-    if (session.bootstrapRequired) {
+    // 首次 token 登录即便已经 authenticated，也必须完成 bootstrap 才能用；
+    // 但本机没启用登录时不必建管理员，匿名会话已经是 admin
+    if (session.authRequired && session.bootstrapRequired) {
       loginMode = session.authenticated ? 'bootstrap' : 'token';
       const tk = loadAdminToken();
       if (tk) document.getElementById('login-token').value = tk;

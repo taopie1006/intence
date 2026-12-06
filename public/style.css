@@ -677,3 +677,71 @@ a.row-name:hover { color: var(--accent); text-decoration: underline; text-underl
 .update-notes { font-size: 12px; }
 .update-auto { border-top: 1px solid var(--border-soft); padding-top: 14px; }
 .update-auto .field-hint { margin-top: 8px; }
+
+/* ===== 右侧内容区字号整体加大一号 =====
+   只作用于 .main（左侧菜单 / 顶栏 / 登录页 / 全局弹窗保持原字号）。
+   想再调大小只改 --main-fs-bump 一个数即可。 */
+.main { --main-fs-bump: 2px; font-size: calc(14px + var(--main-fs-bump)); }
+.main .panel-head h1 { font-size: calc(20px + var(--main-fs-bump)); }
+.main .empty h1 { font-size: calc(19px + var(--main-fs-bump)); }
+.main .detail-head h2 { font-size: calc(18px + var(--main-fs-bump)); }
+.main .stat-n { font-size: calc(30px + var(--main-fs-bump)); }
+.main .overview-cols .card h2,
+.main #ov-pages .card h2,
+.main .tpl-list-head h2,
+.main .art-preview,
+.main .wp-side h3,
+.main .update-banner,
+.main .update-section h3 { font-size: calc(14px + var(--main-fs-bump)); }
+.main .hint,
+.main .field-value,
+.main th, .main td,
+.main .btn, .main .search,
+.main .tpl-row-title,
+.main .art-field select,
+.main .art-field input, .main .art-field textarea,
+.main .comment-body,
+.main .data-table input,
+.main .field-grid input,
+.main .empty.small, .main .empty p,
+.main .art-body-input,
+.main .cat-search,
+.main .linklike, .main .row-name,
+.main .table-empty,
+.main .quick-btn { font-size: calc(13px + var(--main-fs-bump)); }
+.main .hint code,
+.main .data-table code,
+.main .card-head,
+.main .text-btn, .main .save-state,
+.main .toolbar .count, .main .toolbar select,
+.main .chip,
+.main .inline-check, .main .art-checks,
+.main .cat-item,
+.main .type-choice label,
+.main .data-table select, .main .data-table textarea,
+.main .section-title,
+.main .wp-advanced summary,
+.main .import-box,
+.main .media-name,
+.main .update-meta, .main .update-notes,
+.main .history-item, .main .diff { font-size: calc(12px + var(--main-fs-bump)); }
+.main .stat-k, .main .stat-sub,
+.main .recent-date,
+.main .hint .source,
+.main .field-label,
+.main .btn-mini,
+.main .data-table .sub,
+.main .tpl-list-count, .main .tpl-row-sub,
+.main .field-hint, .main .art-field .field-hint,
+.main .art-field label,
+.main .status,
+.main .upload-info, .main .pager-info,
+.main .chip-selected,
+.main .row-sub,
+.main .pager-size, .main .pager-size select,
+.main .media-meta,
+.main .panel-head .slug { font-size: calc(11px + var(--main-fs-bump)); }
+.main .field-type,
+.main .badge,
+.main .history-item span { font-size: calc(10px + var(--main-fs-bump)); }
+
