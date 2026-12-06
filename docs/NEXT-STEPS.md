@@ -23,6 +23,29 @@
 
 ---
 
+## 第 0 步：两个站点数据剥离，Intence 只留通用代码（2026-12-06 新增，初始步骤）
+
+**背景**：青松与 HouseScenery 都已上线。本地 `projects.local.json` 已按站点分开配置，主机 `shared/projects.local.json` 同样按站点分开。通用版要从这里起步，不能再让 Intence 仓库夹带任何站点数据。
+
+**判断：这个做法是对的**——Intence 是通用后台（代码 + 配置），站点数据归站点自己：
+
+- Intence 仓库只放通用代码、manifest、文档；`data/`、`projects.local.json` 已 gitignore，不进仓库。
+- 内容数据归各自站点：青松在 `qingsong-astro/data/`（主机 `/var/www/Qingsongb2c/data/`）；HouseScenery 在自己仓库的 `src/data/` + D1（主机 `/var/www/HouseScenery/`）。
+- Intence 只通过配置**读取/写入**这两个站点的数据，不复制一份到自己仓库：本机读 `projects.local.json`，主机读 `shared/projects.local.json` 的 `dataDir` / `dataFiles` / `articlesDir` / `uploadDir` / `D1` 等映射。
+- 运行时数据（青松 `store.json` / `users.json`；HouseScenery D1 的评论/留言/点赞/404/点击）只留在各自站点，不进 Intence 仓库。
+- 这里的"从两个网站读数据"是指**本机/主机文件系统路径**，不是去 HTTP 抓网站页面；令牌只从环境变量读，不写配置文件。
+
+**要做（只做剥离和确认，不改业务逻辑）**
+
+1. 本地：确认 `Intence/data/` 下的遗留文件（`categories.json`、`store.json`）已不再被任何配置引用；先归档到 `.local/` 再清掉，之后该目录保持空。
+2. 确认 `projects.local.json` 两个项目各自指向正确的数据目录：qingsong 指向 `qingsong-astro/data/`，housescenery 指向 HouseScenery 源码与 D1；`D1` 的 `tokenEnv` 只写环境变量名，不写值。
+3. 主机：确认 `shared/projects.local.json` 同样是两个项目各读各的数据，且升级不会覆盖该文件。
+4. 验收：切到 qingsong 面板读到青松数据、切到 housescenery 读到 HouseScenery 数据，两边互不串；`git status` 不出现数据文件；`data/` 为空或只留占位文件。
+
+**产出**：Intence 仓库 = 纯通用代码；两个站点的数据各自独立，Intence 只做读取/写入的入口。
+
+---
+
 ## 第 1 步：盘点后台 16 个面板，逐项标注数据可达性（只读诊断）
 
 **目的**：把「哪些读得到、哪些读不到、为什么」变成一张确定的表，后面所有工作都基于它。
@@ -200,6 +223,7 @@ data/
 
 ## 进度
 
+- [ ] 第 0 步：两个站点数据剥离，Intence 只留通用代码（2026-12-06 新增）
 - [x] 第 1 步：盘点面板数据可达性 → 产出 `docs/DATA-AVAILABILITY.md`（2026-12-04）
 - [x] 第 2 步：源码数据导出为 JSON（2026-12-04，线上 16 面板全 200；发布按钮留第 3 步）
 - [x] 第 3 步：打通发布链路（2026-12-04，318 篇文章可见；发布按钮与 CI 闭环已验证）
