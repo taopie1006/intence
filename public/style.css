@@ -680,10 +680,11 @@ a.row-name:hover { color: var(--accent); text-decoration: underline; text-underl
 .update-auto { border-top: 1px solid var(--border-soft); padding-top: 14px; }
 .update-auto .field-hint { margin-top: 8px; }
 
-/* ===== 右侧内容区字号整体加大一号 =====
+/* ===== 右侧内容区字号 =====
    只作用于 .main（左侧菜单 / 顶栏 / 登录页 / 全局弹窗保持原字号）。
-   想再调大小只改 --main-fs-bump 一个数即可。 */
-.main { --main-fs-bump: 2px; font-size: calc(14px + var(--main-fs-bump)); }
+   正文 14px、面板标题 20px；最小两档设 12px 下限，避免小字又缩回 10px。
+   想整体微调只改 --main-fs-bump 一个数即可。 */
+.main { --main-fs-bump: 0px; font-size: calc(14px + var(--main-fs-bump)); }
 .main .panel-head h1 { font-size: calc(20px + var(--main-fs-bump)); }
 .main .empty h1 { font-size: calc(19px + var(--main-fs-bump)); }
 .main .detail-head h2 { font-size: calc(18px + var(--main-fs-bump)); }
@@ -742,8 +743,8 @@ a.row-name:hover { color: var(--accent); text-decoration: underline; text-underl
 .main .row-sub,
 .main .pager-size, .main .pager-size select,
 .main .media-meta,
-.main .panel-head .slug { font-size: calc(11px + var(--main-fs-bump)); }
+.main .panel-head .slug { font-size: max(12px, calc(11px + var(--main-fs-bump))); }
 .main .field-type,
 .main .badge,
-.main .history-item span { font-size: calc(10px + var(--main-fs-bump)); }
+.main .history-item span { font-size: max(12px, calc(10px + var(--main-fs-bump))); }
 
