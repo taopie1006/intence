@@ -2,6 +2,11 @@
 
 版本号以 `package.json` 为准，发布时同步打 tag（`v0.2.0`）。0.x 阶段按「一批功能 = 一个次版本」走，修 bug 走修订号。
 
+## v0.5.9 — 2026-12-06（修复自动更新开关在主机无法保存）
+
+- 修复 `PUT /api/admin/update/settings`：原先写 `updates.json.tmp` 再 rename，主机 `shared/` 目录对运行用户 `intence` 不可写，保存「自动更新」开关必然失败；改为原地写文件。主机升级前需预建 `shared/updates.json`（属主 `intence:nogroup`，644）。
+- 主机侧补齐自动更新闭环：安装 `/etc/cron.d/intence-self-update`（每天 04:30 调用 `self-update.sh --auto`），开关默认关闭，打开后定时任务才会检查并升级。
+
 ## v0.5.8 — 2026-12-06（后台字号、免统计登录态、HouseScenery 面板整理）
 
 - 后台左侧菜单以外的右侧内容区字号整体加大一号（约 +2px）；顶栏、侧栏、登录页与全局弹窗不变。想再调大小只改 `--main-fs-bump`。
