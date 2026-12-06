@@ -25,7 +25,7 @@ import { createDeals } from './lib/deals.mjs';
 import { createRedirects } from './lib/redirects.mjs';
 import { createTools } from './lib/tools.mjs';
 import { createTaxonomy } from './lib/taxonomy.mjs';
-import { createAppearance } from './lib/appearance.mjs';
+import { createAppearance, cleanThemeColor, cleanThemeFont } from './lib/appearance.mjs';
 import { createCodes } from './lib/codes.mjs';
 import { createPages } from './lib/pages.mjs';
 import { createSystemPages, schemaForProject } from './lib/systempages.mjs';
@@ -199,15 +199,33 @@ function brandFor(projectId) {
   return Object.keys(out).length ? out : null;
 }
 function loginBrand() {
-  return brandFor(BRAND_PROJECT || registry.defaultProject);
+  const projectId = BRAND_PROJECT || registry.defaultProject;
+  const brand = brandFor(projectId) || {};
+  // 登录页在选项目之前也要显示站点图标：项目 brand 没配 favicon 时退回站点信息里的 favicon
+  try {
+    const site = appearanceFor(projectId)?.read().site || {};
+    if (!brand.favicon && site.favicon) brand.favicon = String(site.favicon).trim();
+    if (!brand.siteUrl && site.url) brand.siteUrl = String(site.url).trim();
+    if (!brand.themeColor && site.themeColor) brand.themeColor = cleanThemeColor(site.themeColor);
+    if (!brand.themeFont && site.themeFont) brand.themeFont = cleanThemeFont(site.themeFont);
+  } catch { /* 项目还没有站点信息文件 */ }
+  return Object.keys(brand).length ? brand : null;
 }
 function brandStyleTag(brand) {
   if (!brand) return '';
   const decls = Object.entries(BRAND_VARS)
     .filter(([key]) => brand[key])
-    .map(([key, cssVar]) => `${cssVar}:${brand[key]}`)
-    .join(';');
-  return decls ? `<style id="intence-brand-vars">:root{${decls}}</style>` : '';
+    .map(([key, cssVar]) => `${cssVar}:${brand[key]}`);
+  // 站点外观里配的主色 / 字体也作用于后台（含登录页），留空则沿用项目 brand 或默认值
+  const color = cleanThemeColor(brand.themeColor);
+  if (color) decls.push(
+    `--accent:${color}`,
+    `--accent-soft:color-mix(in oklab, ${color} 14%, white)`,
+    `--accent-border:color-mix(in oklab, ${color} 45%, white)`,
+  );
+  const font = cleanThemeFont(brand.themeFont);
+  if (font) decls.push(`--admin-font:${font}`);
+  return decls.length ? `<style id="intence-brand-vars">:root{${decls.join(';')}}</style>` : '';
 }
 
 /** projectId -> store 实例（懒创建）。source=d1 的项目走 Cloudflare D1，其余读本地 store.json */
@@ -445,9 +463,12 @@ function publisherFor(projectId) {
   if (!github) return null;
   if (!publisherStores.has(p.id)) {
     const dataDir = path.isAbsolute(p.dataDir || 'data') ? p.dataDir : path.resolve(__dirname, p.dataDir || 'data');
+    // 仓库里内容 JSON 所在目录：默认 data/（qingsong 既有结构）；
+    // 其他项目可在注册表配 publishRepoDir，例如 HouseScenery 的 src/data。
+    const repoDir = String(p.publishRepoDir || 'data').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
     const contentFiles = Object.entries(p.dataFiles || {})
       .filter(([key]) => ['site', 'code', 'categories', 'tags', 'deals', 'tools', 'products', 'promos', 'pages', 'systemPages'].includes(key))
-      .map(([key, file]) => ({ local: resolveInProject(p.id, file), repo: `data/${String(file).replace(/^.*[\\/]/, '')}`, label: key }));
+      .map(([key, file]) => ({ local: resolveInProject(p.id, file), repo: `${repoDir}/${String(file).replace(/^.*[\\/]/, '')}`, label: key }));
     publisherStores.set(p.id, createPublisher({
       github,
       owner: p.github.owner,
@@ -718,10 +739,21 @@ function sendStatic(req, res, data, type) {
   res.end(data);
 }
 
-/** 首页注入品牌变量：登录页在选项目前就要生效，不用等 JS 执行 */
+/** 首页注入品牌变量与站点图标：登录页在选项目前就要生效，不用等 JS 执行 */
 function injectBrandCss(html) {
-  const tag = brandStyleTag(loginBrand());
-  const text = String(html);
+  const brand = loginBrand();
+  let text = String(html);
+  // 图标 link 只接受 http(s) 绝对地址，避免配置里的字符串拼进 HTML 造成注入
+  try {
+    if (brand?.favicon) {
+      const href = new URL(brand.favicon, brand.siteUrl || 'http://localhost').href;
+      if (/^https?:\/\//i.test(href)) {
+        text = text.replace(/<link rel="icon" id="tab-favicon" href="[^"]*"\s*\/>/,
+          `<link rel="icon" id="tab-favicon" href="${href.replace(/"/g, '%22').replace(/</g, '%3C')}" />`);
+      }
+    }
+  } catch { /* favicon 配得不合法就保留空白图标 */ }
+  const tag = brandStyleTag(brand);
   return tag && text.includes('</head>') ? text.replace('</head>', `${tag}</head>`) : text;
 }
 
@@ -938,16 +970,22 @@ async function handleApi(req, res, url) {
     const arts = articlesFor(p.id);
     let siteUrl = '';
     let siteFavicon = '';
+    let themeColor = '';
+    let themeFont = '';
     try {
       const site = appearanceFor(p.id).read().site || {};
       siteUrl = String(site.url || '');
       siteFavicon = String(site.favicon || '');
+      themeColor = cleanThemeColor(site.themeColor);
+      themeFont = cleanThemeFont(site.themeFont);
     } catch { /* 项目没配站点文件 */ }
     return json(res, {
       ...p,
       brand: brandFor(p.id),
       siteUrl,
       siteFavicon,
+      themeColor,
+      themeFont,
       dataDirResolved: path.isAbsolute(p.dataDir) ? p.dataDir : path.resolve(__dirname, p.dataDir),
       articlesDirResolved: p.articlesDir ? (path.isAbsolute(p.articlesDir) ? p.articlesDir : path.resolve(__dirname, p.articlesDir)) : null,
       publishConfigured: Boolean(githubFor(p.id)?.token()),

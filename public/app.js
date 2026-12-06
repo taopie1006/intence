@@ -449,12 +449,22 @@ let updateInfo = null;
 const BRAND_CSS_VARS = [['accent', '--accent'], ['accentSoft', '--accent-soft'], ['accentBorder', '--accent-border']];
 function applyBrand(brand) {
   const root = document.documentElement;
+  // 站点外观里的主题色 / 字体也作用于后台；项目没配时退回项目 brand，再退回默认样式
+  const themeColor = String(currentProjectInfo?.themeColor || brand?.themeColor || '').trim();
+  const themeFont = String(currentProjectInfo?.themeFont || brand?.themeFont || '').trim();
+  const colors = {
+    accent: themeColor || brand?.accent || '',
+    accentSoft: themeColor ? `color-mix(in oklab, ${themeColor} 14%, white)` : (brand?.accentSoft || ''),
+    accentBorder: themeColor ? `color-mix(in oklab, ${themeColor} 45%, white)` : (brand?.accentBorder || ''),
+  };
   for (const [key, cssVar] of BRAND_CSS_VARS) {
-    if (brand && brand[key]) root.style.setProperty(cssVar, brand[key]);
+    if (colors[key]) root.style.setProperty(cssVar, colors[key]);
     else root.style.removeProperty(cssVar);
   }
-  // 服务端为登录页注入的默认品牌样式：当前项目没配品牌时撤掉，避免串色
-  if (!brand) document.getElementById('intence-brand-vars')?.remove();
+  if (themeFont) root.style.setProperty('--admin-font', themeFont);
+  else root.style.removeProperty('--admin-font');
+  // 服务端为登录页注入的默认品牌样式：当前项目没配品牌/主题时撤掉，避免串色
+  if (!brand && !themeColor && !themeFont) document.getElementById('intence-brand-vars')?.remove();
   applyBrandFavicon(brand);
 }
 

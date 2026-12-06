@@ -21,7 +21,9 @@
         { "key": "tagline", "label": "标语", "labelEn": "Tagline", "type": "text" },
         { "key": "description", "label": "站点描述", "labelEn": "Description", "type": "textarea" },
         { "key": "logo", "label": "Logo 路径", "labelEn": "Logo path", "type": "text" },
-        { "key": "favicon", "label": "Favicon 路径", "labelEn": "Favicon path", "type": "text" }
+        { "key": "favicon", "label": "Favicon 路径", "labelEn": "Favicon path", "type": "text" },
+        { "key": "themeColor", "label": "主题色", "labelEn": "Theme color", "type": "text", "hint": "主色，影响前台强调色和后台按钮/链接；留空沿用当前主题。支持 #hex、rgb()、hsl()、oklch()。", "hintEn": "Accent color for both the site and this admin; leave blank to keep the current theme. Accepts #hex, rgb(), hsl(), oklch()." },
+        { "key": "themeFont", "label": "正文字体", "labelEn": "Body font", "type": "text", "hint": "字体栈，例如：\"Mona Sans\", \"PingFang SC\", sans-serif；留空沿用当前字体。", "hintEn": "Font stack, e.g. \"Mona Sans\", \"PingFang SC\", sans-serif; blank keeps the current font." }
       ]
     },
     {
