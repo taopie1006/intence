@@ -752,10 +752,13 @@ a.row-name:hover { color: var(--accent); text-decoration: underline; text-underl
 .main .badge,
 .main .history-item span { font-size: max(12px, calc(10px + var(--main-fs-bump))); }
 
-/* ===== 非概览面板：主要文字统一 14px =====
-   概览页（#panel.is-overview）保持上面原有字号不变；这里只抬其它面板的正文/表格/表单/按钮。
-   次要文字（字段标签、提示、徽标、元信息）仍是 12px，避免密度过高。 */
+/* ===== 非概览面板：框外文字统一 14px =====
+   概览页（#panel.is-overview）保持上面原有字号不变。
+   这里把其它面板的正文、表格、按钮以及字段标签/说明/状态等框外文字都抬到 14px；
+   只有输入框内的占位与下拉选中值保持 12px（见下方），避免框里一片大字。 */
 .main section:not(.is-overview) .hint,
+.main section:not(.is-overview) .hint code,
+.main section:not(.is-overview) .hint .source,
 .main section:not(.is-overview) .field-value,
 .main section:not(.is-overview) th,
 .main section:not(.is-overview) td,
@@ -765,6 +768,7 @@ a.row-name:hover { color: var(--accent); text-decoration: underline; text-underl
 .main section:not(.is-overview) .tpl-row-title,
 .main section:not(.is-overview) .comment-body,
 .main section:not(.is-overview) .data-table input,
+.main section:not(.is-overview) .data-table code,
 .main section:not(.is-overview) .field-grid input,
 .main section:not(.is-overview) .empty.small,
 .main section:not(.is-overview) .empty p,
@@ -774,13 +778,49 @@ a.row-name:hover { color: var(--accent); text-decoration: underline; text-underl
 .main section:not(.is-overview) .row-name,
 .main section:not(.is-overview) .table-empty,
 .main section:not(.is-overview) .card-head,
+.main section:not(.is-overview) .text-btn,
+.main section:not(.is-overview) .save-state,
+.main section:not(.is-overview) .toolbar .count,
+.main section:not(.is-overview) .chip,
+.main section:not(.is-overview) .chip-selected,
+.main section:not(.is-overview) .inline-check,
+.main section:not(.is-overview) .art-checks,
+.main section:not(.is-overview) .cat-item,
+.main section:not(.is-overview) .type-choice label,
 .main section:not(.is-overview) .section-title,
+.main section:not(.is-overview) .wp-advanced summary,
+.main section:not(.is-overview) .import-box,
+.main section:not(.is-overview) .media-name,
+.main section:not(.is-overview) .update-meta,
+.main section:not(.is-overview) .update-notes,
+.main section:not(.is-overview) .history-item,
+.main section:not(.is-overview) .history-item span,
+.main section:not(.is-overview) .diff,
+.main section:not(.is-overview) .field-label,
+.main section:not(.is-overview) .data-table .sub,
+.main section:not(.is-overview) .tpl-list-count,
+.main section:not(.is-overview) .tpl-row-sub,
+.main section:not(.is-overview) .field-hint,
+.main section:not(.is-overview) .art-field .field-hint,
+.main section:not(.is-overview) .art-field label,
+.main section:not(.is-overview) .status,
+.main section:not(.is-overview) .upload-info,
+.main section:not(.is-overview) .pager-info,
+.main section:not(.is-overview) .row-sub,
+.main section:not(.is-overview) .media-meta,
+.main section:not(.is-overview) .panel-head .slug,
+.main section:not(.is-overview) .field-type,
+.main section:not(.is-overview) .badge,
 .main section:not(.is-overview) .wp-side h3 { font-size: 14px; }
 
-/* 表单控件与占位文字不跟正文放大：下拉/占位保持小字，避免输入框里一片大字 */
+/* 输入框内的占位与下拉选中值保持小字 */
 .main section:not(.is-overview) .art-field select,
 .main section:not(.is-overview) .art-field input,
-.main section:not(.is-overview) .art-field textarea { font-size: 12px; }
+.main section:not(.is-overview) .art-field textarea,
+.main section:not(.is-overview) .toolbar select,
+.main section:not(.is-overview) .data-table select,
+.main section:not(.is-overview) .data-table textarea,
+.main section:not(.is-overview) .pager-size select { font-size: 12px; }
 .main section:not(.is-overview) input::placeholder,
 .main section:not(.is-overview) textarea::placeholder { font-size: 12px; }
 
