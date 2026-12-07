@@ -1051,7 +1051,7 @@ async function handleApi(req, res, url) {
   // ---- 访客统计：只读聚合数据，editor 不可见 ----
   if (sub === 'visits' && req.method === 'GET') {
     if (user.role !== 'admin') return json(res, { error: 'forbidden' }, 403);
-    return json(res, storeFor(currentProject(url)).listVisits());
+    return json(res, storeFor(currentProject(url)).listVisits(url.searchParams.get('period') || 'today'));
   }
 
   // ---- 概览：一页取齐统计与最近文章（editor 也能看，数据只读） ----
@@ -1070,7 +1070,7 @@ async function handleApi(req, res, url) {
     }
     // 访客数据并入概览，不单独多一次请求；editor 仍不可见
     let visits = null;
-    try { if (user.role === 'admin') visits = storeFor(pid).listVisits(); } catch { /* 没数据就留空 */ }
+    try { if (user.role === 'admin') visits = storeFor(pid).listVisits(url.searchParams.get('period') || 'today'); } catch { /* 没数据就留空 */ }
     return json(res, {
       counts: { articles: articles.length, published: articles.filter((a) => a.source === 'repo').length, scheduled },
       visits,

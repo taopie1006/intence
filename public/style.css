@@ -152,6 +152,8 @@ h1, h2, h3, h4, h5, h6 { color: var(--heading); font-family: var(--admin-heading
 .overview-cols .card h2 { font-size: 14px; font-weight: 600; margin: 0 0 14px; }
 #ov-pages .card { padding: 18px; }
 #ov-pages .card h2 { font-size: 14px; font-weight: 600; margin: 0 0 14px; }
+.visit-period-select { float: right; font: inherit; font-size: 12px; padding: 2px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); }
+.visit-period-select:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent-border); }
 .recent-list { display: flex; flex-direction: column; }
 .recent-row {
   display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 4px;

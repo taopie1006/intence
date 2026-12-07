@@ -19,6 +19,8 @@ const I18N = {
     connected: '已接入数据', notConnected: '未接入数据',
     visits: '访客统计', visitors: '访客数', views: '浏览量', visitDays: '最近 30 天',
     visitSources: '来源分类', visitReferrers: '来源站点', visitPages: '页面浏览量', visitDirect: '直接访问',
+    visitPeriod: '时段', visitPeriodToday: '今天', visitPeriodYesterday: '昨天', visitPeriod7: '近 7 天', visitPeriod14: '近 14 天', visitPeriodMonth: '本月',
+    visitDetailPartial: '明细从按天统计上线后开始记录，较早浏览只有总量。',
     updateCheck: '检查更新', updateAvailable: '发现新版本', updateUpToDate: '已是最新版本',
     updateCurrent: '当前版本', updateLatest: '最新版本', updatePublished: '发布时间', updateNotes: '更新说明',
     updateView: '查看更新', updateForce: '重新检查', updateChecking: '正在检查…', updateFail: '检查失败',
@@ -227,6 +229,8 @@ const I18N = {
     connected: 'Connected', notConnected: 'Not connected',
     visits: 'Visitor stats', visitors: 'Visitors', views: 'Pageviews', visitDays: 'Last 30 days',
     visitSources: 'Source types', visitReferrers: 'Referring sites', visitPages: 'Page views', visitDirect: 'Direct',
+    visitPeriod: 'Period', visitPeriodToday: 'Today', visitPeriodYesterday: 'Yesterday', visitPeriod7: 'Last 7 days', visitPeriod14: 'Last 14 days', visitPeriodMonth: 'This month',
+    visitDetailPartial: 'Per-day details start from this update; older views only have totals.',
     updateCheck: 'Check for updates', updateAvailable: 'Update available', updateUpToDate: 'You are up to date',
     updateCurrent: 'Current', updateLatest: 'Latest', updatePublished: 'Published', updateNotes: 'Release notes',
     updateView: 'View update', updateForce: 'Re-check', updateChecking: 'Checking…', updateFail: 'Check failed',
@@ -875,6 +879,21 @@ function visitRankTable(rows, head, labelFn = (x) => x) {
     ? `<table class="data-table"><thead><tr><th>${esc(head)}</th><th>${t('count')}</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${esc(labelFn(r.name))}</td><td>${r.count}</td></tr>`).join('')}</tbody></table>`
     : `<div class="empty small">${esc(t('visitNoData'))}</div>`;
 }
+const VISIT_PERIODS = [
+  ['today', 'visitPeriodToday'], ['yesterday', 'visitPeriodYesterday'],
+  ['7d', 'visitPeriod7'], ['14d', 'visitPeriod14'], ['month', 'visitPeriodMonth'],
+];
+function visitPeriodSelect(current) {
+  return `<select class="visit-period-select" id="ov-period" title="${esc(t('visitPeriod'))}">`
+    + VISIT_PERIODS.map(([v, k]) => `<option value="${v}"${v === current ? ' selected' : ''}>${esc(t(k))}</option>`).join('')
+    + '</select>';
+}
+function visitDetailNote(v) {
+  const rangeViews = Number(v?.range?.views) || 0;
+  const detailViews = Number(v?.detailViews) || 0;
+  return detailViews < rangeViews
+    ? `<div class="hint">${esc(t('visitDetailPartial'))}</div>` : '';
+}
 
 /** 概览：统计卡 + 最近文章 + 快捷入口（默认落地页） */
 async function renderOverview(preloaded) {
@@ -905,13 +924,27 @@ async function renderOverview(preloaded) {
       stat('stateScheduled', c.scheduled ?? '—', t('ovScheduledSub')),
     ];
     if (d.visits) {
-      stats.push(stat('visitors', d.visits.total?.visitors ?? 0));
-      stats.push(stat('views', d.visits.total?.views ?? 0));
+      const rv = d.visits.range || {};
+      stats.push(stat('visitors', rv.visitors ?? 0, t('visitPeriodToday')));
+      stats.push(stat('views', rv.views ?? 0, t('visitPeriodToday')));
       document.getElementById('ov-visits').innerHTML = `
-        <div class="card"><h2>${esc(t('visitSources'))}</h2>${visitRankTable(d.visits.sources || [], t('visitSources'), visitSourceLabel)}</div>
-        <div class="card"><h2>${esc(t('visitReferrers'))}</h2>${visitRankTable(d.visits.referrers || [], t('visitReferrers'))}</div>`;
+        <div class="card"><h2>${esc(t('visitSources'))}</h2>${visitRankTable(d.visits.sources || [], t('visitSources'), visitSourceLabel)}${visitDetailNote(d.visits)}</div>
+        <div class="card"><h2>${esc(t('visitReferrers'))}</h2>${visitRankTable(d.visits.referrers || [], t('visitReferrers'))}${visitDetailNote(d.visits)}</div>`;
       document.getElementById('ov-pages').innerHTML = `
-        <div class="card"><h2>${esc(t('visitPages'))}</h2>${visitRankTable((d.visits.pages || []).slice(0, 10), t('visitPages'), (p) => p)}</div>`;
+        <div class="card"><h2>${esc(t('visitPages'))}${visitPeriodSelect(d.visits.period || 'today')}</h2>
+          <div id="ov-pages-body">${visitRankTable((d.visits.pages || []).slice(0, 10), t('visitPages'), (p) => p)}${visitDetailNote(d.visits)}</div>
+        </div>`;
+      const sel = document.getElementById('ov-period');
+      if (sel) sel.addEventListener('change', async () => {
+        const body = document.getElementById('ov-pages-body');
+        body.innerHTML = `<div class="empty small">${esc(t('loading'))}</div>`;
+        try {
+          const next = await api('/api/admin/visits?period=' + encodeURIComponent(sel.value));
+          body.innerHTML = visitRankTable((next.pages || []).slice(0, 10), t('visitPages'), (p) => p) + visitDetailNote(next);
+        } catch (e) {
+          body.innerHTML = `<div class="hint error">${esc(e.message)}</div>`;
+        }
+      });
     }
     renderUpdateBanner(document.getElementById('ov-update'));
     document.getElementById('ov-stats').innerHTML = stats.join('');
