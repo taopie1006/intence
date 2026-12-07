@@ -4728,7 +4728,7 @@ async function checkUpdates(force = false) {
 /** 命令里只允许安全字符，避免把 Release tag 直接拼进 shell */
 function upgradeCommand(u) {
   const tag = String(u?.tag || '').replace(/[^0-9A-Za-z._-]/g, '');
-  return `bash /var/www/Qingsongb2c/Intence/shared/self-update.sh --yes ${tag}`.trim();
+  return `bash /var/www/qingsongb2c/Intence/shared/self-update.sh --yes ${tag}`.trim();
 }
 
 function openUpdateModal() {

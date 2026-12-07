@@ -10,13 +10,13 @@
 
 | 项 | 迁移前 | 现在 |
 |---|---|---|
-| 代码位置 | `/var/www/Intence` | `/var/www/Qingsongb2c/Intence/releases/0.4.1`，`current` 指向它 |
-| 服务 | `intence.service`（未写 `User=`，实际 root） | `intence@Qingsongb2c`（`User=intence` / `Group=nogroup`），旧服务 stop+disable |
-| 通讯 | `127.0.0.1:43210` | UDS `/run/intence-Qingsongb2c/backend.sock` |
-| 配置 | `/var/www/Intence/.env` + `projects.local.json` | `/var/www/Qingsongb2c/Intence/shared/.env` + `shared/projects.local.json`（版本目录里用符号链接） |
-| 反代 | `extprocessor intence-node` = `127.0.0.1:43210` | `extprocessor intence-Qingsongb2c` = `uds://run/intence-Qingsongb2c/backend.sock` |
+| 代码位置 | `/var/www/Intence` | `/var/www/qingsongb2c/Intence/releases/0.4.1`，`current` 指向它 |
+| 服务 | `intence.service`（未写 `User=`，实际 root） | `intence@qingsongb2c`（`User=intence` / `Group=nogroup`），旧服务 stop+disable |
+| 通讯 | `127.0.0.1:43210` | UDS `/run/intence-qingsongb2c/backend.sock` |
+| 配置 | `/var/www/Intence/.env` + `projects.local.json` | `/var/www/qingsongb2c/Intence/shared/.env` + `shared/projects.local.json`（版本目录里用符号链接） |
+| 反代 | `extprocessor intence-node` = `127.0.0.1:43210` | `extprocessor intence-qingsongb2c` = `uds://run/intence-qingsongb2c/backend.sock` |
 | 备份 | `vhconf.conf.bak-20261204-125403` | 追加 `vhconf.conf.bak-20261204-141119`；旧 `/var/www/Intence` 与旧 `server.bak-*` 保留 |
-| 数据 | `/var/www/Qingsongb2c/data/store.json`（379 links / 344 comments）、`data/articles/*.json` 草稿、`html/wp-content/uploads/` | 同左，目录已改为 `nogroup` 组 + setgid + 组可写 |
+| 数据 | `/var/www/qingsongb2c/data/store.json`（379 links / 344 comments）、`data/articles/*.json` 草稿、`html/wp-content/uploads/` | 同左，目录已改为 `nogroup` 组 + setgid + 组可写 |
 | 前台 | Astro 在 `127.0.0.1:4321`，`/api/comments`、`/goto/*`、旧 `/api/admin/*` | 同左，但 store 写操作全部经 Intence 桥接（见第 6 节） |
 
 **关键事实**：站点发布脚本 `qingsong-astro/scripts/deploy.sh` 只对 `$BASE/html/` 和 `$BASE/server/` 做 `rsync -a --delete`，**不碰 $BASE 根目录**。所以后台目录放在 `$BASE/Intence` 安全，唯一铁律：**绝不能放进 `html/`**（每次发布会被清空）。
@@ -34,7 +34,7 @@
 ## 2. 目录布局（目标）
 
 ```
-/var/www/Qingsongb2c/
+/var/www/qingsongb2c/
 ├── html/                     # 站点静态产物（发布脚本 --delete，勿放任何自有文件）
 ├── server/                   # Astro server 产物（同上）
 ├── data/                     # store.json + articles/  ← 唯一数据源
@@ -52,7 +52,7 @@
 
 - `dataDir` 写 `../data`（相对 Intence 根），不用绝对路径 → 目录整体搬走不会失效。
 - `current` 符号链接指向版本目录；systemd `WorkingDirectory` 指向 `Intence/current`。
-- `.env` 与 `projects.local.json` 放在 `shared/`，用 `EnvironmentFile=/var/www/Qingsongb2c/Intence/shared/.env` 指向，**升级版本时不覆盖配置**。
+- `.env` 与 `projects.local.json` 放在 `shared/`，用 `EnvironmentFile=/var/www/qingsongb2c/Intence/shared/.env` 指向，**升级版本时不覆盖配置**。
 - 首个版本可以先不做 releases/current（直接 `Intence/` 放代码），但一旦开始升级就必须切到这个结构，否则回滚只能靠备份。
 
 ---
@@ -89,7 +89,7 @@ WantedBy=multi-user.target
 
 ```bash
 systemctl daemon-reload
-systemctl enable --now intence@Qingsongb2c
+systemctl enable --now intence@qingsongb2c
 ```
 
 注意 `%i` 区分大小写，实例名必须与目录名（`/var/www/` 下一级）一字不差。
@@ -101,9 +101,9 @@ systemctl enable --now intence@Qingsongb2c
 **结论：不用端口。** OLS 官方支持，且 LiteSpeed 自己就是这么代理 Node 的。
 
 ```
-extprocessor intence-Qingsongb2c {
+extprocessor intence-qingsongb2c {
   type              proxy
-  address           uds://run/intence-Qingsongb2c/backend.sock
+  address           uds://run/intence-qingsongb2c/backend.sock
   maxConns          100
   pcKeepAliveTimeout 60
   initTimeout       60
@@ -112,7 +112,7 @@ extprocessor intence-Qingsongb2c {
 }
 ```
 
-**换 socket 时反代规则不用改**：规则里写的是 extprocessor 名（`http://intence-node/...`），把 extprocessor 的 `address` 换成 `uds://` 即可。建议顺手把名字改成每站一个（`intence-Qingsongb2c`），避免多站共用一个名字。
+**换 socket 时反代规则不用改**：规则里写的是 extprocessor 名（`http://intence-node/...`），把 extprocessor 的 `address` 换成 `uds://` 即可。建议顺手把名字改成每站一个（`intence-qingsongb2c`），避免多站共用一个名字。
 
 三个必踩的坑：
 
@@ -140,7 +140,7 @@ if (SOCK) {
 验证：
 
 ```bash
-curl --unix-socket /run/intence-Qingsongb2c/backend.sock http://localhost/api/session
+curl --unix-socket /run/intence-qingsongb2c/backend.sock http://localhost/api/session
 ss -xl | grep intence
 ```
 
@@ -153,8 +153,8 @@ Node 没有“标准服务用户”（Docker 镜像里的 `node` 只是镜像内
 ```bash
 useradd --system --no-create-home --shell /usr/sbin/nologin intence
 # 需要双方写的目录：data/、html/wp-content/uploads/
-chgrp -R nobody /var/www/Qingsongb2c/data /var/www/Qingsongb2c/html/wp-content/uploads
-chmod -R 2775 /var/www/Qingsongb2c/data /var/www/Qingsongb2c/html/wp-content/uploads
+chgrp -R nobody /var/www/qingsongb2c/data /var/www/qingsongb2c/html/wp-content/uploads
+chmod -R 2775 /var/www/qingsongb2c/data /var/www/qingsongb2c/html/wp-content/uploads
 usermod -aG nobody intence      # 或反过来把 web 用户加进 intence 组
 ```
 
@@ -244,7 +244,7 @@ curl -H "Authorization: Bearer $TOKEN" -L \
 #!/usr/bin/env bash
 # 用法: ./upgrade.sh 0.4.0
 set -euo pipefail
-VER="$1"; SITE="Qingsongb2c"
+VER="$1"; SITE="qingsongb2c"
 BASE="/var/www/$SITE/Intence"
 [ -d "$BASE/releases/$VER" ] || { echo "版本 $VER 不存在"; exit 1; }
 
@@ -280,7 +280,7 @@ fi
 ### 多站升级（未来）
 
 ```bash
-for s in Qingsongb2c HouseScenery; do ./upgrade.sh "$s" 0.4.0 || break; done
+for s in qingsongb2c HouseScenery; do ./upgrade.sh "$s" 0.4.0 || break; done
 ```
 
 一站失败即停，避免全部站同时挂。每站的 `VERSION` 文件 + `GET /api/version` 用于核对哪几个站落后。
@@ -290,7 +290,7 @@ for s in Qingsongb2c HouseScenery; do ./upgrade.sh "$s" 0.4.0 || break; done
 - `store.json` schema 变更必须**向后兼容**：新代码要能读旧数据（现有 `lib/store.mjs` 已有 fallback，保持这个习惯）。
 - 升级脚本先备份 `store.json`，保留最近 5 份。
 - 后台代码目录**不要**放 `.env`（配在 `shared/`），这样切版本不会丢 token。
-- `shared/.env` 由 systemd `EnvironmentFile` 注入，优先级最高。站点根目录（如 `/var/www/Qingsongb2c/.env`）里的同名变量**不会覆盖**它；只有在 `shared/.env` 里没定义时，服务启动才会向上找最近的 `.env` 补上（最多 4 层，跳过 `PORT` / `HOST` / `SOCKET` / `BASE_PATH` / `NODE_*` 与 `PUBLIC_*`）。
+- `shared/.env` 由 systemd `EnvironmentFile` 注入，优先级最高。站点根目录（如 `/var/www/qingsongb2c/.env`）里的同名变量**不会覆盖**它；只有在 `shared/.env` 里没定义时，服务启动才会向上找最近的 `.env` 补上（最多 4 层，跳过 `PORT` / `HOST` / `SOCKET` / `BASE_PATH` / `NODE_*` 与 `PUBLIC_*`）。
   所以 `GITHUB_TOKEN` 可以只写在站点 `.env` 一处；但要注意进程用户得读得到——`intence` 读不到 `root:www-data 640` 的文件时会静默跳过，需 `chmod 640` + 把 `intence` 加进 `www-data` 组，或改成 644。
 
 ---
@@ -298,23 +298,23 @@ for s in Qingsongb2c HouseScenery; do ./upgrade.sh "$s" 0.4.0 || break; done
 ## 9. 执行顺序
 
 1. ~~修 store.json 双写~~ **已完成（2026-12-04，见第 6 节）**
-2. ~~目录迁移到 `/var/www/Qingsongb2c/Intence` + `shared/` + releases/current~~ **已完成**
+2. ~~目录迁移到 `/var/www/qingsongb2c/Intence` + `shared/` + releases/current~~ **已完成**
 3. ~~`intence@.service` 模板化 + 专用用户 + setgid/umask + UDS~~ **已完成**：`User=intence` / `Group=nogroup`（主机组名是 `nogroup`，不是 `nobody`），`UMask=0007`，socket 权限 `srwxrwx--- intence:nogroup`
-4. ~~OLS 每站一个 extprocessor 指向自己的 socket~~ **已完成**：`intence-Qingsongb2c` + `uds://run/...`，public 200，无 503
+4. ~~OLS 每站一个 extprocessor 指向自己的 socket~~ **已完成**：`intence-qingsongb2c` + `uds://run/...`，public 200，无 503
 5. ~~用户体系（token 保留 → 引导首个 admin → 用户名密码 → tokenVersion → 限流）~~ **已完成（v0.4.2，见第 7 节）**；线上 `users.json` 尚未创建，等持 token 登录后由管理员自己 bootstrap
 6. housescenery 复用同一套（另开对话）
 
 ## 10. 验收清单（qingsong）
 
-- [x] `systemctl is-active intence@Qingsongb2c` = active，且 `ps -eo user,pid,args | grep server.mjs` 显示 `intence` 而非 root
-- [x] `ss -xl | grep intence` 有 socket（`/run/intence-Qingsongb2c/backend.sock`）
+- [x] `systemctl is-active intence@qingsongb2c` = active，且 `ps -eo user,pid,args | grep server.mjs` 显示 `intence` 而非 root
+- [x] `ss -xl | grep intence` 有 socket（`/run/intence-qingsongb2c/backend.sock`）
 - [x] `curl --unix-socket .../api/session` 返回 200
 - [x] `https://www.qingsongb2c.com/managercenter/` 200 且是新登录页；app.js 200
 - [x] token 正确→登录成功（返回 `bootstrapRequired: true`）；错误→401（v0.4.2 上线后复验）
 - [ ] 读到真实数据：links=379、comments=344（需带 token 的接口，本轮只读健康探针未取数）
 - [x] 写测试：改一条链接 → 前台/接口可读到（2026-12-04 14:26 经用户同意后执行；临时改 `115pan` 标题，Intence 与 Astro 两侧均读到测试值，恢复后 379 条 links 的 MD5 与测试前备份完全一致，无残留）
 - [x] 前台回归：首页 200、`/api/comments` 200；`/goto/<不存在的slug>` 404（符合预期）
-- [x] 无 502 / 无权限错误日志（`journalctl -u intence@Qingsongb2c -u qingsong`）
+- [x] 无 502 / 无权限错误日志（`journalctl -u intence@qingsongb2c -u qingsong`）
 - [ ] `users.json` bootstrap：持 token 登录后在页面创建首个管理员（**留给用户操作**，当前 `users.json` 不存在，token 登录可用）
 - [x] 回滚演练：切回上一版本 + 重启，页面仍可用（2026-12-04 14:40 执行：current→0.4.1 重启，session 显示 version 0.4.1、页面/接口/app.js 全 200、goto 404 正常、零错误、users.json MD5 不变；再切回 0.4.2 复验全部 200、零错误）
 

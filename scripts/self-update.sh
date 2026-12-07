@@ -7,20 +7,20 @@
 #   bash self-update.sh --check          # 只看有没有新版本，不动任何文件
 #
 # cron 示例（每天 04:30，只有开关打开才真正动手）：
-#   30 4 * * * root bash /var/www/Qingsongb2c/Intence/shared/self-update.sh --auto >> /var/log/intence-self-update.log 2>&1
+#   30 4 * * * root bash /var/www/qingsongb2c/Intence/shared/self-update.sh --auto >> /var/log/intence-self-update.log 2>&1
 #
 # 安全边界：只替换 Intence 程序文件（releases/<ver> + current 软链 + 服务重启）。
-# 绝不碰 /var/www/Qingsongb2c/data/（store.json、文章、代码）、html/、server/。
+# 绝不碰 /var/www/qingsongb2c/data/（store.json、文章、代码）、html/、server/。
 # 升级前备份 store.json；健康检查不过就回滚到上一版。
 set -euo pipefail
 
-BASE="${INTENCE_HOME:-/var/www/Qingsongb2c/Intence}"
+BASE="${INTENCE_HOME:-/var/www/qingsongb2c/Intence}"
 SHARED="$BASE/shared"
 SETTINGS="$SHARED/updates.json"
 REPO="${INTENCE_REPO:-taopie1006/intence}"
-UNIT="${INTENCE_UNIT:-intence@Qingsongb2c}"
-SOCK="${INTENCE_SOCK:-/run/intence-Qingsongb2c/backend.sock}"
-DATA_STORE="${INTENCE_STORE:-/var/www/Qingsongb2c/data/store.json}"
+UNIT="${INTENCE_UNIT:-intence@qingsongb2c}"
+SOCK="${INTENCE_SOCK:-/run/intence-qingsongb2c/backend.sock}"
+DATA_STORE="${INTENCE_STORE:-/var/www/qingsongb2c/data/store.json}"
 LOG_PREFIX="[intence-self-update]"
 
 log() { echo "$LOG_PREFIX $*"; }
