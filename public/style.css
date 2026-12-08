@@ -152,6 +152,8 @@ h1, h2, h3, h4, h5, h6 { color: var(--heading); font-family: var(--admin-heading
 .overview-cols .card h2 { font-size: 14px; font-weight: 600; margin: 0 0 14px; }
 #ov-pages .card { padding: 18px; }
 #ov-pages .card h2 { font-size: 14px; font-weight: 600; margin: 0 0 14px; }
+.visit-detail-note { margin-left: 8px; font-size: 11px; font-weight: 400; color: var(--muted-2); }
+.visit-detail-note:empty { display: none; }
 .visit-period-select { float: right; font: inherit; font-size: 12px; padding: 2px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); }
 .visit-period-select:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent-border); }
 .recent-list { display: flex; flex-direction: column; }
@@ -825,4 +827,9 @@ a.row-name:hover { color: var(--accent); text-decoration: underline; text-underl
 .main section:not(.is-overview) .pager-size select { font-size: 12px; }
 .main section:not(.is-overview) input::placeholder,
 .main section:not(.is-overview) textarea::placeholder { font-size: 12px; }
+
+/* 统计排除 IP 列表（概览卡片内，2026-12-08） */
+.admin-ip-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--border); }
+.admin-ip-row:last-child { border-bottom: 0; }
+.admin-ip-row code { flex: 1; font-size: 12px; word-break: break-all; }
 

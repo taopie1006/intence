@@ -848,12 +848,31 @@ async function handleApi(req, res, url) {
     }, 200, ensureNoCountHeaders());
   }
   const secureSuffix = HOST !== '127.0.0.1' ? '; Secure' : '';
-  const cookieFor = (user, v) => ({
-    'Set-Cookie': [
-      `${COOKIE_NAME}=${makeToken(user, v)}; Path=/; Max-Age=${SESSION_DAYS * 86400}; HttpOnly; SameSite=Lax${secureSuffix}`,
-      `${NOCOUNT_COOKIE}=1; Path=/; Max-Age=${SESSION_DAYS * 86400}; SameSite=Lax${secureSuffix}`,
-    ],
-  });
+  /**
+   * 登录成功统一走这里签 cookie，顺手把客户端 IP 记进「统计排除」名单。
+   * 两条原因：① 管理和浏览常在两台设备 / 两个浏览器上，nocount cookie 只挡登录那台；
+   * ② 云端抓取器从来不登录，IP 排除 + 前台 bot 过滤才挡得住。
+   * 登录是否成功不能依赖写库结果 —— 写失败只打日志，绝不让登录失败。
+   * 每个项目的排除名单各写一份（qingsong=store.json，housescenery=D1）。
+   */
+  const cookieFor = (user, v) => {
+    const ip = clientIp(req);
+    for (const project of registry.projects) {
+      try {
+        const store = storeFor(project.id);
+        Promise.resolve(store.rememberAdminIp(ip)).catch((e) =>
+          console.warn('[intence] 记录统计排除 IP 失败:', project.id, e.message));
+      } catch (e) {
+        console.warn('[intence] 记录统计排除 IP 失败:', project.id, e.message);
+      }
+    }
+    return {
+      'Set-Cookie': [
+        `${COOKIE_NAME}=${makeToken(user, v)}; Path=/; Max-Age=${SESSION_DAYS * 86400}; HttpOnly; SameSite=Lax${secureSuffix}`,
+        `${NOCOUNT_COOKIE}=1; Path=/; Max-Age=${SESSION_DAYS * 86400}; SameSite=Lax${secureSuffix}`,
+      ],
+    };
+  };
   const validAdminTokenValue = (body, req) => {
     if (!ADMIN_TOKEN) return false;
     const got = Buffer.from(String(body?.token || req.headers['x-admin-token'] || ''));
@@ -1052,6 +1071,23 @@ async function handleApi(req, res, url) {
   if (sub === 'visits' && req.method === 'GET') {
     if (user.role !== 'admin') return json(res, { error: 'forbidden' }, 403);
     return json(res, storeFor(currentProject(url)).listVisits(url.searchParams.get('period') || 'today'));
+  }
+
+  // ---- 统计排除 IP：登录成功自动记账，这里给管理员增删查 ----
+  if (user.role !== 'admin' && sub.startsWith('admin-ips')) return json(res, { error: 'forbidden' }, 403);
+  if (sub === 'admin-ips' && req.method === 'GET') {
+    return json(res, { rules: await storeFor(currentProject(url)).listAdminIps() });
+  }
+  if (sub === 'admin-ips/add' && req.method === 'POST') {
+    const body = await readBody(req).catch(() => ({}));
+    const ok = await storeFor(currentProject(url)).addAdminIp(body?.rule);
+    return ok
+      ? json(res, { ok: true })
+      : json(res, { error: 'IP / 网段格式不对（支持精确 IP、43.172.0.0/16、43.172. 前缀）' }, 400);
+  }
+  if (sub === 'admin-ips/remove' && req.method === 'POST') {
+    const body = await readBody(req).catch(() => ({}));
+    return json(res, { ok: await storeFor(currentProject(url)).removeAdminIp(body?.rule) });
   }
 
   // ---- 概览：一页取齐统计与最近文章（editor 也能看，数据只读） ----

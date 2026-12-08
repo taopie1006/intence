@@ -21,6 +21,8 @@ const I18N = {
     visitSources: '来源分类', visitReferrers: '来源站点', visitPages: '页面浏览量', visitDirect: '直接访问',
     visitPeriod: '时段', visitPeriodToday: '今天', visitPeriodYesterday: '昨天', visitPeriod7: '近 7 天', visitPeriod14: '近 14 天', visitPeriodMonth: '本月',
     visitDetailPartial: '明细从按天统计上线后开始记录，较早浏览只有总量。',
+    visitAdminIps: '统计排除 IP', visitAdminIpsHint: '后台登录过的 IP 自动排除；云端抓取器可手填网段（如 43.172.0.0/16）。同一 NAT 下的真人访问也会被一并排除，误伤时移除即可。',
+    visitAdminIpsAdd: '添加 IP / 网段', visitAdminIpsEmpty: '还没有排除规则。', visitAdminIpsRemove: '移除',
     updateCheck: '检查更新', updateAvailable: '发现新版本', updateUpToDate: '已是最新版本',
     updateCurrent: '当前版本', updateLatest: '最新版本', updatePublished: '发布时间', updateNotes: '更新说明',
     updateView: '查看更新', updateForce: '重新检查', updateChecking: '正在检查…', updateFail: '检查失败',
@@ -231,6 +233,8 @@ const I18N = {
     visitSources: 'Source types', visitReferrers: 'Referring sites', visitPages: 'Page views', visitDirect: 'Direct',
     visitPeriod: 'Period', visitPeriodToday: 'Today', visitPeriodYesterday: 'Yesterday', visitPeriod7: 'Last 7 days', visitPeriod14: 'Last 14 days', visitPeriodMonth: 'This month',
     visitDetailPartial: 'Per-day details start from this update; older views only have totals.',
+    visitAdminIps: 'Excluded IPs', visitAdminIpsHint: 'IPs used to sign in are excluded automatically; add a CIDR range (e.g. 43.172.0.0/16) to block cloud crawlers. Real visitors behind the same NAT are excluded too — remove a rule if that is wrong.',
+    visitAdminIpsAdd: 'Add IP / range', visitAdminIpsEmpty: 'No exclusion rules yet.', visitAdminIpsRemove: 'Remove',
     updateCheck: 'Check for updates', updateAvailable: 'Update available', updateUpToDate: 'You are up to date',
     updateCurrent: 'Current', updateLatest: 'Latest', updatePublished: 'Published', updateNotes: 'Release notes',
     updateView: 'View update', updateForce: 'Re-check', updateChecking: 'Checking…', updateFail: 'Check failed',
@@ -888,11 +892,10 @@ function visitPeriodSelect(current) {
     + VISIT_PERIODS.map(([v, k]) => `<option value="${v}"${v === current ? ' selected' : ''}>${esc(t(k))}</option>`).join('')
     + '</select>';
 }
-function visitDetailNote(v) {
+function visitDetailNoteText(v) {
   const rangeViews = Number(v?.range?.views) || 0;
   const detailViews = Number(v?.detailViews) || 0;
-  return detailViews < rangeViews
-    ? `<div class="hint">${esc(t('visitDetailPartial'))}</div>` : '';
+  return detailViews < rangeViews ? t('visitDetailPartial') : '';
 }
 
 /** 概览：统计卡 + 最近文章 + 快捷入口（默认落地页） */
@@ -914,7 +917,8 @@ async function renderOverview(preloaded) {
       <div class="card"><h2>${esc(t('quickEntry'))}</h2><div class="quick-grid" id="ov-quick"></div></div>
     </div>
     <div class="overview-cols" id="ov-visits" style="margin-top:14px"></div>
-    <div id="ov-pages" style="margin-top:14px"></div>`;
+    <div id="ov-pages" style="margin-top:14px"></div>
+    ${session.user?.role === 'admin' ? `<div id="ov-admin-ips" style="margin-top:14px"></div>` : ''}`;
   try {
     const d = preloaded || await api('/api/admin/overview');
     const c = d.counts || {};
@@ -927,12 +931,13 @@ async function renderOverview(preloaded) {
       const rv = d.visits.range || {};
       stats.push(stat('visitors', rv.visitors ?? 0, t('visitPeriodToday')));
       stats.push(stat('views', rv.views ?? 0, t('visitPeriodToday')));
+      const detailNote = `<span class="visit-detail-note">${esc(visitDetailNoteText(d.visits))}</span>`;
       document.getElementById('ov-visits').innerHTML = `
-        <div class="card"><h2>${esc(t('visitSources'))}</h2>${visitRankTable(d.visits.sources || [], t('visitSources'), visitSourceLabel)}${visitDetailNote(d.visits)}</div>
-        <div class="card"><h2>${esc(t('visitReferrers'))}</h2>${visitRankTable(d.visits.referrers || [], t('visitReferrers'))}${visitDetailNote(d.visits)}</div>`;
+        <div class="card"><h2>${esc(t('visitSources'))}${detailNote}</h2>${visitRankTable(d.visits.sources || [], t('visitSources'), visitSourceLabel)}</div>
+        <div class="card"><h2>${esc(t('visitReferrers'))}${detailNote}</h2>${visitRankTable(d.visits.referrers || [], t('visitReferrers'))}</div>`;
       document.getElementById('ov-pages').innerHTML = `
-        <div class="card"><h2>${esc(t('visitPages'))}${visitPeriodSelect(d.visits.period || 'today')}</h2>
-          <div id="ov-pages-body">${visitRankTable((d.visits.pages || []).slice(0, 10), t('visitPages'), (p) => p)}${visitDetailNote(d.visits)}</div>
+        <div class="card"><h2>${esc(t('visitPages'))}${detailNote}${visitPeriodSelect(d.visits.period || 'today')}</h2>
+          <div id="ov-pages-body">${visitRankTable((d.visits.pages || []).slice(0, 10), t('visitPages'), (p) => p)}</div>
         </div>`;
       const sel = document.getElementById('ov-period');
       if (sel) sel.addEventListener('change', async () => {
@@ -940,7 +945,8 @@ async function renderOverview(preloaded) {
         body.innerHTML = `<div class="empty small">${esc(t('loading'))}</div>`;
         try {
           const next = await api('/api/admin/visits?period=' + encodeURIComponent(sel.value));
-          body.innerHTML = visitRankTable((next.pages || []).slice(0, 10), t('visitPages'), (p) => p) + visitDetailNote(next);
+          body.innerHTML = visitRankTable((next.pages || []).slice(0, 10), t('visitPages'), (p) => p);
+          document.querySelectorAll('#ov-pages .visit-detail-note').forEach((n) => { n.textContent = visitDetailNoteText(next); });
         } catch (e) {
           body.innerHTML = `<div class="hint error">${esc(e.message)}</div>`;
         }
@@ -948,6 +954,7 @@ async function renderOverview(preloaded) {
     }
     renderUpdateBanner(document.getElementById('ov-update'));
     document.getElementById('ov-stats').innerHTML = stats.join('');
+    if (session.user?.role === 'admin') renderAdminIps();
     document.getElementById('ov-recent').innerHTML = (d.recent || []).length
       ? `<div class="recent-list">${d.recent.map((a) => `<button class="recent-row" data-slug="${esc(a.slug)}">
           <span class="recent-title">${esc(a.title)}</span>
@@ -967,6 +974,42 @@ async function renderOverview(preloaded) {
     `<button class="quick-btn" data-slug="${esc(slug)}">${esc(t(key))}<span>→</span></button>`).join('');
   document.querySelectorAll('.quick-btn').forEach((b) => b.addEventListener('click', () => navigate(b.dataset.slug)));
   document.getElementById('publish-site')?.addEventListener('click', publishSite);
+}
+
+/** 概览里的「统计排除 IP」卡片：列出规则、增删（登录后 IP 由后台自动记入） */
+async function renderAdminIps() {
+  const host = document.getElementById('ov-admin-ips');
+  if (!host) return;
+  try {
+    const d = await api('/api/admin/admin-ips');
+    const rules = d.rules || [];
+    host.innerHTML = `<div class="card"><h2>${esc(t('visitAdminIps'))}</h2>
+      <div id="ov-ips-list">${rules.length
+        ? rules.map((r) => `<div class="admin-ip-row"><code>${esc(r)}</code>
+            <button class="btn-mini" data-ip="${esc(r)}" title="${esc(t('visitAdminIpsRemove'))}">×</button></div>`).join('')
+        : `<div class="empty small">${esc(t('visitAdminIpsEmpty'))}</div>`}</div>
+      <form id="ov-ips-form" style="display:flex;gap:8px;margin-top:10px">
+        <input class="input" name="rule" placeholder="43.172.0.0/16" size="30" required>
+        <button class="btn-mini primary" type="submit">${esc(t('visitAdminIpsAdd'))}</button>
+      </form>
+      <p class="hint">${esc(t('visitAdminIpsHint'))}</p></div>`;
+    host.querySelectorAll('#ov-ips-list button[data-ip]').forEach((b) => b.addEventListener('click', async () => {
+      try {
+        await api('/api/admin/admin-ips/remove', { method: 'POST', body: JSON.stringify({ rule: b.dataset.ip }) });
+        renderAdminIps();
+      } catch (e) { alert(e.message); }
+    }));
+    host.querySelector('#ov-ips-form')?.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const input = ev.currentTarget.elements.rule;
+      try {
+        await api('/api/admin/admin-ips/add', { method: 'POST', body: JSON.stringify({ rule: input.value }) });
+        renderAdminIps();
+      } catch (e) { alert(e.message); }
+    });
+  } catch (e) {
+    host.innerHTML = `<div class="card"><h2>${esc(t('visitAdminIps'))}</h2><div class="hint error">${esc(e.message)}</div></div>`;
+  }
 }
 
 async function publishSite() {
