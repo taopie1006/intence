@@ -1099,7 +1099,7 @@ async function loadEditor(item) {
       case 'content-affiliate': return renderTabs(box, item);
       case 'content-tools': return renderTools(box, await api('/api/admin/tools'));
       case 'content-pages': return renderPages(box, await api('/api/admin/pages'));
-      case 'content-taxonomy': return renderTaxonomy(box, await api('/api/admin/taxonomy'));
+      case 'content-taxonomy': return renderTaxonomy(box, await api('/api/admin/taxonomy'), item);
       case 'config-site': return renderSite(box, item, await api('/api/admin/site'));
       case 'appearance-style': return renderStyle(box, item, await api('/api/admin/theme'));
       case 'appearance-header': return renderHeader(box, await api('/api/admin/nav'));
@@ -1751,7 +1751,7 @@ async function renderArticles(box, data, projectInfoArg) {
         <th class="col-title">${t('articleTitle')}</th><th>slug</th><th>${t('category')}</th><th>${t('pubDate')}</th><th>${t('status')}</th><th>${t('actions')}</th>
       </tr></thead><tbody>${info.slice.map((a) => `
         <tr data-slug="${esc(a.slug)}">
-          <td class="col-title">${articleHref(a) ? `<a class="row-link" href="${esc(articleHref(a))}" target="_blank" rel="noopener">${esc(a.title)}</a>` : esc(a.title)}</td>
+          <td class="col-title">${articleHref(a) ? `<a class="row-name" href="${esc(articleHref(a))}" target="_blank" rel="noopener" title="${esc(t('openFrontend'))}">${esc(a.title)}</a>` : esc(a.title)}</td>
           <td><code>${esc(a.slug)}</code></td>
           <td>${esc(a.category || '')}</td>
           <td class="nowrap">${esc(String(a.pubDate || '').slice(0, 10))}</td>
@@ -2199,7 +2199,7 @@ async function renderTabs(box, item) {
     try { data = await api(def.api); }
     catch (e) { sub.innerHTML = `<div class="hint error">${esc(e.message)}</div>`; return; }
     if (def.slug === 'deals') return renderDeals(sub, data);
-    if (def.slug === 'categories' || def.slug === 'tags') return renderAffiliateTerms(sub, data, def.slug);
+    if (def.slug === 'categories' || def.slug === 'tags') return renderAffiliateTerms(sub, data, def.slug, def.api);
     if (def.slug === 'affiliate') return renderLinks(sub, data);
     if (def.slug === 'clicks') return renderD1Stats(sub, data, 'clicks');
     if (def.slug === 'products') return renderProducts(sub, data, def.fields);
@@ -2436,7 +2436,7 @@ async function renderDeals(box, data) {
       </tr></thead><tbody>${info.slice.map((r) => {
         const i = rows.indexOf(r);
         return `<tr data-idx="${i}">
-          <td><a class="row-link" href="${esc(adminFrontHref(r.campaign ? `/deals?campaign=${encodeURIComponent(String(r.campaign).toLowerCase().replace(/[^a-z0-9]+/g, '-'))}` : '/deals'))}" target="_blank" rel="noopener" title="${esc(t('openFrontend'))}">${esc(r.title || '—')}</a><span class="row-sub">${esc(r.id)}</span></td>
+          <td><a class="row-name" href="${esc(adminFrontHref(r.campaign ? `/deals?campaign=${encodeURIComponent(String(r.campaign).toLowerCase().replace(/[^a-z0-9]+/g, '-'))}` : '/deals'))}" target="_blank" rel="noopener" title="${esc(t('openFrontend'))}">${esc(r.title || '—')}</a><span class="row-sub">${esc(r.id)}</span></td>
           <td>${esc(r.campaign || '—')}</td>
           <td>${r.coupon ? `<code>${esc(r.coupon)}</code>` : '<span class="muted-dash">—</span>'}</td>
           <td class="nowrap sub">${esc(r.startDate || '')}${r.endDate ? ' → ' + esc(r.endDate) : ''}</td>
@@ -2867,7 +2867,106 @@ async function renderPages(box, data) {
   function openBlockEditor(id) {
     const page = blockPages.find((x) => x.id === id);
     if (!page) return;
-    let text = JSON.stringify(page.values, null, 2);
+    const values = JSON.parse(JSON.stringify(page.values || {}));
+    const fields = Array.isArray(page.fields) ? page.fields : [];
+    const blockOpenRows = new Set();
+
+    function drawFields() {
+      const scalar = fields.filter((f) => f.type !== 'list');
+      const lists = fields.filter((f) => f.type === 'list');
+      const host = box.querySelector('#blockpage-fields');
+      host.innerHTML = (scalar.length
+        ? `<div class="card art-fields">${scalar.map((f) => fieldHtml(f, values, '', values)).join('')}</div>` : '')
+        + lists.map((f) => fieldHtml(f, values, '', values)).join('');
+      bindMediaPickers(box);
+
+      // 标量 / 数组字段：按完整路径写回（lines 字段在 fieldHtml 里已标 data-lines）
+      host.querySelectorAll('[data-f]').forEach((inp) => {
+        const ev = inp.tagName === 'SELECT' ? 'change' : 'input';
+        inp.addEventListener(ev, () => {
+          let v = inp.value;
+          if (inp.dataset.lines === '1') v = v.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+          // 布尔 select：值域只有 true/false 的字段存回布尔，保持前台 truthy 判断正确
+          if (inp.tagName === 'SELECT' && (v === 'true' || v === 'false')) {
+            const def = findField(fields, inp.dataset.f);
+            const optVals = (def?.options || []).map((o) => String(o.value));
+            if (optVals.includes('true') && optVals.includes('false')) v = v === 'true';
+          }
+          pathSet(values, inp.dataset.f, v);
+          dirty = true; setSaveState(t('unsaved'), 'warn');
+        });
+      });
+      // 列表增删 / 排序：路径为完整点路径（支持嵌套 list）
+      host.querySelectorAll('details.tpl-list-row').forEach((d) => {
+        d.addEventListener('toggle', () => {
+          if (d.open) blockOpenRows.add(d.dataset.listRow); else blockOpenRows.delete(d.dataset.listRow);
+        });
+      });
+      const stop = (b) => b.addEventListener('click', (e) => e.stopPropagation());
+      host.querySelectorAll('[data-list-add]').forEach((b) => b.addEventListener('click', () => {
+        const f = findField(fields, b.dataset.listAdd);
+        const row = {};
+        for (const sub of f?.fields || []) row[sub.key] = sub.type === 'list' ? [] : '';
+        const list = Array.isArray(pathGet(values, b.dataset.listAdd)) ? pathGet(values, b.dataset.listAdd) : [];
+        list.push(row);
+        pathSet(values, b.dataset.listAdd, list);
+        blockOpenRows.add(`${b.dataset.listAdd}:${list.length - 1}`);
+        dirty = true; setSaveState(t('unsaved'), 'warn'); drawFields();
+      }));
+      host.querySelectorAll('[data-list-del]').forEach((b) => {
+        stop(b);
+        b.addEventListener('click', () => {
+          if (!confirm(t('tplDeleteRow'))) return;
+          const list = pathGet(values, b.dataset.listDel);
+          if (!Array.isArray(list)) return;
+          const i = Number(b.dataset.i);
+          list.splice(i, 1);
+          blockOpenRows.delete(`${b.dataset.listDel}:${i}`);
+          dirty = true; setSaveState(t('unsaved'), 'warn'); drawFields();
+        });
+      });
+      host.querySelectorAll('[data-list-move]').forEach((b) => {
+        stop(b);
+        b.addEventListener('click', () => {
+          const list = pathGet(values, b.dataset.listMove);
+          if (!Array.isArray(list)) return;
+          const i = Number(b.dataset.i), j = i + Number(b.dataset.dir);
+          if (j < 0 || j >= list.length) return;
+          [list[i], list[j]] = [list[j], list[i]];
+          dirty = true; setSaveState(t('unsaved'), 'warn'); drawFields();
+        });
+      });
+      host.querySelectorAll('[data-list-toggle]').forEach((b) => b.addEventListener('click', () => {
+        const list = pathGet(values, b.dataset.listToggle);
+        if (!Array.isArray(list)) return;
+        const expand = b.dataset.open === '1';
+        list.forEach((_, i) => { if (expand) blockOpenRows.add(`${b.dataset.listToggle}:${i}`); else blockOpenRows.delete(`${b.dataset.listToggle}:${i}`); });
+        drawFields();
+      }));
+    }
+    // 按完整点路径找字段定义（fieldHtml 传进来的 path 会带索引，如 sections.0.images）
+    function findField(defs, path) {
+      const parts = String(path).split('.');
+      let cur = defs, found = null;
+      for (const p of parts) {
+        found = (cur || []).find((x) => x.key === p);
+        if (!found) return null;
+        cur = (found.type === 'list' || found.type === 'object') ? found.fields : null;
+      }
+      return found;
+    }
+    function pathGet(obj, path) {
+      return String(path).split('.').reduce((cur, k) => (cur == null ? undefined : cur[k]), obj);
+    }
+    function pathSet(obj, path, val) {
+      const parts = String(path).split('.');
+      let cur = obj;
+      for (let i = 0; i < parts.length - 1; i++) {
+        if (cur[parts[i]] == null) cur[parts[i]] = {};
+        cur = cur[parts[i]];
+      }
+      cur[parts[parts.length - 1]] = val;
+    }
     box.innerHTML = `
       <div class="detail-head">
         <button class="btn-mini" id="blockpage-back">← ${t('backList')}</button>
@@ -2875,22 +2974,20 @@ async function renderPages(box, data) {
         <span class="spacer"></span>
         <button class="btn primary" id="blockpage-save">${t('save')}</button>
       </div>
-      <div class="card">
-        <div class="hint">${esc(t('blockPageHint'))} <code>${esc(page.file)}</code></div>
-        <textarea id="blockpage-json" rows="28" spellcheck="false" style="width:100%;font-family:ui-monospace,monospace;font-size:13px">${esc(text)}</textarea>
-      </div>`;
-    box.querySelector('#blockpage-back').addEventListener('click', drawList);
+      <div class="hint">${esc(t('blockPageHint'))} <code>${esc(page.file)}</code></div>
+      <div id="blockpage-fields"></div>`;
+    drawFields();
+    box.querySelector('#blockpage-back').addEventListener('click', () => {
+      if (dirty && !confirm(t('discardLeave'))) return;
+      dirty = false; drawList();
+    });
     box.querySelector('#blockpage-save').addEventListener('click', async () => {
-      const ta = box.querySelector('#blockpage-json');
-      let values;
-      try { values = JSON.parse(ta.value); }
-      catch (e) { setSaveState('JSON 解析失败：' + e.message, 'err'); return; }
       try {
         setSaveState(t('saving'), '');
         await api('/api/admin/pages/block', { method: 'PUT', body: JSON.stringify({ id, values }) });
         const fresh = await api('/api/admin/pages');
         blockPages = (fresh.blockPages || []).map((p) => ({ ...p }));
-        setSaveState(t('saved'), 'ok'); drawList();
+        dirty = false; setSaveState(t('saved'), 'ok'); drawList();
       } catch (e) { setSaveState(e.message, 'err'); }
     });
   }
@@ -3015,13 +3112,14 @@ async function renderPages(box, data) {
     const value = values?.[f.key];
     if (f.type === 'list') {
       const rows = Array.isArray(values[f.key]) ? values[f.key] : [];
-      const rowKey = (i) => `${f.key}:${i}`;
+      // 按钮携带完整点路径（含嵌套索引），区块页的字段表单据此读写任意深度的列表
+      const rowKey = (i) => `${path}:${i}`;
       const allOpen = rows.length > 0 && rows.every((_, i) => openRows.has(rowKey(i)));
       const head = `<div class="tpl-list-head"><h2>${esc(label)}</h2>
         <span class="tpl-list-count">${rows.length}</span>
         <span class="spacer"></span>
-        ${rows.length > 1 ? `<button class="btn-mini" data-list-toggle="${esc(f.key)}" data-open="${allOpen ? '0' : '1'}">${allOpen ? t('tplCollapseAll') : t('tplExpandAll')}</button>` : ''}
-        <button class="btn-mini primary" data-list-add="${esc(f.key)}">+ ${t('tplListAdd')}</button></div>`;
+        ${rows.length > 1 ? `<button class="btn-mini" data-list-toggle="${esc(path)}" data-open="${allOpen ? '0' : '1'}">${allOpen ? t('tplCollapseAll') : t('tplExpandAll')}</button>` : ''}
+        <button class="btn-mini primary" data-list-add="${esc(path)}">+ ${t('tplListAdd')}</button></div>`;
       const body = rows.length ? rows.map((row, i) => {
         const open = openRows.has(rowKey(i));
         const sub = listRowSub(f, row, doc);
@@ -3031,11 +3129,11 @@ async function renderPages(box, data) {
             <span class="tpl-row-title">${esc(String(row[f.itemLabel || 'title'] || '') || `#${i + 1}`)}</span>
             ${sub ? `<span class="tpl-row-sub">${esc(sub)}</span>` : ''}
             <span class="spacer"></span>
-            <button type="button" class="btn-mini" data-list-move="${esc(f.key)}" data-i="${i}" data-dir="-1" ${i === 0 ? 'disabled' : ''}>↑</button>
-            <button type="button" class="btn-mini" data-list-move="${esc(f.key)}" data-i="${i}" data-dir="1" ${i === rows.length - 1 ? 'disabled' : ''}>↓</button>
-            <button type="button" class="btn-mini danger" data-list-del="${esc(f.key)}" data-i="${i}">${t('delete')}</button>
+            <button type="button" class="btn-mini" data-list-move="${esc(path)}" data-i="${i}" data-dir="-1" ${i === 0 ? 'disabled' : ''}>↑</button>
+            <button type="button" class="btn-mini" data-list-move="${esc(path)}" data-i="${i}" data-dir="1" ${i === rows.length - 1 ? 'disabled' : ''}>↓</button>
+            <button type="button" class="btn-mini danger" data-list-del="${esc(path)}" data-i="${i}">${t('delete')}</button>
           </summary>
-          <div class="art-fields">${(f.fields || []).map((sub2) => fieldHtml(sub2, row, `${f.key}.${i}`, doc)).join('')}</div>
+          <div class="art-fields">${(f.fields || []).map((sub2) => fieldHtml(sub2, row, `${path}.${i}`, doc)).join('')}</div>
         </details>`;
       }).join('') : `<div class="empty small">${t('tplListEmpty')}</div>`;
       return `<div class="card tpl-list">${head}${hint ? `<p class="hint">${esc(hint)}</p>` : ''}${body}</div>`;
@@ -3052,13 +3150,21 @@ async function renderPages(box, data) {
       const wrapped = f.unwrapP && shown !== raw ? ' data-wrap-p="1"' : '';
       control = `<textarea rows="${rowCount}" data-f="${esc(path)}"${wrapped}>${esc(shown)}</textarea>`;
     }
+    else if (f.type === 'lines') {
+      // 字符串数组：一行一条，保存时按行拆回数组（空行丢弃）
+      const lines = Array.isArray(value) ? value.map((x) => String(x ?? '')) : [];
+      control = `<textarea rows="${rowCount}" data-f="${esc(path)}" data-lines="1">${esc(lines.join('\n'))}</textarea>`;
+    }
     else if (f.type === 'select') {
       const src = f.optionsFrom ? (doc[f.optionsFrom] || []) : [];
       const opts = Array.isArray(f.options) && f.options.length
         ? f.options.map((o) => (typeof o === 'string' ? { value: o, label: o } : o))
         : src.map((o) => ({ value: String(o.id ?? o.value ?? ''), label: String(o.title ?? o.label ?? o.id ?? '') }));
       const cur = String(value ?? '');
-      control = `<select data-f="${esc(path)}">${opts.length ? '' : `<option value="">${t('tplSelectEmpty')}</option>`}${opts.map((o) => `<option value="${esc(o.value)}" ${o.value === cur ? 'selected' : ''}>${esc(o.label || o.value)}</option>`).join('')}</select>`;
+      control = `<select data-f="${esc(path)}">${opts.length ? '' : `<option value="">${t('tplSelectEmpty')}</option>`}${opts.map((o) => `<option value="${esc(String(o.value))}" ${String(o.value) === cur ? 'selected' : ''}>${esc(o.label || String(o.value))}</option>`).join('')}</select>`;
+    } else if (f.type === 'object') {
+      // 内联对象：展开成一组子字段，路径为 key.subkey
+      control = `<div class="art-fields">${(f.fields || []).map((sub) => fieldHtml(sub, value || {}, path, doc)).join('')}</div>`;
     } else if (f.media) control = `<div class="image-row"><input data-f="${esc(path)}" data-media-input value="${esc(String(value ?? ''))}" /></div>`;
     else control = `<input data-f="${esc(path)}" value="${esc(String(value ?? ''))}" />`;
     return `<div class="art-field"${spanAttr}><label>${esc(label)}</label>${control}${hint ? `<div class="field-hint">${esc(hint)}</div>` : ''}</div>`;
@@ -3149,6 +3255,8 @@ async function renderPages(box, data) {
       const ev = inp.tagName === 'SELECT' ? 'change' : 'input';
       inp.addEventListener(ev, () => {
         let v = inp.value;
+        // 字符串数组字段：按行拆回数组，空行丢弃
+        if (inp.dataset.lines === '1') v = v.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
         // 剥过 <p> 壳的字段：用户没自己写段落标签时，保存前把壳补回去，前台结构不变
         if (inp.dataset.wrapP === '1' && v.trim() && !/<p[\s>]/i.test(v)) v = `<p>${v}</p>`;
         pathSet(current.values, inp.dataset.f, v);
@@ -3724,7 +3832,9 @@ async function renderBlocks(box, data) {
 
 // ---------------- 分类（一个菜单，类目树 + 标签两个 tab） ----------------
 
-async function renderTaxonomy(box, data) {
+async function renderTaxonomy(box, data, item) {
+  // 「分类」菜单只管文章分类（taxonomy.json#categories）；标签已并入联盟，不在这里显示。
+  const showTabs = (item?.tabs || []).map((x) => x.slug);
   let seq = 0;
   const blank = (parentId = null) => ({ _id: ++seq, _parentId: parentId, slug: '', name: '', description: '', legacyPath: '', aliases: [], legacyAliases: [] });
   const toRows = (nodes, parentId = null, out = []) => {
@@ -3815,7 +3925,9 @@ async function renderTaxonomy(box, data) {
   }
 
   function draw() {
-    const tabs = [['categories', 'catTree'], ['tags', 'catTags']];
+    const allTabs = [['categories', 'catTree'], ['tags', 'catTags']];
+    const tabs = showTabs.length ? allTabs.filter(([v]) => showTabs.includes(v)) : allTabs;
+    if (!tabs.some(([v]) => v === tab)) tab = tabs[0][0];
     box.innerHTML = `
       <div class="toolbar">
         ${tabs.map(([v, k]) => `<button class="chip ${tab === v ? 'active' : ''}" data-tab="${v}">${t(k)}</button>`).join('')}
@@ -4043,8 +4155,9 @@ async function renderTaxonomy(box, data) {
 
 // ---------------- 联盟类目 / 标签：词条 + 产品分配（参考 susilky 的两栏版式） ----------------
 
-async function renderAffiliateTerms(box, data, section) {
+async function renderAffiliateTerms(box, data, section, apiPath) {
   const isTag = section === 'tags';
+  const taxApi = apiPath || '/api/admin/taxonomy';
   let terms = (isTag ? (data.tags || []) : (data.tree || [])).map((x) => ({ ...x }));
   const otherTree = isTag ? (data.tree || []).map((x) => ({ ...x })) : null;
   let products = [];
@@ -4130,13 +4243,13 @@ async function renderAffiliateTerms(box, data, section) {
   async function persist() {
     try {
       setSaveState(t('saving'), '');
-      const res = await api('/api/admin/taxonomy', {
+      const res = await api(taxApi, {
         method: 'PUT',
         body: JSON.stringify({ tree: isTag ? otherTree : terms, tags: isTag ? terms : (data.tags || []) }),
       });
       setSaveState(t('affTermSaved') + ' · ' + res.categories + ' / ' + res.tags, 'ok');
       dirty = false;
-      const fresh = await api('/api/admin/taxonomy');
+      const fresh = await api(taxApi);
       data = fresh;
       terms = (isTag ? (fresh.tags || []) : (fresh.tree || [])).map((x) => ({ ...x }));
       draw();
@@ -4296,7 +4409,7 @@ async function renderProducts(box, data, fieldDefs) {
       </tr></thead><tbody>${info.slice.map((r) => {
         const idx = rows.indexOf(r);
         return `<tr data-idx="${idx}">
-          <td><a class="row-link" href="${esc(adminFrontHref(`/products/${encodeURIComponent(String(r[slugKey] || ''))}`))}" target="_blank" rel="noopener" title="${esc(t('openFrontend'))}">${esc(r[nameKey] || r.slug || '—')}</a>
+          <td><a class="row-name" href="${esc(adminFrontHref(`/products/${encodeURIComponent(String(r[slugKey] || ''))}`))}" target="_blank" rel="noopener" title="${esc(t('openFrontend'))}">${esc(r[nameKey] || r.slug || '—')}</a>
             <span class="row-sub">${esc(r.brand || r.platform || '')}</span></td>
           <td><code>${esc(r[slugKey] || '')}</code></td>
           <td>${esc(r.price || r.startPrice || '')}</td>

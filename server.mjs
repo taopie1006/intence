@@ -523,20 +523,29 @@ function publisherFor(projectId) {
 
 /** projectId -> taxonomy 实例（懒创建，未配置则为 null） */
 const taxonomyStores = new Map();
-function taxonomyFor(projectId) {
+/**
+ * scope=''（默认，文章分类）：类目来自 dataFiles.categories（taxonomy.json#categories）。
+ * scope='affiliate'（联盟类目/标签）：类目来自 dataFiles.productCategories（product-categories.json，根节点即数组）。
+ * 标签两边共用 dataFiles.tags（taxonomy.json#tags）。
+ */
+function taxonomyFor(projectId, scope = '') {
   const p = registry.projects.find((x) => x.id === projectId) || registry.projects[0];
-  const categoriesFile = dataFileFor(projectId, 'categories', 'categoriesFile');
+  const affiliate = scope === 'affiliate';
+  const categoriesFile = affiliate
+    ? (dataFileFor(projectId, 'productCategories', 'productCategoriesFile') || dataFileFor(projectId, 'categories', 'categoriesFile'))
+    : dataFileFor(projectId, 'categories', 'categoriesFile');
   const tagsFile = dataFileFor(projectId, 'tags', 'tagsFile') || dataFileFor(projectId, 'tags', 'tagsRepoFile');
   if (!categoriesFile || !tagsFile) return null;
-  if (!taxonomyStores.has(p.id)) {
-    taxonomyStores.set(p.id, createTaxonomy({
+  const key = `${p.id}:${scope}`;
+  if (!taxonomyStores.has(key)) {
+    taxonomyStores.set(key, createTaxonomy({
       categoriesFile, tagsFile,
       taxonomyFile: resolveInProject(p.id, p.taxonomyFile),
-      treePath: p.taxonomy?.treePath,
+      treePath: affiliate ? '' : p.taxonomy?.treePath,
       tagsPath: p.taxonomy?.tagsPath,
     }));
   }
-  return taxonomyStores.get(p.id);
+  return taxonomyStores.get(key);
 }
 
 /** 区块页面：由 JSON 分节驱动的页面（首页 / About / Picks by Room 等），配置在项目的 blockPages */
@@ -548,12 +557,17 @@ function blockPagesFor(projectId) {
       id: String(x.id), title: String(x.title || x.id), path: String(x.path || '/'),
       file: path.isAbsolute(x.file) ? x.file : path.resolve(__dirname, x.file),
       section: x.section ? String(x.section) : '',
+      // 字段化编辑的 schema；wrapKey 用于把顶层数组（如 picks-by-room.json）包成对象
+      fields: Array.isArray(x.fields) ? x.fields : [],
+      wrapKey: x.wrapKey ? String(x.wrapKey) : '',
     }));
 }
 
 function readBlockPage(def) {
   const data = JSON.parse(fs.readFileSync(def.file, 'utf8'));
-  return def.section ? data[def.section] : data;
+  const raw = def.section ? data[def.section] : data;
+  // 顶层数组用 wrapKey 包一层，让字段表单能按 key 渲染（写回时再解包）
+  return def.wrapKey ? { [def.wrapKey]: raw } : raw;
 }
 
 /** projectId -> 页面实例（src/content/pages/*.md，本地模式） */
@@ -1420,8 +1434,8 @@ async function handleApi(req, res, url) {
           return found ? json(res, { slug, ...found }) : json(res, { error: '页面不存在' }, 404);
         }
         const blockPages = blockPagesFor(pid).map((def) => {
-          try { return { id: def.id, title: def.title, path: def.path, file: def.file, values: readBlockPage(def) }; }
-          catch (e) { return { id: def.id, title: def.title, path: def.path, file: def.file, error: e.message }; }
+          try { return { id: def.id, title: def.title, path: def.path, file: def.file, fields: def.fields, wrapKey: def.wrapKey, values: readBlockPage(def) }; }
+          catch (e) { return { id: def.id, title: def.title, path: def.path, file: def.file, fields: def.fields, wrapKey: def.wrapKey, error: e.message }; }
         });
         return json(res, { pages: pages ? pages.list() : [], templatePages: sys ? sys.list() : [], blockPages });
       }
@@ -1431,9 +1445,14 @@ async function handleApi(req, res, url) {
         const def = blockPagesFor(pid).find((x) => x.id === String(body?.id || ''));
         if (!def) return json(res, { error: `清单里没有区块页面 ${body?.id || '(空)'}` }, 400);
         const before = JSON.parse(fs.readFileSync(def.file, 'utf8'));
-        const values = body.values;
-        if (values === undefined || (def.section ? typeof values !== 'object' : typeof values !== 'object' && !Array.isArray(values))) {
-          return json(res, { error: 'values 必须是对象或数组' }, 400);
+        let values = body.values;
+        if (values === undefined || typeof values !== 'object' || values === null) {
+          return json(res, { error: 'values 必须是对象' }, 400);
+        }
+        // wrapKey：表单把顶层数组包成 { key: [...] }，写回时解包还原成数组
+        if (def.wrapKey) {
+          if (!Array.isArray(values[def.wrapKey])) return json(res, { error: `${def.wrapKey} 必须是数组` }, 400);
+          values = values[def.wrapKey];
         }
         revisionsFor(pid).snapshot('pages', 'block-' + def.id, JSON.stringify(def.section ? before[def.section] : before, null, 2), 'json');
         const next = def.section ? { ...before, [def.section]: values } : values;
@@ -1528,7 +1547,7 @@ async function handleApi(req, res, url) {
 
   // ---- 分类：一个菜单两个 tab，写回项目的 categories.ts（类目树）与 tags.ts（标签） ----
   if (sub === 'taxonomy') {
-    const tax = taxonomyFor(currentProject(url));
+    const tax = taxonomyFor(currentProject(url), url.searchParams.get('scope') || '');
     if (!tax) return json(res, { error: '该项目未配置 dataFiles.categories / dataFiles.tags，不能管理分类' }, 400);
     try {
       if (req.method === 'GET') return json(res, tax.read());
