@@ -73,10 +73,12 @@ write_status() {
   '
 }
 
+STARTED="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+
 deny() {
   log "拒绝：$1"
   write_status failed "$CUR" "$TARGET" "$1"
-  exit 1
+  exit 0
 }
 
 # 请求编号只允许安全字符（后台生成的 base36 + 随机串）
@@ -95,7 +97,6 @@ NEWER="$("$NODE" -e '
 ' "$TARGET" "$CUR")"
 [ "$NEWER" = "1" ] || deny "v$TARGET 不比当前 v$CUR 新，拒绝升级（一键通道不支持降级，降级请手工执行）"
 
-STARTED="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 log "开始升级 v$CUR -> v$TARGET（请求 $REQID）"
 write_status running "$CUR" "$TARGET" ""
 
@@ -113,7 +114,7 @@ else
     write_status failed "$CUR" "$NOW" "self-update.sh 返回 $rc，已按内置健康检查回滚"
   fi
   log "升级失败（rc=$rc，current=v$NOW），详见 $LOG"
-  exit 1
+  exit 0
 fi
 
 # 请求文件保留：内容是最后一次请求，PathModified 靠改写它再次触发
