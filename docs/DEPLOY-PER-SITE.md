@@ -238,6 +238,38 @@ curl -H "Authorization: Bearer $TOKEN" -L \
 
 注意：私有库**不能**用匿名 `releases/latest/download` 链接（会 404）。
 
+### 后台「一键升级」通道（v0.6.3 起）
+
+后台进程以 `intence` 运行，写不了 `releases/`、切不了 `current` 软链、也 restart 不了自己的 systemd 单元，
+所以升级不在进程里做：**后台只投递请求，root 侧执行**。
+
+```
+后台点「立即升级」→ 写 shared/update-request.json（属主 intence，可写）
+  → intence-update-request@<站点>.path 监听到文件被改写（PathModified）
+  → intence-update@<站点>.service（oneshot，root）跑 shared/apply-update-request.sh
+  → 校验请求（id 白名单字符、语义化版本、必须比当前新）→ shared/self-update.sh --yes vX
+  → 结果写 shared/update-status.json（root 写、后台只读）→ 弹窗前轮询显示进度
+```
+
+每个站点装一次（root，可重复执行；升级版本不覆盖 `shared/`）：
+
+```bash
+bash /var/www/<站点>/Intence/current/scripts/install-update-channel.sh <站点目录名> [运行用户默认 intence]
+```
+
+它做四件事：把 `apply-update-request.sh` 放进 `shared/`（属 root）、预建 `update-request.json`
+（属 intence、664，内容是空 id 的占位）、预建 `update-status.json`（属 root、644）、
+装并 enable `intence-update@.service` 与 `intence-update-request@.path`。
+
+要点与坑：
+
+- 实例名用 **`/var/www` 下的目录名（小写）**，跟后台服务单元 `intence@<站名>` 的大小写无关；
+  `houseScenery` 目录是 `housescenery`，服务单元却是 `intence@HouseScenery`，两者互不影响。
+- 请求文件必须**一直存在**（靠改写触发 PathModified，不是靠出现触发）；归零会丢失事件，所以不要删。
+- 后台只做「只升不降」：降级仍要手工 `self-update.sh --yes vX`。
+- 升级过程服务会重启几秒，前端把这当成「重启中」继续轮询，不是错误。
+- 安全边界不变：后台不需要 sudo、不能改自己的代码；执行端的版本校验、令牌、健康检查与回滚都在 root 侧。
+
 ### 升级脚本（`Intence/bin/upgrade.sh`，目标形态）
 
 ```bash

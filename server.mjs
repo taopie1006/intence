@@ -39,7 +39,7 @@ import { createMedia } from './lib/media.mjs';
 import { createRevisions } from './lib/revisions.mjs';
 import { createUsers, EDITOR_DENIED_API } from './lib/users.mjs';
 import { createAudit } from './lib/audit.mjs';
-import { createUpdater, createUpdateSettings } from './lib/updates.mjs';
+import { createUpdater, createUpdateSettings, createUpdateChannel } from './lib/updates.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -173,6 +173,12 @@ function configDir() {
 }
 const updater = createUpdater();
 const updateSettings = createUpdateSettings({ file: path.join(configDir(), 'updates.json') });
+// 一键升级通道：后台只写请求（shared/update-request.json）、只读状态（shared/update-status.json），
+// 真正执行升级的是主机 root 的 systemd path 单元（scripts/apply-update-request.sh）。
+const updateChannel = createUpdateChannel({
+  requestFile: path.join(configDir(), 'update-request.json'),
+  statusFile: path.join(configDir(), 'update-status.json'),
+});
 
 // 品牌（配色 / 图标）：项目配置里的通用 brand 块，不写死任何站点。
 // 登录页发生在选项目之前，取 SITE_BRAND_PROJECT 指定项目的 brand（没配则用默认项目）。
@@ -1101,7 +1107,8 @@ async function handleApi(req, res, url) {
   // ---- 访客统计：只读聚合数据，editor 不可见 ----
   if (sub === 'visits' && req.method === 'GET') {
     if (user.role !== 'admin') return json(res, { error: 'forbidden' }, 403);
-    return json(res, storeFor(currentProject(url)).listVisits(url.searchParams.get('period') || 'today'));
+    // D1 store 的 listVisits 是异步的（HS 定制补丁），本地 store 同步也能 await
+    return json(res, await storeFor(currentProject(url)).listVisits(url.searchParams.get('period') || 'today'));
   }
   // 清空本项目访客统计：只清 visitors/days/sources/referrers/pages/details，不动排除 IP 名单
   if (sub === 'visits/clear' && req.method === 'POST') {
@@ -1109,7 +1116,7 @@ async function handleApi(req, res, url) {
     const removed = await storeFor(currentProject(url)).clearVisits();
     return removed
       ? json(res, { ok: true, removed })
-      : json(res, { error: '该项目没有访客统计数据' }, 400);
+      : json(res, { error: '该项目的数据源不支持清空（D1 没有 visits 表，或令牌只有读权限）' }, 400);
   }
 
   // ---- 统计排除 IP：登录成功自动记账，这里给管理员增删查 ----
@@ -1163,6 +1170,14 @@ async function handleApi(req, res, url) {
   }
   if (sub === 'update/settings' && req.method === 'PUT') {
     return json(res, updateSettings.save(await readBody(req)));
+  }
+  if (sub === 'update/status' && req.method === 'GET') {
+    return json(res, { current: VERSION, ...updateChannel.status() });
+  }
+  if (sub === 'update/apply' && req.method === 'POST') {
+    const body = await readBody(req);
+    const out = updateChannel.request(body?.target, { user: user.username || '', version: VERSION });
+    return json(res, out, out.error ? 400 : 200);
   }
 
   // editor 权限：站点信息 / 外观 / 工具 / 联盟 / 内容类型 / 跳转规则不可进，媒体不可删

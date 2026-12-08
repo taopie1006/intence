@@ -708,6 +708,15 @@ a.row-name:hover { color: var(--accent); text-decoration: underline; text-underl
 .update-notes { font-size: 12px; }
 .update-auto { border-top: 1px solid var(--border-soft); padding-top: 14px; }
 .update-auto .field-hint { margin-top: 8px; }
+/* 一键升级：按钮 + 进度 + 日志尾部 */
+.update-apply { margin-bottom: 12px; }
+.update-apply .btn { min-width: 96px; }
+.update-apply .field-hint { margin: 8px 0 0; }
+.update-progress { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 14px 16px; background: var(--bg); }
+.update-progress-head { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.update-spin { width: 12px; height: 12px; flex: none; border-radius: 50%; border: 2px solid var(--border); border-top-color: var(--accent); animation: update-spin .8s linear infinite; }
+@keyframes update-spin { to { transform: rotate(360deg); } }
+.update-log { margin: 10px 0 0; padding: 10px 12px; max-height: 220px; overflow: auto; font-size: 11px; line-height: 1.5; white-space: pre-wrap; word-break: break-all; background: var(--surface); border-radius: var(--radius-sm); color: var(--muted); }
 
 /* ===== 右侧内容区字号 =====
    只作用于 .main（左侧菜单 / 顶栏 / 登录页 / 全局弹窗保持原字号）。

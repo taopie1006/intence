@@ -2,6 +2,20 @@
 
 版本号以 `package.json` 为准，发布时同步打 tag（`v0.2.0`）。0.x 阶段按「一批功能 = 一个次版本」走，修 bug 走修订号。
 
+## v0.6.3 — 2026-12-08（后台一键升级 + 概览访客区改版 + 区块页编辑器等）
+
+- **后台「检查更新」里可以直接升级**：点「立即升级」→ 后台只写请求文件，主机 root 侧的 systemd path 单元执行 `self-update.sh`，结果回写状态，弹窗轮询显示排队 / 执行中 / 服务重启中 / 成功 / 失败（含日志尾部与回滚提示）。后台进程不需要 sudo、也不需要能改自己的代码；服务重启那几秒前端按「重启中」等待而不是报错。
+  - 新增 `lib/updates.mjs` 的 `createUpdateChannel`、`GET /api/admin/update/status`、`POST /api/admin/update/apply`（仅管理员；只接受比当前新的语义化版本，拒绝降级与非法版本号）。
+  - 新增 `scripts/apply-update-request.sh`（root 执行器，校验请求、调 self-update、回写 `update-status.json`）与 `scripts/install-update-channel.sh`（安装执行器、预建请求/状态文件、装 `intence-update@.service` + `intence-update-request@.path` 并 enable）。
+  - 主机没装通道时按钮不出现，仍可用下面的命令行升级。
+- **概览访客区改成两张卡（1:2）**：左「来源」把来源分类与来源站点上下合并（分隔线区分，不再重复小标题），右「页面浏览量」；窄屏自动单列。来源卡右上新增「清空」，只清本项目访客数据、保留排除 IP 名单（`POST /api/admin/visits/clear`）。
+- **「统计排除 IP」从概览挪到「系统 → 代码统计 → 统计清理」**标签页，卡片补齐内边距；清单没启用该栏的项目仍保留概览卡片。
+- **左侧「当前项目」整块可点回概览**；类型徽章（md / 区块页 / 模板页）放宽内边距、加字重，视觉与左侧标题齐平。
+- 随行带上 v0.6.2 之后未发布的提交：
+  - **CDN 图床上传**（媒体库直传主机 CDN）、**区块页面编辑器**（字段化编辑首页/着陆页区块）、**联盟条款与 CSV/JSON 导入**。
+  - 文章分类与商品分类拆开；联盟分类/标签复用树形编辑器；「分类」菜单改回 Categories。
+  - D1 数据源支持清空 `visits` 表（HouseScenery 定制补丁会合并该方法；令牌只读或没有该表时返回不支持）。
+
 ## v0.6.2 — 2026-12-08（统计排除 bot / 管理员 IP：只算真人浏览）
 
 - **统计排除名单**：登录后台时自动记下客户端 IP 写入排除名单（qingsong 写共享 `store.json` 的 `adminIps`，HouseScenery 写 D1 `admin_ips` 表）；概览新增「统计排除 IP」卡片，仅管理员可手动增删。新增 `/api/admin/admin-ips` 增删查接口。

@@ -36,6 +36,12 @@ const I18N = {
     updateAuto: '自动更新（默认关闭）',
     updateAutoHint: '开启后由主机定时任务检查并升级；需先在主机安装 scripts/self-update.sh 并配置 cron。设置保存在安装目录，升级版本不会丢。',
     updateAutoSaved: '自动更新设置已保存',
+    updateApply: '立即升级', updateApplying: '正在升级…', updateApplyConfirm: '确定升级到 v{version}？升级期间后台会重启几秒，正在编辑的内容请先保存。',
+    updateApplyHint: '由主机 root 通道执行：先备份数据，装完做健康检查，失败自动回滚。',
+    updateChannelMissing: '主机还没装一键升级通道，可用下面的命令手工升级。',
+    updateRestarting: '服务正在重启，等待新版本上线…', updateApplyDone: '已升级到 v{version}',
+    updateApplyFailed: '升级失败：{error}', updateRolledBack: '已回滚到 v{version}', updateRefresh: '刷新页面',
+    updateFromTo: 'v{from} → v{to}', updateWaiting: '已提交升级请求，等待主机执行…', updateUpgradeTitle: '升级',
     visitSearch: '搜索引擎', visitSocial: '社交媒体', visitOther: '其他网站',
     visitNoData: '还没有访客数据，前台页面加载后会自动记录。',
     visitsHint: '数据来自前台页面埋点，只统计站点页面（不含后台）；访客按浏览器本地标识去重，属于近似值。',
@@ -257,6 +263,12 @@ const I18N = {
     updateAuto: 'Automatic updates (off by default)',
     updateAutoHint: 'When enabled, a host cron job checks and upgrades; install scripts/self-update.sh and its cron entry first. Settings live in the install dir and survive upgrades.',
     updateAutoSaved: 'Automatic update setting saved',
+    updateApply: 'Upgrade now', updateApplying: 'Upgrading…', updateApplyConfirm: 'Upgrade to v{version}? The admin restarts for a few seconds — save any edits first.',
+    updateApplyHint: 'Runs through the host root channel: data backed up first, health-checked, auto-rollback on failure.',
+    updateChannelMissing: 'The one-click channel is not installed on the host; use the command below.',
+    updateRestarting: 'Admin is restarting, waiting for the new version…', updateApplyDone: 'Upgraded to v{version}',
+    updateApplyFailed: 'Upgrade failed: {error}', updateRolledBack: 'Rolled back to v{version}', updateRefresh: 'Reload page',
+    updateFromTo: 'v{from} → v{to}', updateWaiting: 'Request queued, waiting for the host…', updateUpgradeTitle: 'Upgrade',
     visitSearch: 'Search engines', visitSocial: 'Social media', visitOther: 'Other sites',
     visitNoData: 'No visits yet — data is recorded when a front-end page loads.',
     visitsHint: 'Collected from front-end pageviews only (the admin panel is excluded). Visitors are deduplicated by a browser-local id, so numbers are approximate.',
@@ -5075,25 +5087,76 @@ function openUpdateModal() {
   document.body.appendChild(overlay);
   const body = overlay.querySelector('[data-ubody]');
   let settings = { autoUpdate: false };
-  api('/api/admin/update/settings').then((s) => {
-    settings = s || { autoUpdate: false };
-    const cb = body.querySelector('[data-auto]');
-    if (cb) cb.checked = Boolean(settings.autoUpdate);
-  }).catch(() => {});
+  let channel = { installed: false, running: false, status: null, request: null, log: '' };
+  let upgrading = false;
+  let pollTimer = null;
+  let pollId = '';
+  let pollStart = 0;
 
-  function close() { overlay.remove(); document.removeEventListener('keydown', onKey); }
+  function stopPoll() { if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; } }
+  function close() { stopPoll(); overlay.remove(); document.removeEventListener('keydown', onKey); }
   function onKey(e) { if (e.key === 'Escape') close(); }
   document.addEventListener('keydown', onKey);
   overlay.querySelector('[data-uclose]').addEventListener('click', close);
   overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
 
+  /** 轮询期间的进度视图：排队 / 执行中 / 服务重启中 / 成功 / 失败 */
+  function showPhase(kind, text, st) {
+    const fromTo = st && (st.from || st.to) ? t('updateFromTo', { from: st.from || '?', to: st.to || '?' }) : '';
+    const log = st?.log ? `<pre class="update-log">${esc(st.log)}</pre>` : '';
+    const spin = kind === 'success' || kind === 'failed' || kind === 'timeout' ? '' : '<span class="update-spin"></span>';
+    const title = kind === 'success'
+      ? t('updateApplyDone', { version: st?.to || updateInfo?.latest || '' })
+      : kind === 'failed' ? t('updateApplyFailed', { error: '' }).replace(/[：:]\s*$/, '') : text;
+    let extra = '';
+    if (kind === 'success') {
+      extra = `<button class="btn-mini primary" data-ureload>${esc(t('updateRefresh'))}</button>`;
+    } else if (kind === 'failed') {
+      extra = `<div class="hint error">${esc(text)}</div>
+        ${st?.from ? `<div class="field-hint">${esc(t('updateRolledBack', { version: st.from }))}</div>` : ''}`;
+    } else {
+      extra = `<div class="hint">${esc(text)}</div>`;
+    }
+    body.innerHTML = `<div class="update-section update-progress">
+      ${fromTo ? `<div class="update-meta"><div><span class="update-k">${esc(t('updateCurrent'))}</span><code>${esc(fromTo)}</code></div></div>` : ''}
+      <div class="update-progress-head">${spin}<strong>${esc(title)}</strong></div>
+      ${extra}${log}
+    </div>`;
+    body.querySelector('[data-ureload]')?.addEventListener('click', () => location.reload());
+  }
+
+  async function pollUpgrade() {
+    pollTimer = null;
+    const elapsed = Date.now() - pollStart;
+    let st = null;
+    try { st = await api('/api/admin/update/status'); } catch { st = null; }
+    if (st) {
+      channel = st;
+      const s = st.status || null;
+      if (s && s.state === 'success' && (!pollId || s.id === pollId)) return showPhase('success', '', s);
+      if (s && s.state === 'failed' && (!pollId || s.id === pollId)) {
+        return showPhase('failed', s.error || 'unknown', s);
+      }
+      if (s && s.state === 'running') showPhase('running', t('updateApplying'), s);
+      // 排队阶段不要回放上一轮的日志，否则看起来像这次已经失败了
+      else showPhase('queued', t('updateWaiting'), null);
+    } else {
+      // 服务正在切版本：接口短暂不可用属预期，继续等
+      showPhase('restarting', t('updateRestarting'));
+    }
+    if (elapsed > 8 * 60 * 1000) return showPhase('timeout', t('updateFail'));
+    pollTimer = setTimeout(pollUpgrade, 2500);
+  }
+
   function draw() {
+    if (upgrading) return;
     const u = updateInfo || {};
     const status = u.error
       ? `<div class="hint error">${esc(t('updateFail'))}：${esc(u.error)}</div>`
       : u.available
         ? `<div class="hint ok">${esc(t('updateAvailable'))} · v${esc(u.latest)}</div>`
         : `<div class="hint">${esc(t('updateUpToDate'))}</div>`;
+    const canApply = Boolean(u.available && channel.installed);
     body.innerHTML = `
       <div class="update-meta">
         <div><span class="update-k">${esc(t('updateCurrent'))}</span><code>v${esc(session?.version || '')}</code></div>
@@ -5101,16 +5164,19 @@ function openUpdateModal() {
         ${u.publishedAt ? `<div><span class="update-k">${esc(t('updatePublished'))}</span><span>${esc(String(u.publishedAt).slice(0, 10))}</span></div>` : ''}
       </div>
       ${status}
+      ${u.available ? `<div class="update-section">
+        <h3>${esc(t('updateUpgradeTitle'))}</h3>
+        ${canApply ? `<div class="update-apply"><button class="btn primary" data-uapply>${esc(t('updateApply'))}</button>
+          <div class="field-hint">${esc(t('updateApplyHint'))}</div></div>` : ''}
+        <div class="field-hint">${esc(canApply ? t('updateCmdHint') : t('updateChannelMissing'))}</div>
+        <div class="slug-row"><input data-ucmd readonly value="${esc(upgradeCommand(u))}" /><button class="btn-mini" data-ucopy>${esc(t('copyUrl'))}</button></div>
+      </div>` : ''}
       <div class="update-section">
         <h3>${esc(t('updateEntry'))}</h3>
         <div class="slug-row"><input data-uentry readonly value="${esc(session?.basePath ? session.basePath + '/' : '/')}" /><button class="btn-mini" data-uentrycopy>${esc(t('copyUrl'))}</button></div>
         <div class="field-hint">${esc(t('updateEntryHint'))}</div>
       </div>
       ${u.error ? '' : `<div class="update-section"><h3>${esc(t('updateNotes'))}</h3>${u.body ? renderMarkdown(u.body) : '<div class="field-hint">—</div>'}</div>`}
-      ${u.available ? `<div class="update-section"><h3>${esc(t('updateCmd'))}</h3>
-        <div class="field-hint">${esc(t('updateCmdHint'))}</div>
-        <div class="slug-row"><input data-ucmd readonly value="${esc(upgradeCommand(u))}" /><button class="btn-mini" data-ucopy>${esc(t('copyUrl'))}</button></div>
-      </div>` : ''}
       <div class="update-section update-auto">
         <div class="art-checks"><label><input type="checkbox" data-auto ${settings.autoUpdate ? 'checked' : ''} /> ${esc(t('updateAuto'))}</label></div>
         <div class="field-hint">${esc(t('updateAutoHint'))}</div>
@@ -5143,10 +5209,53 @@ function openUpdateModal() {
         setSaveState(err.message, 'err');
       }
     });
+    const applyBtn = overlay.querySelector('[data-uapply]');
+    if (applyBtn) applyBtn.addEventListener('click', async () => {
+      const target = String(u.latest || '').trim();
+      if (!target) return;
+      if (!confirm(t('updateApplyConfirm', { version: target }))) return;
+      upgrading = true;
+      applyBtn.disabled = true;
+      pollStart = Date.now();
+      pollId = '';
+      showPhase('queued', t('updateWaiting'));
+      try {
+        const r = await api('/api/admin/update/apply', { method: 'POST', body: JSON.stringify({ target }) });
+        if (r?.error) throw new Error(r.error);
+        pollId = r.id || '';
+        stopPoll();
+        pollTimer = setTimeout(pollUpgrade, 1200);
+      } catch (e) {
+        upgrading = false;
+        draw();
+        showPhase('failed', e.message);
+      }
+    });
   }
+
   draw();
+  Promise.all([
+    api('/api/admin/update/settings').catch(() => ({ autoUpdate: false })),
+    api('/api/admin/update/status').catch(() => null),
+  ]).then(([s, st]) => {
+    if (s) settings = s;
+    if (st) channel = st;
+    // 打开时若上一次升级还在跑（页面刷新过），直接进进度视图继续轮询
+    const stt = channel.status || null;
+    if (channel.running || (channel.queued && stt && stt.state === 'running')) {
+      upgrading = true;
+      pollStart = Date.parse(stt?.startedAt || '') || Date.now();
+      pollId = channel.request?.id || stt?.id || '';
+      showPhase(stt?.state === 'running' ? 'running' : 'queued', t('updateWaiting'), stt);
+      pollTimer = setTimeout(pollUpgrade, 1200);
+    } else {
+      draw();
+    }
+  });
+
   const recheck = overlay.querySelector('[data-urecheck]');
   recheck.addEventListener('click', async () => {
+    if (upgrading) return;
     recheck.disabled = true;
     body.innerHTML = `<div class="empty">${esc(t('updateChecking'))}</div>`;
     await checkUpdates(true);
