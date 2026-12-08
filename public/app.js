@@ -2199,7 +2199,8 @@ async function renderTabs(box, item) {
     try { data = await api(def.api); }
     catch (e) { sub.innerHTML = `<div class="hint error">${esc(e.message)}</div>`; return; }
     if (def.slug === 'deals') return renderDeals(sub, data);
-    if (def.slug === 'categories' || def.slug === 'tags') return renderAffiliateTerms(sub, data, def.slug, def.api);
+    // 联盟类目/标签直接复用原「分类」的树形编辑器，只是数据源换成产品分类/标签（scope=affiliate）
+    if (def.slug === 'categories' || def.slug === 'tags') return renderTaxonomy(sub, data, { tabs: [{ slug: def.slug }] }, def.api);
     if (def.slug === 'affiliate') return renderLinks(sub, data);
     if (def.slug === 'clicks') return renderD1Stats(sub, data, 'clicks');
     if (def.slug === 'products') return renderProducts(sub, data, def.fields);
@@ -3832,8 +3833,9 @@ async function renderBlocks(box, data) {
 
 // ---------------- 分类（一个菜单，类目树 + 标签两个 tab） ----------------
 
-async function renderTaxonomy(box, data, item) {
-  // 「分类」菜单只管文章分类（taxonomy.json#categories）；标签已并入联盟，不在这里显示。
+async function renderTaxonomy(box, data, item, taxApi = '/api/admin/taxonomy') {
+  // 「分类」菜单只管文章分类（taxonomy.json#categories）；联盟的类目/标签复用同一套树形编辑器，
+  // 通过 taxApi 带 ?scope=affiliate 读写产品分类 + 标签，界面与操作完全一致。
   const showTabs = (item?.tabs || []).map((x) => x.slug);
   let seq = 0;
   const blank = (parentId = null) => ({ _id: ++seq, _parentId: parentId, slug: '', name: '', description: '', legacyPath: '', aliases: [], legacyAliases: [] });
@@ -3915,8 +3917,8 @@ async function renderTaxonomy(box, data, item) {
     }
     try {
       setSaveState(t('saving'), '');
-      const res = await api('/api/admin/taxonomy', { method: 'PUT', body: JSON.stringify({ tree: buildTree(), tags }) });
-      const fresh = await api('/api/admin/taxonomy');
+      const res = await api(taxApi, { method: 'PUT', body: JSON.stringify({ tree: buildTree(), tags }) });
+      const fresh = await api(taxApi);
       seq = 0; rows = toRows(fresh.tree); tags = fresh.tags.map((x) => ({ ...x }));
       dirty = false;
       setSaveState(t('catSaved') + ' · ' + res.categories + ' / ' + res.tags, 'ok');
@@ -4154,109 +4156,6 @@ async function renderTaxonomy(box, data, item) {
 }
 
 // ---------------- 联盟类目 / 标签：词条 + 产品分配（参考 susilky 的两栏版式） ----------------
-
-async function renderAffiliateTerms(box, data, section, apiPath) {
-  const isTag = section === 'tags';
-  const taxApi = apiPath || '/api/admin/taxonomy';
-  let terms = (isTag ? (data.tags || []) : (data.tree || [])).map((x) => ({ ...x }));
-  const otherTree = isTag ? (data.tree || []).map((x) => ({ ...x })) : null;
-  let products = [];
-  try { products = (await api('/api/admin/products')).products || []; } catch { /* 没配产品源就只编辑词条 */ }
-  let selected = terms[0]?.slug || '';
-  let query = '';
-  const labelOf = (x) => String(x.name || x.label || x.slug || '');
-  const current = () => terms.find((x) => x.slug === selected);
-  const markDirty = () => { dirty = true; setSaveState(t('unsaved'), 'warn'); const b = document.getElementById('aff-term-save'); if (b) b.disabled = false; };
-
-  function draw() {
-    const shown = query ? terms.filter((x) => hitTerm(x, query)) : terms;
-    const term = current();
-    const assigned = new Set(term?.products || []);
-    const pickProducts = products.filter((p) => !query || String(p.name || p.slug || '').toLowerCase().includes(query.toLowerCase())).slice(0, 400);
-    box.innerHTML = `
-      <div class="hint">${esc(t('affTermHint'))}</div>
-      <div class="toolbar">
-        <input class="search" id="aff-term-search" placeholder="${esc(t('affTermSearch'))}" value="${esc(query)}" />
-        <button class="btn-mini primary" id="aff-term-add">+ ${esc(t('affTermAdd'))}</button>
-        <span class="spacer"></span>
-        <button class="btn primary" id="aff-term-save" disabled>${t('save')}</button>
-      </div>
-      <div class="art-grid">
-        <div class="card" style="padding:8px">${shown.length ? shown.map((x) => `
-          <button class="chip ${x.slug === selected ? 'active' : ''}" data-term="${esc(x.slug)}" style="display:block;width:100%;text-align:left;margin:2px 0">
-            ${esc(labelOf(x))}<span class="row-sub"><code>${esc(x.slug)}</code> · ${(x.products || []).length}</span>
-          </button>`).join('') : `<div class="empty small">${t('noCategoryMatch')}</div>`}</div>
-        <div class="card">
-          ${term ? `<div class="art-fields">
-            <div class="art-field"><label>${t('affTermName')}</label><input data-tf="name" value="${esc(term.name || term.label || '')}" /></div>
-            <div class="art-field"><label>slug</label><input data-tf="slug" value="${esc(term.slug || '')}" /></div>
-            <div class="art-field"><label>${t('description')}</label><textarea data-tf="description" rows="2">${esc(term.description || '')}</textarea></div>
-            <div class="art-field"><label>${t('affTermOrder')}</label><input data-tf="order" type="number" value="${esc(term.order ?? '')}" /></div>
-          </div>
-          <div class="section-title">${t('affTermProducts')} <span class="count">${assigned.size}</span></div>
-          <div style="max-height:360px;overflow:auto">${pickProducts.map((p) => {
-            const slug = String(p.slug || '');
-            return `<label class="aff-term-product"><input type="checkbox" data-tp="${esc(slug)}" ${assigned.has(slug) ? 'checked' : ''} /> ${esc(p.name || slug)} <code>${esc(slug)}</code></label>`;
-          }).join('') || `<div class="empty small">${t('noCategoryMatch')}</div>`}</div>
-          <div class="form-actions"><button class="btn-mini danger" id="aff-term-del">${t('delete')}</button></div>`
-          : `<div class="empty">${t('affTermEmpty')}</div>`}
-        </div>
-      </div>`;
-    const search = box.querySelector('#aff-term-search');
-    search.addEventListener('input', () => {
-      query = search.value; const pos = search.selectionStart; draw();
-      const s2 = box.querySelector('#aff-term-search'); s2.focus(); s2.setSelectionRange(pos, pos);
-    });
-    box.querySelector('#aff-term-add').addEventListener('click', () => {
-      const slug = 'new-term-' + Date.now().toString(36);
-      terms.push(isTag ? { name: 'New tag', slug } : { name: 'New category', slug, order: terms.length + 1, products: [] });
-      selected = slug; markDirty(); draw();
-    });
-    box.querySelector('#aff-term-save').addEventListener('click', persist);
-    box.querySelectorAll('[data-term]').forEach((b) => b.addEventListener('click', () => { selected = b.dataset.term; dirty = false; draw(); }));
-    box.querySelectorAll('[data-tf]').forEach((inp) => inp.addEventListener('input', () => {
-      const t2 = current(); if (!t2) return;
-      const key = inp.dataset.tf;
-      t2[key] = key === 'order' ? Number(inp.value) : inp.value;
-      if (key === 'name') t2.label = inp.value;
-      markDirty();
-    }));
-    box.querySelectorAll('[data-tp]').forEach((inp) => inp.addEventListener('change', () => {
-      const t2 = current(); if (!t2) return;
-      const list = Array.isArray(t2.products) ? t2.products : (t2.products = []);
-      const slug = inp.dataset.tp;
-      if (inp.checked && !list.includes(slug)) list.push(slug);
-      if (!inp.checked) t2.products = list.filter((x) => x !== slug);
-      markDirty();
-    }));
-    const del = box.querySelector('#aff-term-del');
-    if (del) del.addEventListener('click', async () => {
-      if (!confirm(`${t('delete')} ${labelOf(current())}?`)) return;
-      terms = terms.filter((x) => x.slug !== selected);
-      selected = terms[0]?.slug || '';
-      markDirty(); draw();
-    });
-  }
-  function hitTerm(x, q) {
-    return `${labelOf(x)} ${x.slug} ${(x.description || '')}`.toLowerCase().includes(String(q).toLowerCase());
-  }
-  async function persist() {
-    try {
-      setSaveState(t('saving'), '');
-      const res = await api(taxApi, {
-        method: 'PUT',
-        body: JSON.stringify({ tree: isTag ? otherTree : terms, tags: isTag ? terms : (data.tags || []) }),
-      });
-      setSaveState(t('affTermSaved') + ' · ' + res.categories + ' / ' + res.tags, 'ok');
-      dirty = false;
-      const fresh = await api(taxApi);
-      data = fresh;
-      terms = (isTag ? (fresh.tags || []) : (fresh.tree || [])).map((x) => ({ ...x }));
-      draw();
-    } catch (e) { setSaveState(e.message, 'err'); }
-  }
-  draw();
-}
 
 // ---------------- 评论 ----------------
 
