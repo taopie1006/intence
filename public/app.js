@@ -74,7 +74,8 @@ const I18N = {
     // 优惠活动
     dealId: 'ID', dealCampaign: '活动方', dealCoupon: '优惠码', dealStart: '开始日期', dealEnd: '截止日期',
     dealImage: '图片', dealDateHint: '日期格式 2026-11-23，截止可空 = 长期有效',
-    importFile: '导入文件', imported: '导入', dealImportHint: '粘贴 CSV 内容（含表头 id,title,...），按 ID 合并导入，不删已有条目',
+    importFile: '导入文件', imported: '导入', dealImportHint: '粘贴 CSV 或 JSON（id / title / link 必填），按 ID 合并、不删已有条目；写的是生成 JSON，源 CSV 也要同步改',
+    prodImportHint: '粘贴 CSV（含 slug 列）或 JSON 数组，按 slug 合并、不删已有产品',
     dealsReadOnlyHint: '只读：优惠数据由 CSV 生成，后台不做逐条编辑',
     csvEmpty: 'CSV 是空的',
     // 工具目录（tools.ts）
@@ -114,6 +115,7 @@ const I18N = {
     footColumnTitle: '栏目名称', footAdd: '加一栏', footSocialAdd: '加社交按钮', footSaved: '已写回 site.ts · FOOTER_COLUMNS / SOCIALS',
     blockSaved: '已写回 promos.ts', blockAdd: '加一个区块', blockEmpty: '这个区块还没有内容',
     blocksScopeHint: '这里只放全站公共区块（侧栏推广、促销横幅等）；单页文案请到「页面」里改。',
+    blockPageBadge: '区块页', blockPageHint: '直接编辑这个页面的 JSON 数据，保存即写主机仓库；前台需提交后重新构建。',
     // 页面
     newPage: '新建页面', pageTemplate: '模板', pageCrumb: '面包屑', pageLead: '导语',
     pagePath: '自定义路径', pageComponent: '组件', pageSaved: '已保存页面，前台 pnpm dev 即时生效',
@@ -162,6 +164,9 @@ const I18N = {
     productPrice: '价格', productAffUrl: '联盟链接', productImage: '图片', productSummary: '简介',
     productCampaign: '计划', productFile: '来源文件', addProduct: '新增产品',
     productHint: '只编辑常用字段；图库、详情、规格等其他字段原样保留',
+    affTermHint: '类目 / 标签词条与产品分配，保存后写回站点 taxonomy.json（与文章分类共用）。',
+    affTermSearch: '筛选词条或产品', affTermAdd: '新增词条', affTermName: '名称', affTermOrder: '排序',
+    affTermProducts: '分配产品', affTermEmpty: '还没有词条，点「新增词条」开始', affTermSaved: '词条已保存',
     productSaved: '已写回产品文件', emptyProductSlug: '产品 slug 不能为空',
     // 跳转
     from: '来源路径', to: '目标', code: '状态码', hits: '命中',
@@ -284,7 +289,8 @@ const I18N = {
     importMdFail: 'Failed to parse md: ', importMdConfirm: 'Unsaved changes will be overwritten by the import. Continue?',
     dealId: 'ID', dealCampaign: 'Campaign', dealCoupon: 'Coupon', dealStart: 'Start date', dealEnd: 'End date',
     dealImage: 'Image', dealDateHint: 'Date format 2026-11-23; empty end date = never expires',
-    importFile: 'Import file', imported: 'Import', dealImportHint: 'Paste CSV content (with header id,title,...); merges by ID, existing rows are kept',
+    importFile: 'Import file', imported: 'Import', dealImportHint: 'Paste CSV or JSON (id / title / link required); merges by ID. Writes generated JSON — update the source CSV too',
+    prodImportHint: 'Paste CSV (with slug column) or JSON array; merges by slug, existing products are kept',
     dealsReadOnlyHint: 'Read-only: deals are generated from CSV; edit the source instead',
     csvEmpty: 'CSV is empty',
     toolName: 'Name', toolTagline: 'Tagline', toolPrice: 'From price', toolFree: 'Free tier',
@@ -323,6 +329,7 @@ const I18N = {
     footColumnTitle: 'Column title', footAdd: 'Add column', footSocialAdd: 'Add social button', footSaved: 'Written back to site.ts · FOOTER_COLUMNS / SOCIALS',
     blockSaved: 'Written back to promos.ts', blockAdd: 'Add block', blockEmpty: 'This block is empty',
     blocksScopeHint: 'Only site-wide blocks live here (sidebar promo, deals banner…). Per-page copy belongs in Pages.',
+    blockPageBadge: 'Block page', blockPageHint: 'Edit this page data as JSON; saving writes the host repo. Rebuild the front-end to publish.',
     // Pages
     newPage: 'New page', pageTemplate: 'Template', pageCrumb: 'Breadcrumb', pageLead: 'Lead',
     pagePath: 'Custom path', pageComponent: 'Component', pageSaved: 'Page saved; front-end updates instantly',
@@ -367,6 +374,9 @@ const I18N = {
     productPrice: 'Price', productAffUrl: 'Affiliate URL', productImage: 'Image', productSummary: 'Summary',
     productCampaign: 'Campaign', productFile: 'Source file', addProduct: 'New product',
     productHint: 'Only common fields are editable; galleries, details, specs and other fields stay as they are',
+    affTermHint: 'Category / tag terms and product assignments; saved back to taxonomy.json (shared with article terms).',
+    affTermSearch: 'Filter terms or products', affTermAdd: 'Add term', affTermName: 'Name', affTermOrder: 'Order',
+    affTermProducts: 'Assigned products', affTermEmpty: 'No terms yet; click Add term to start', affTermSaved: 'Terms saved',
     productSaved: 'Written back to product files', emptyProductSlug: 'Product slug is required',
     from: 'From path', to: 'To', code: 'Code', hits: 'Hits',
     addRedirect: 'Add redirect',
@@ -538,6 +548,12 @@ function t(key, vars) {
   if (vars) for (const [k, v] of Object.entries(vars)) text = text.replaceAll(`{${k}}`, String(v));
   return text;
 }
+/** 后台列表里的标题跳转到前台对应页面 */
+function adminFrontHref(path) {
+  const base = currentProjectInfo?.siteUrl || location.origin;
+  try { return new URL(path || '/', base).href; } catch { return path || '/'; }
+}
+
 function pick(obj, enKey, zhKey) { return lang === 'en' ? (obj[enKey] || obj[zhKey]) : obj[zhKey]; }
 function kindLabel(kind) {
   const map = lang === 'en'
@@ -1546,7 +1562,8 @@ function artSlugFromTitle(title) {
 
 function artCompress(file) {
   return new Promise((resolve, reject) => {
-    if (file.type === 'image/gif' || file.type === 'image/svg+xml') {
+    // favicon / logo 要保持原文件名与格式，不能被浏览器重编码成 webp
+    if (file.type === 'image/gif' || file.type === 'image/svg+xml' || /favicon|logo/i.test(file.name || '')) {
       const fr = new FileReader();
       fr.onload = () => resolve(String(fr.result || ''));
       fr.onerror = reject;
@@ -2182,6 +2199,7 @@ async function renderTabs(box, item) {
     try { data = await api(def.api); }
     catch (e) { sub.innerHTML = `<div class="hint error">${esc(e.message)}</div>`; return; }
     if (def.slug === 'deals') return renderDeals(sub, data);
+    if (def.slug === 'categories' || def.slug === 'tags') return renderAffiliateTerms(sub, data, def.slug);
     if (def.slug === 'affiliate') return renderLinks(sub, data);
     if (def.slug === 'clicks') return renderD1Stats(sub, data, 'clicks');
     if (def.slug === 'products') return renderProducts(sub, data, def.fields);
@@ -2403,22 +2421,22 @@ async function renderDeals(box, data) {
     box.innerHTML = `
       <div class="toolbar">
         <input class="search" id="deal-search" placeholder="${t('search')}" value="${esc(query)}" />
-        ${readOnly ? '' : `
-        <button class="btn-mini primary" id="deal-add">+ ${t('dealNew')}</button>
         <button class="btn-mini" id="deal-import">${t('import')}</button>
         <button class="btn-mini" id="deal-import-file">${t('importFile')}</button>
-        <input type="file" id="deal-csv-file" accept=".csv,.txt" style="display:none" />
+        <input type="file" id="deal-file" accept=".csv,.txt,.json" style="display:none" />
+        ${readOnly ? '' : `
+        <button class="btn-mini primary" id="deal-add">+ ${t('dealNew')}</button>
         <button class="btn primary" id="deal-save" ${dirty ? '' : 'disabled'}>${t('saveAll')}</button>`}
         <span class="count">${shown.length} / ${rows.length}</span>
       </div>
-      <div class="hint">${readOnly ? t('dealsReadOnlyHint') : `${t('dealDateHint')} · ${t('dealImportHint')}`}</div>
+      <div class="hint">${readOnly ? t('dealsReadOnlyHint') : t('dealDateHint')} · ${t('dealImportHint')}</div>
       <div class="card"><table class="data-table"><thead><tr>
         <th>${t('title')}</th><th>${t('dealCampaign')}</th><th>${t('dealCoupon')}</th>
         <th>${t('dealTime')}</th><th>${t('actions')}</th>
       </tr></thead><tbody>${info.slice.map((r) => {
         const i = rows.indexOf(r);
         return `<tr data-idx="${i}">
-          <td><span class="row-name">${esc(r.title || '—')}</span><span class="row-sub">${esc(r.id)}</span></td>
+          <td><a class="row-link" href="${esc(adminFrontHref(r.campaign ? `/deals?campaign=${encodeURIComponent(String(r.campaign).toLowerCase().replace(/[^a-z0-9]+/g, '-'))}` : '/deals'))}" target="_blank" rel="noopener" title="${esc(t('openFrontend'))}">${esc(r.title || '—')}</a><span class="row-sub">${esc(r.id)}</span></td>
           <td>${esc(r.campaign || '—')}</td>
           <td>${r.coupon ? `<code>${esc(r.coupon)}</code>` : '<span class="muted-dash">—</span>'}</td>
           <td class="nowrap sub">${esc(r.startDate || '')}${r.endDate ? ' → ' + esc(r.endDate) : ''}</td>
@@ -2437,20 +2455,20 @@ async function renderDeals(box, data) {
       const s2 = document.getElementById('deal-search');
       s2.focus(); s2.setSelectionRange(pos, pos);
     });
-    if (!readOnly) {
-    document.getElementById('deal-add').addEventListener('click', () => {
-      editing = { row: { id: '', title: '', content: '', campaign: '', coupon: '', href: '', startDate: '', endDate: '', image: '' }, isNew: true, index: -1 };
-      drawEditor();
-    });
     document.getElementById('deal-import').addEventListener('click', () => {
       const text = prompt(t('dealImportHint'));
       if (text) importText(text);
     });
-    document.getElementById('deal-import-file').addEventListener('click', () => document.getElementById('deal-csv-file').click());
-    document.getElementById('deal-csv-file').addEventListener('change', async (e) => {
+    document.getElementById('deal-import-file').addEventListener('click', () => document.getElementById('deal-file').click());
+    document.getElementById('deal-file').addEventListener('change', async (e) => {
       const f = e.target.files?.[0];
       e.target.value = '';
       if (f) importText(await f.text());
+    });
+    if (!readOnly) {
+    document.getElementById('deal-add').addEventListener('click', () => {
+      editing = { row: { id: '', title: '', content: '', campaign: '', coupon: '', href: '', startDate: '', endDate: '', image: '' }, isNew: true, index: -1 };
+      drawEditor();
     });
     document.getElementById('deal-save').addEventListener('click', persist);
     box.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => {
@@ -2772,6 +2790,7 @@ function pageMakeMd(data, body) {
 async function renderPages(box, data) {
   let pages = data.pages || [];
   const templatePages = Array.isArray(data.templatePages) ? data.templatePages : [];
+  let blockPages = Array.isArray(data.blockPages) ? data.blockPages.map((p) => ({ ...p })) : [];
   let query = '';
   let current = null;
   let mode = 'preview';
@@ -2787,12 +2806,13 @@ async function renderPages(box, data) {
   function drawList() {
     const shown = query ? pages.filter((p) => hit(`${p.slug} ${p.title} ${p.template || ''}`, query)) : pages;
     const tplShown = templatePages.filter((p) => hit(`${p.title} ${p.titleEn || ''} ${p.path}`, query));
+    const blockShown = blockPages.filter((p) => hit(`${p.title} ${p.id} ${p.path}`, query));
     const info = paginate('pages', shown);
     box.innerHTML = `
       <div class="toolbar">
         <input class="search" id="page-search" placeholder="${t('filterTitleSlug')}" value="${esc(query)}" />
         <button class="btn-mini primary" id="page-new">+ ${t('newPage')}</button>
-        <span class="count">${shown.length + tplShown.length} / ${pages.length + templatePages.length}</span>
+        <span class="count">${shown.length + tplShown.length + blockShown.length} / ${pages.length + templatePages.length + blockPages.length}</span>
       </div>
       <div class="card"><table class="data-table"><thead><tr>
         <th class="col-title">${t('articleTitle')}</th><th>slug</th><th>${t('pageTemplate')}</th><th>${t('actions')}</th>
@@ -2801,6 +2821,11 @@ async function renderPages(box, data) {
         <td><code>${esc(p.slug)}</code></td><td>${esc(p.template || '—')}</td>
         <td class="nowrap actions"><button class="btn-mini" data-act="edit">${t('edit')}</button><button class="btn-mini danger" data-act="del">${t('delete')}</button></td>
       </tr>`).join('')}</tbody>
+      ${blockShown.length ? `<tbody>${blockShown.map((p) => `<tr data-block="${esc(p.id)}">
+        <td class="col-title"><a class="row-name" href="${esc(frontHref(p.path))}" target="_blank" rel="noopener" title="${esc(t('openFrontend'))}">${esc(p.title)}</a><span class="badge">${esc(t('blockPageBadge'))}</span>${p.error ? `<span class="badge">${esc(p.error)}</span>` : ''}</td>
+        <td><code>${esc(p.id)}</code></td><td>${esc(p.path || '—')}</td>
+        <td class="nowrap actions"><button class="btn-mini" data-block-act="edit" ${p.error ? 'disabled' : ''}>${t('edit')}</button></td>
+      </tr>`).join('')}</tbody>` : ''}
       ${tplShown.length ? `<tbody>${tplShown.map((p) => `<tr data-tpl="${esc(p.id)}">
         <td class="col-title"><a class="row-name" href="${esc(frontHref(p.path))}" target="_blank" rel="noopener" title="${esc(t('openFrontend'))}">${esc(tplTitle(p))}</a><span class="badge">${t('tplPageBadge')}</span></td>
         <td><code>${esc(p.path)}</code></td>
@@ -2832,6 +2857,42 @@ async function renderPages(box, data) {
       dirty = false;
       openTemplateEditor(b.closest('tr').dataset.tpl);
     }));
+    box.querySelectorAll('[data-block-act]').forEach((b) => b.addEventListener('click', () => {
+      if (dirty && !confirm(t('discardLeave'))) return;
+      dirty = false;
+      openBlockEditor(b.closest('tr').dataset.block);
+    }));
+  }
+
+  function openBlockEditor(id) {
+    const page = blockPages.find((x) => x.id === id);
+    if (!page) return;
+    let text = JSON.stringify(page.values, null, 2);
+    box.innerHTML = `
+      <div class="detail-head">
+        <button class="btn-mini" id="blockpage-back">← ${t('backList')}</button>
+        <h2>${esc(page.title)}</h2><span class="badge">${esc(page.path)}</span>
+        <span class="spacer"></span>
+        <button class="btn primary" id="blockpage-save">${t('save')}</button>
+      </div>
+      <div class="card">
+        <div class="hint">${esc(t('blockPageHint'))} <code>${esc(page.file)}</code></div>
+        <textarea id="blockpage-json" rows="28" spellcheck="false" style="width:100%;font-family:ui-monospace,monospace;font-size:13px">${esc(text)}</textarea>
+      </div>`;
+    box.querySelector('#blockpage-back').addEventListener('click', drawList);
+    box.querySelector('#blockpage-save').addEventListener('click', async () => {
+      const ta = box.querySelector('#blockpage-json');
+      let values;
+      try { values = JSON.parse(ta.value); }
+      catch (e) { setSaveState('JSON 解析失败：' + e.message, 'err'); return; }
+      try {
+        setSaveState(t('saving'), '');
+        await api('/api/admin/pages/block', { method: 'PUT', body: JSON.stringify({ id, values }) });
+        const fresh = await api('/api/admin/pages');
+        blockPages = (fresh.blockPages || []).map((p) => ({ ...p }));
+        setSaveState(t('saved'), 'ok'); drawList();
+      } catch (e) { setSaveState(e.message, 'err'); }
+    });
   }
 
   async function openEditor(slug) {
@@ -3980,6 +4041,110 @@ async function renderTaxonomy(box, data) {
   draw();
 }
 
+// ---------------- 联盟类目 / 标签：词条 + 产品分配（参考 susilky 的两栏版式） ----------------
+
+async function renderAffiliateTerms(box, data, section) {
+  const isTag = section === 'tags';
+  let terms = (isTag ? (data.tags || []) : (data.tree || [])).map((x) => ({ ...x }));
+  const otherTree = isTag ? (data.tree || []).map((x) => ({ ...x })) : null;
+  let products = [];
+  try { products = (await api('/api/admin/products')).products || []; } catch { /* 没配产品源就只编辑词条 */ }
+  let selected = terms[0]?.slug || '';
+  let query = '';
+  const labelOf = (x) => String(x.name || x.label || x.slug || '');
+  const current = () => terms.find((x) => x.slug === selected);
+  const markDirty = () => { dirty = true; setSaveState(t('unsaved'), 'warn'); const b = document.getElementById('aff-term-save'); if (b) b.disabled = false; };
+
+  function draw() {
+    const shown = query ? terms.filter((x) => hitTerm(x, query)) : terms;
+    const term = current();
+    const assigned = new Set(term?.products || []);
+    const pickProducts = products.filter((p) => !query || String(p.name || p.slug || '').toLowerCase().includes(query.toLowerCase())).slice(0, 400);
+    box.innerHTML = `
+      <div class="hint">${esc(t('affTermHint'))}</div>
+      <div class="toolbar">
+        <input class="search" id="aff-term-search" placeholder="${esc(t('affTermSearch'))}" value="${esc(query)}" />
+        <button class="btn-mini primary" id="aff-term-add">+ ${esc(t('affTermAdd'))}</button>
+        <span class="spacer"></span>
+        <button class="btn primary" id="aff-term-save" disabled>${t('save')}</button>
+      </div>
+      <div class="art-grid">
+        <div class="card" style="padding:8px">${shown.length ? shown.map((x) => `
+          <button class="chip ${x.slug === selected ? 'active' : ''}" data-term="${esc(x.slug)}" style="display:block;width:100%;text-align:left;margin:2px 0">
+            ${esc(labelOf(x))}<span class="row-sub"><code>${esc(x.slug)}</code> · ${(x.products || []).length}</span>
+          </button>`).join('') : `<div class="empty small">${t('noCategoryMatch')}</div>`}</div>
+        <div class="card">
+          ${term ? `<div class="art-fields">
+            <div class="art-field"><label>${t('affTermName')}</label><input data-tf="name" value="${esc(term.name || term.label || '')}" /></div>
+            <div class="art-field"><label>slug</label><input data-tf="slug" value="${esc(term.slug || '')}" /></div>
+            <div class="art-field"><label>${t('description')}</label><textarea data-tf="description" rows="2">${esc(term.description || '')}</textarea></div>
+            <div class="art-field"><label>${t('affTermOrder')}</label><input data-tf="order" type="number" value="${esc(term.order ?? '')}" /></div>
+          </div>
+          <div class="section-title">${t('affTermProducts')} <span class="count">${assigned.size}</span></div>
+          <div style="max-height:360px;overflow:auto">${pickProducts.map((p) => {
+            const slug = String(p.slug || '');
+            return `<label class="aff-term-product"><input type="checkbox" data-tp="${esc(slug)}" ${assigned.has(slug) ? 'checked' : ''} /> ${esc(p.name || slug)} <code>${esc(slug)}</code></label>`;
+          }).join('') || `<div class="empty small">${t('noCategoryMatch')}</div>`}</div>
+          <div class="form-actions"><button class="btn-mini danger" id="aff-term-del">${t('delete')}</button></div>`
+          : `<div class="empty">${t('affTermEmpty')}</div>`}
+        </div>
+      </div>`;
+    const search = box.querySelector('#aff-term-search');
+    search.addEventListener('input', () => {
+      query = search.value; const pos = search.selectionStart; draw();
+      const s2 = box.querySelector('#aff-term-search'); s2.focus(); s2.setSelectionRange(pos, pos);
+    });
+    box.querySelector('#aff-term-add').addEventListener('click', () => {
+      const slug = 'new-term-' + Date.now().toString(36);
+      terms.push(isTag ? { name: 'New tag', slug } : { name: 'New category', slug, order: terms.length + 1, products: [] });
+      selected = slug; markDirty(); draw();
+    });
+    box.querySelector('#aff-term-save').addEventListener('click', persist);
+    box.querySelectorAll('[data-term]').forEach((b) => b.addEventListener('click', () => { selected = b.dataset.term; dirty = false; draw(); }));
+    box.querySelectorAll('[data-tf]').forEach((inp) => inp.addEventListener('input', () => {
+      const t2 = current(); if (!t2) return;
+      const key = inp.dataset.tf;
+      t2[key] = key === 'order' ? Number(inp.value) : inp.value;
+      if (key === 'name') t2.label = inp.value;
+      markDirty();
+    }));
+    box.querySelectorAll('[data-tp]').forEach((inp) => inp.addEventListener('change', () => {
+      const t2 = current(); if (!t2) return;
+      const list = Array.isArray(t2.products) ? t2.products : (t2.products = []);
+      const slug = inp.dataset.tp;
+      if (inp.checked && !list.includes(slug)) list.push(slug);
+      if (!inp.checked) t2.products = list.filter((x) => x !== slug);
+      markDirty();
+    }));
+    const del = box.querySelector('#aff-term-del');
+    if (del) del.addEventListener('click', async () => {
+      if (!confirm(`${t('delete')} ${labelOf(current())}?`)) return;
+      terms = terms.filter((x) => x.slug !== selected);
+      selected = terms[0]?.slug || '';
+      markDirty(); draw();
+    });
+  }
+  function hitTerm(x, q) {
+    return `${labelOf(x)} ${x.slug} ${(x.description || '')}`.toLowerCase().includes(String(q).toLowerCase());
+  }
+  async function persist() {
+    try {
+      setSaveState(t('saving'), '');
+      const res = await api('/api/admin/taxonomy', {
+        method: 'PUT',
+        body: JSON.stringify({ tree: isTag ? otherTree : terms, tags: isTag ? terms : (data.tags || []) }),
+      });
+      setSaveState(t('affTermSaved') + ' · ' + res.categories + ' / ' + res.tags, 'ok');
+      dirty = false;
+      const fresh = await api('/api/admin/taxonomy');
+      data = fresh;
+      terms = (isTag ? (fresh.tags || []) : (fresh.tree || [])).map((x) => ({ ...x }));
+      draw();
+    } catch (e) { setSaveState(e.message, 'err'); }
+  }
+  draw();
+}
+
 // ---------------- 评论 ----------------
 
 async function renderComments(box, data) {
@@ -4118,17 +4283,20 @@ async function renderProducts(box, data, fieldDefs) {
     box.innerHTML = `
       <div class="toolbar">
         <input class="search" id="prod-search" placeholder="${t('search')}" value="${esc(query)}" />
+        <button class="btn-mini" id="prod-import">${t('import')}</button>
+        <button class="btn-mini" id="prod-import-file">${t('importFile')}</button>
+        <input type="file" id="prod-file" accept=".csv,.txt,.json" style="display:none" />
         <button class="btn-mini primary" id="prod-add">+ ${t('addProduct')}</button>
         <button class="btn primary" id="prod-save" ${dirty ? '' : 'disabled'}>${t('saveAll')}</button>
         <span class="count">${shown.length} / ${rows.length}</span>
       </div>
-      <div class="hint">${t('productHint')}</div>
+      <div class="hint">${t('productHint')} · ${t('prodImportHint')}</div>
       <div class="card"><table class="data-table"><thead><tr>
         <th>${esc(productLabel(nameKey))}</th><th>slug</th><th>${t('productPrice')}</th><th>${t('productFile')}</th><th>${t('actions')}</th>
       </tr></thead><tbody>${info.slice.map((r) => {
         const idx = rows.indexOf(r);
         return `<tr data-idx="${idx}">
-          <td><span class="row-name">${esc(r[nameKey] || r.slug || '—')}</span>
+          <td><a class="row-link" href="${esc(adminFrontHref(`/products/${encodeURIComponent(String(r[slugKey] || ''))}`))}" target="_blank" rel="noopener" title="${esc(t('openFrontend'))}">${esc(r[nameKey] || r.slug || '—')}</a>
             <span class="row-sub">${esc(r.brand || r.platform || '')}</span></td>
           <td><code>${esc(r[slugKey] || '')}</code></td>
           <td>${esc(r.price || r.startPrice || '')}</td>
@@ -4141,6 +4309,16 @@ async function renderProducts(box, data, fieldDefs) {
     bindPager(box, 'products', drawList);
     const search = box.querySelector('#prod-search');
     search.addEventListener('input', () => { query = search.value; pageState.products = 1; const pos = search.selectionStart; drawList(); const s2 = box.querySelector('#prod-search'); s2.focus(); s2.setSelectionRange(pos, pos); });
+    box.querySelector('#prod-import').addEventListener('click', () => {
+      const text = prompt(t('prodImportHint'));
+      if (text) importProducts(text);
+    });
+    box.querySelector('#prod-import-file').addEventListener('click', () => box.querySelector('#prod-file').click());
+    box.querySelector('#prod-file').addEventListener('change', async (e) => {
+      const f = e.target.files?.[0];
+      e.target.value = '';
+      if (f) importProducts(await f.text());
+    });
     box.querySelector('#prod-add').addEventListener('click', () => {
       const row = {};
       for (const f of defs) row[f.key] = ['categories', 'legacySlugs', 'features', 'gallery', 'images', 'pros', 'cons', 'specs'].includes(f.key) ? [] : '';
@@ -4155,6 +4333,17 @@ async function renderProducts(box, data, fieldDefs) {
     box.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => {
       rows.splice(Number(b.dataset.del), 1); markDirty(); drawList();
     }));
+  }
+
+  async function importProducts(text) {
+    if (!text.trim()) return;
+    try {
+      const r = await api('/api/admin/products/import', { method: 'POST', body: JSON.stringify({ text }) });
+      rows = (await api('/api/admin/products')).products.map((x) => ({ ...x }));
+      dirty = false;
+      setSaveState(`${t('imported')} ${r.imported} · +${r.added} / ~${r.updated} · ${r.total}`, 'ok');
+      drawList();
+    } catch (e) { setSaveState(e.message, 'err'); }
   }
 
   function drawEditor() {

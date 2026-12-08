@@ -277,6 +277,10 @@ td { color: var(--muted-2); }
 .data-table code { overflow-wrap: anywhere; }
 .row-link { color: var(--link); text-decoration: none; }
 .row-link:hover { text-decoration: underline; }
+.aff-term-product { display: block; padding: 5px 4px; border-bottom: 1px solid var(--border-soft); font-size: 13px; cursor: pointer; }
+.aff-term-product:last-child { border-bottom: 0; }
+.aff-term-product input { margin-right: 6px; }
+.aff-term-product code { margin-left: 6px; color: var(--text-muted); font-size: 11px; }
 .data-table .actions .row-link { margin: 0 6px; }
 /* ===== 模板页字段编辑（首页 / 简介 / FAQ 这类版式在模板里的页面） ===== */
 .tpl-list { padding: 16px 18px; margin-bottom: 16px; }

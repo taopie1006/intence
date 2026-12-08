@@ -539,6 +539,23 @@ function taxonomyFor(projectId) {
   return taxonomyStores.get(p.id);
 }
 
+/** 区块页面：由 JSON 分节驱动的页面（首页 / About / Picks by Room 等），配置在项目的 blockPages */
+function blockPagesFor(projectId) {
+  const p = registry.projects.find((x) => x.id === projectId) || registry.projects[0];
+  return (Array.isArray(p?.blockPages) ? p.blockPages : [])
+    .filter((x) => x && x.id && x.file)
+    .map((x) => ({
+      id: String(x.id), title: String(x.title || x.id), path: String(x.path || '/'),
+      file: path.isAbsolute(x.file) ? x.file : path.resolve(__dirname, x.file),
+      section: x.section ? String(x.section) : '',
+    }));
+}
+
+function readBlockPage(def) {
+  const data = JSON.parse(fs.readFileSync(def.file, 'utf8'));
+  return def.section ? data[def.section] : data;
+}
+
 /** projectId -> 页面实例（src/content/pages/*.md，本地模式） */
 const pageStores = new Map();
 function pagesFor(projectId) {
@@ -1259,7 +1276,7 @@ async function handleApi(req, res, url) {
       }
       if (req.method === 'POST' && sub === 'media/upload') {
         const body = await readBody(req);
-        return json(res, { ok: true, ...writeImages(p, body.images) });
+        return json(res, { ok: true, ...(await writeImages(p, body.images)) });
       }
       if (req.method === 'DELETE' && sub === 'media') {
         const body = await readBody(req);
@@ -1316,7 +1333,7 @@ async function handleApi(req, res, url) {
         if (sub === 'articles/upload-local') {
           const p = registry.projects.find((x) => x.id === currentProject(url));
           try {
-            const r = writeImages(p, body.images);
+            const r = await writeImages(p, body.images);
             return json(res, { ok: true, ...r, local: true });
           } catch (e) { return json(res, { error: e.message }, 400); }
         }
@@ -1355,9 +1372,13 @@ async function handleApi(req, res, url) {
       }
       const readOnlyError = () => json(res, { error: '该项目优惠数据是 CSV 生成的品牌文件（dealsDir），后台只读' }, 403);
       if (req.method === 'POST' && sub === 'deals/import') {
-        if (deals.describe().readOnly) return readOnlyError();
         const body = await readBody(req);
-        return json(res, { ok: true, ...deals.importText(String(body.text || '')) });
+        const rev = revisionsFor(currentProject(url));
+        // 品牌 JSON 是只读生成物，但后台「导入」是显式的批量写：先留快照再合并。
+        const r = deals.importText(String(body.text || ''), null, {
+          allowReadOnly: true, snapshot: (...args) => rev.snapshot(...args),
+        });
+        return json(res, { ok: true, ...r });
       }
       if (req.method === 'PUT' && sub === 'deals') {
         if (deals.describe().readOnly) return readOnlyError();
@@ -1398,7 +1419,30 @@ async function handleApi(req, res, url) {
           const found = pages.read(slug);
           return found ? json(res, { slug, ...found }) : json(res, { error: '页面不存在' }, 404);
         }
-        return json(res, { pages: pages ? pages.list() : [], templatePages: sys ? sys.list() : [] });
+        const blockPages = blockPagesFor(pid).map((def) => {
+          try { return { id: def.id, title: def.title, path: def.path, file: def.file, values: readBlockPage(def) }; }
+          catch (e) { return { id: def.id, title: def.title, path: def.path, file: def.file, error: e.message }; }
+        });
+        return json(res, { pages: pages ? pages.list() : [], templatePages: sys ? sys.list() : [], blockPages });
+      }
+      // 区块页面：按配置白名单写 site.json / about.json / picks-by-room.json 的分节
+      if (req.method === 'PUT' && sub === 'pages/block') {
+        const body = await readBody(req);
+        const def = blockPagesFor(pid).find((x) => x.id === String(body?.id || ''));
+        if (!def) return json(res, { error: `清单里没有区块页面 ${body?.id || '(空)'}` }, 400);
+        const before = JSON.parse(fs.readFileSync(def.file, 'utf8'));
+        const values = body.values;
+        if (values === undefined || (def.section ? typeof values !== 'object' : typeof values !== 'object' && !Array.isArray(values))) {
+          return json(res, { error: 'values 必须是对象或数组' }, 400);
+        }
+        revisionsFor(pid).snapshot('pages', 'block-' + def.id, JSON.stringify(def.section ? before[def.section] : before, null, 2), 'json');
+        const next = def.section ? { ...before, [def.section]: values } : values;
+        const tmp = `${def.file}.intence-${process.pid}.tmp`;
+        try {
+          fs.writeFileSync(tmp, JSON.stringify(next, null, 2) + '\n', 'utf8');
+          fs.renameSync(tmp, def.file);
+        } finally { try { fs.unlinkSync(tmp); } catch { /* 已 rename */ } }
+        return json(res, { ok: true, id: def.id, file: def.file });
       }
       // 模板页（首页 / 简介 / 常见问题）：字段化编辑 data/systemPages.json
       if (req.method === 'PUT' && sub === 'pages/template') {
@@ -1515,11 +1559,17 @@ async function handleApi(req, res, url) {
   }
 
   // ---- 联盟产品：读 productsFile（TS 数组）或 products/*.json（按来源文件分组写回） ----
-  if (sub === 'products') {
+  if (sub === 'products' || sub === 'products/import') {
     const products = productsFor(currentProject(url));
     if (!products) return json(res, { error: '该项目未配置 dataFiles.products / productsFile / productsDir，不能管理联盟产品' }, 400);
     try {
       if (req.method === 'GET') return json(res, products.read());
+      if (req.method === 'POST' && sub === 'products/import') {
+        const body = await readBody(req);
+        const rev = revisionsFor(currentProject(url));
+        const r = products.importText(String(body.text || ''), { snapshot: (...args) => rev.snapshot(...args) });
+        return json(res, { ok: true, ...r });
+      }
       if (req.method === 'PUT') {
         const body = await readBody(req);
         const rev = revisionsFor(currentProject(url));
