@@ -23,6 +23,10 @@ const I18N = {
     visitDetailPartial: '明细从按天统计上线后开始记录，较早浏览只有总量。',
     visitAdminIps: '统计排除 IP', visitAdminIpsHint: '后台登录过的 IP 自动排除；云端抓取器可手填网段（如 43.172.0.0/16）。同一 NAT 下的真人访问也会被一并排除，误伤时移除即可。',
     visitAdminIpsAdd: '添加 IP / 网段', visitAdminIpsEmpty: '还没有排除规则。', visitAdminIpsRemove: '移除',
+    visitSourcesTitle: '来源', visitClear: '清空访问数据', visitClearShort: '清空',
+    visitClearConfirm: '清空本项目的全部访客统计（访客数、浏览量、来源站点、页面浏览量）？排除 IP 名单会保留，操作不可撤销。',
+    visitClearDone: '已清空：{visitors} 位访客 · {views} 次浏览',
+    visitClearHint: '清空后前台继续从 0 累计；只影响当前项目，排除 IP 名单保留。',
     updateCheck: '检查更新', updateAvailable: '发现新版本', updateUpToDate: '已是最新版本',
     updateCurrent: '当前版本', updateLatest: '最新版本', updatePublished: '发布时间', updateNotes: '更新说明',
     updateView: '查看更新', updateForce: '重新检查', updateChecking: '正在检查…', updateFail: '检查失败',
@@ -240,6 +244,10 @@ const I18N = {
     visitDetailPartial: 'Per-day details start from this update; older views only have totals.',
     visitAdminIps: 'Excluded IPs', visitAdminIpsHint: 'IPs used to sign in are excluded automatically; add a CIDR range (e.g. 43.172.0.0/16) to block cloud crawlers. Real visitors behind the same NAT are excluded too — remove a rule if that is wrong.',
     visitAdminIpsAdd: 'Add IP / range', visitAdminIpsEmpty: 'No exclusion rules yet.', visitAdminIpsRemove: 'Remove',
+    visitSourcesTitle: 'Sources', visitClear: 'Clear visit stats', visitClearShort: 'Clear',
+    visitClearConfirm: 'Clear all visitor stats of this project (visitors, pageviews, referring sites, page views)? The excluded IP list is kept. This cannot be undone.',
+    visitClearDone: 'Cleared: {visitors} visitors · {views} pageviews',
+    visitClearHint: 'Counting restarts from zero; only this project is affected and the excluded IP list is kept.',
     updateCheck: 'Check for updates', updateAvailable: 'Update available', updateUpToDate: 'You are up to date',
     updateCurrent: 'Current', updateLatest: 'Latest', updatePublished: 'Published', updateNotes: 'Release notes',
     updateView: 'View update', updateForce: 'Re-check', updateChecking: 'Checking…', updateFail: 'Check failed',
@@ -932,9 +940,8 @@ async function renderOverview(preloaded) {
       <div class="card"><h2>${esc(t('recentArticles'))}</h2><div id="ov-recent">${esc(t('loading'))}</div></div>
       <div class="card"><h2>${esc(t('quickEntry'))}</h2><div class="quick-grid" id="ov-quick"></div></div>
     </div>
-    <div class="overview-cols" id="ov-visits" style="margin-top:14px"></div>
-    <div id="ov-pages" style="margin-top:14px"></div>
-    ${session.user?.role === 'admin' ? `<div id="ov-admin-ips" style="margin-top:14px"></div>` : ''}`;
+    <div class="overview-visits" id="ov-visits" style="margin-top:14px"></div>
+    ${session.user?.role === 'admin' && !adminIpsManagedInPanel() ? `<div id="ov-admin-ips" style="margin-top:14px"></div>` : ''}`;
   try {
     const d = preloaded || await api('/api/admin/overview');
     const c = d.counts || {};
@@ -948,13 +955,24 @@ async function renderOverview(preloaded) {
       stats.push(stat('visitors', rv.visitors ?? 0, t('visitPeriodToday')));
       stats.push(stat('views', rv.views ?? 0, t('visitPeriodToday')));
       const detailNote = `<span class="visit-detail-note">${esc(visitDetailNoteText(d.visits))}</span>`;
+      const admin = session.user?.role === 'admin';
+      const srcRows = d.visits.sources || [];
+      const refRows = d.visits.referrers || [];
+      const hasVisitData = (Number(d.visits.total?.views) || 0) + (Number(d.visits.range?.views) || 0) > 0;
       document.getElementById('ov-visits').innerHTML = `
-        <div class="card"><h2>${esc(t('visitSources'))}${detailNote}</h2>${visitRankTable(d.visits.sources || [], t('visitSources'), visitSourceLabel)}</div>
-        <div class="card"><h2>${esc(t('visitReferrers'))}${detailNote}</h2>${visitRankTable(d.visits.referrers || [], t('visitReferrers'))}</div>`;
-      document.getElementById('ov-pages').innerHTML = `
-        <div class="card"><h2>${esc(t('visitPages'))}${detailNote}${visitPeriodSelect(d.visits.period || 'today')}</h2>
+        <div class="card">
+          <div class="visit-head"><h2>${esc(t('visitSourcesTitle'))}${detailNote}</h2>
+            ${admin && hasVisitData ? `<button class="text-btn" id="ov-visits-clear" title="${esc(t('visitClearHint'))}">${esc(t('visitClearShort'))}</button>` : ''}</div>
+          ${srcRows.length || refRows.length
+            ? `<div class="visit-block">${visitRankTable(srcRows, t('visitSources'), visitSourceLabel)}</div>
+               <div class="visit-block">${visitRankTable(refRows, t('visitReferrers'))}</div>`
+            : `<div class="empty small">${esc(t('visitNoData'))}</div>`}
+        </div>
+        <div class="card">
+          <div class="visit-head"><h2>${esc(t('visitPages'))}${detailNote}</h2>${visitPeriodSelect(d.visits.period || 'today')}</div>
           <div id="ov-pages-body">${visitRankTable((d.visits.pages || []).slice(0, 10), t('visitPages'), (p) => p)}</div>
         </div>`;
+      document.getElementById('ov-visits-clear')?.addEventListener('click', () => clearVisitStats());
       const sel = document.getElementById('ov-period');
       if (sel) sel.addEventListener('change', async () => {
         const body = document.getElementById('ov-pages-body');
@@ -962,7 +980,7 @@ async function renderOverview(preloaded) {
         try {
           const next = await api('/api/admin/visits?period=' + encodeURIComponent(sel.value));
           body.innerHTML = visitRankTable((next.pages || []).slice(0, 10), t('visitPages'), (p) => p);
-          document.querySelectorAll('#ov-pages .visit-detail-note').forEach((n) => { n.textContent = visitDetailNoteText(next); });
+          document.querySelectorAll('#ov-visits .visit-detail-note').forEach((n) => { n.textContent = visitDetailNoteText(next); });
         } catch (e) {
           body.innerHTML = `<div class="hint error">${esc(e.message)}</div>`;
         }
@@ -992,40 +1010,61 @@ async function renderOverview(preloaded) {
   document.getElementById('publish-site')?.addEventListener('click', publishSite);
 }
 
-/** 概览里的「统计排除 IP」卡片：列出规则、增删（登录后 IP 由后台自动记入） */
-async function renderAdminIps() {
-  const host = document.getElementById('ov-admin-ips');
+/** 清单里有没有「代码统计 → 统计清理」这一栏（有就把它从概览挪走，避免两处重复） */
+function adminIpsManagedInPanel() {
+  const item = (manifest?.items || []).find((x) => x.slug === 'system-codes' && x.enabled !== false);
+  return Boolean(item && (item.tabs || []).some((tab) => tab.key === 'visitsAdmin'));
+}
+
+/** 「统计排除 IP」区块：列出规则、增删（登录后 IP 由后台自动记入） */
+async function renderAdminIps(hostEl) {
+  const host = hostEl || document.getElementById('ov-admin-ips');
   if (!host) return;
+  const standalone = host.id === 'ov-admin-ips';
   try {
     const d = await api('/api/admin/admin-ips');
     const rules = d.rules || [];
-    host.innerHTML = `<div class="card"><h2>${esc(t('visitAdminIps'))}</h2>
-      <div id="ov-ips-list">${rules.length
+    host.innerHTML = `${standalone ? `<h2>${esc(t('visitAdminIps'))}</h2><div class="card">` : ''}
+      ${standalone ? '' : `<h3>${esc(t('visitAdminIps'))}</h3>`}
+      <div id="ips-list">${rules.length
         ? rules.map((r) => `<div class="admin-ip-row"><code>${esc(r)}</code>
             <button class="btn-mini" data-ip="${esc(r)}" title="${esc(t('visitAdminIpsRemove'))}">×</button></div>`).join('')
         : `<div class="empty small">${esc(t('visitAdminIpsEmpty'))}</div>`}</div>
-      <form id="ov-ips-form" style="display:flex;gap:8px;margin-top:10px">
+      <form id="ips-form" style="display:flex;gap:8px;margin-top:10px" autocomplete="off">
         <input class="input" name="rule" placeholder="43.172.0.0/16" size="30" required>
         <button class="btn-mini primary" type="submit">${esc(t('visitAdminIpsAdd'))}</button>
       </form>
-      <p class="hint">${esc(t('visitAdminIpsHint'))}</p></div>`;
-    host.querySelectorAll('#ov-ips-list button[data-ip]').forEach((b) => b.addEventListener('click', async () => {
+      <p class="hint">${esc(t('visitAdminIpsHint'))}</p>
+      ${standalone ? '</div>' : ''}`;
+    host.querySelectorAll('#ips-list button[data-ip]').forEach((b) => b.addEventListener('click', async () => {
       try {
         await api('/api/admin/admin-ips/remove', { method: 'POST', body: JSON.stringify({ rule: b.dataset.ip }) });
-        renderAdminIps();
+        renderAdminIps(host);
       } catch (e) { alert(e.message); }
     }));
-    host.querySelector('#ov-ips-form')?.addEventListener('submit', async (ev) => {
+    host.querySelector('#ips-form')?.addEventListener('submit', async (ev) => {
       ev.preventDefault();
       const input = ev.currentTarget.elements.rule;
       try {
         await api('/api/admin/admin-ips/add', { method: 'POST', body: JSON.stringify({ rule: input.value }) });
-        renderAdminIps();
+        renderAdminIps(host);
       } catch (e) { alert(e.message); }
     });
   } catch (e) {
-    host.innerHTML = `<div class="card"><h2>${esc(t('visitAdminIps'))}</h2><div class="hint error">${esc(e.message)}</div></div>`;
+    host.innerHTML = `<div class="hint error">${esc(e.message)}</div>`;
   }
+}
+
+/** 清空当前项目的访客统计（概览与「代码统计 → 统计清理」共用） */
+async function clearVisitStats(onDone) {
+  if (session.user?.role !== 'admin' || !confirm(t('visitClearConfirm'))) return;
+  try {
+    const r = await api('/api/admin/visits/clear', { method: 'POST', body: JSON.stringify({}) });
+    const rm = r.removed || {};
+    alert(t('visitClearDone', { visitors: rm.visitors ?? 0, views: rm.views ?? 0 }));
+    if (onDone) onDone();
+    else renderOverview();
+  } catch (e) { alert(e.message); }
 }
 
 async function publishSite() {
@@ -4932,6 +4971,7 @@ function renderCodes(box, item, data) {
     { key: 'statsCode', name: '统计脚本', nameEn: 'Tracking scripts' },
     { key: 'headCode', name: '头部代码', nameEn: 'Head code' },
     { key: 'bodyCode', name: '底部脚本', nameEn: 'Body scripts' },
+    { key: 'visitsAdmin', name: '统计清理', nameEn: 'Stats cleanup' },
   ];
   let tab = defs[0].key;
   let isDirty = false;
@@ -4942,19 +4982,31 @@ function renderCodes(box, item, data) {
 
   function draw() {
     const def = defs.find((x) => x.key === tab) || defs[0];
+    const isVisits = def.key === 'visitsAdmin';
     box.innerHTML = `
       <div class="toolbar">${defs.map((x) => `<button class="chip ${x.key === tab ? 'active' : ''}" data-code-tab="${esc(x.key)}">${esc(labelFor(x))}</button>`).join('')}</div>
-      <div class="card"><div class="art-field">
-        <label>${esc(labelFor(def))}</label>
-        <textarea data-code="${esc(tab)}" rows="16" spellcheck="false">${esc(values[tab] || '')}</textarea>
-        <div class="field-hint">${esc(hintFor(tab))}</div>
-      </div></div>
-      <div class="toolbar" style="margin-top:14px"><button class="btn primary" id="codes-save">${t('save')}</button></div>`;
+      ${isVisits
+        ? `<div class="card codes-visits"><h3>${esc(t('visits'))}</h3>
+            <div class="toolbar" style="margin:0 0 8px"><button class="btn" id="visits-clear">${esc(t('visitClear'))}</button></div>
+            <div class="field-hint">${esc(t('visitClearHint'))}</div>
+            <div id="codes-ips" style="margin-top:18px"></div>
+          </div>`
+        : `<div class="card"><div class="art-field">
+            <label>${esc(labelFor(def))}</label>
+            <textarea data-code="${esc(tab)}" rows="16" spellcheck="false">${esc(values[tab] || '')}</textarea>
+            <div class="field-hint">${esc(hintFor(tab))}</div>
+          </div></div>
+          <div class="toolbar" style="margin-top:14px"><button class="btn primary" id="codes-save">${t('save')}</button></div>`}`;
     box.querySelectorAll('[data-code-tab]').forEach((b) => b.addEventListener('click', () => {
       if (isDirty && !confirm(t('discardLeave'))) return;
       if (isDirty) values = { ...saved };
       isDirty = false; tab = b.dataset.codeTab; draw();
     }));
+    if (isVisits) {
+      box.querySelector('#visits-clear')?.addEventListener('click', () => clearVisitStats(draw));
+      renderAdminIps(box.querySelector('#codes-ips'));
+      return;
+    }
     box.querySelector('[data-code]').addEventListener('input', (e) => {
       values[e.target.dataset.code] = e.target.value;
       isDirty = true; setSaveState(t('unsaved'), 'warn');
@@ -5122,6 +5174,12 @@ document.getElementById('login-token-toggle').addEventListener('click', () => {
   showLogin();
 });
 document.getElementById('overview-btn').addEventListener('click', () => { if (!dirty) renderOverview(); });
+// 「当前项目」整块都可点回概览；里面的「概览」按钮自己已有处理，别重复触发
+document.getElementById('project-card').addEventListener('click', (ev) => {
+  if (ev.target.closest('#overview-btn') || ev.target.closest('select')) return;
+  if (dirty && !confirm(t('discardLeave'))) return;
+  renderOverview();
+});
 elLogout.addEventListener('click', doLogout);
 elSidebarToggle.addEventListener('click', () => { localStorage.setItem(SIDEBAR_KEY, '1'); applySidebarState(); });
 elSidebarReopen.addEventListener('click', () => { localStorage.removeItem(SIDEBAR_KEY); applySidebarState(); });

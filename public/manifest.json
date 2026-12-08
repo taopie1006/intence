@@ -288,7 +288,8 @@
       "tabs": [
         { "key": "statsCode", "name": "统计脚本", "nameEn": "Tracking scripts" },
         { "key": "headCode", "name": "头部代码", "nameEn": "Head code" },
-        { "key": "bodyCode", "name": "底部脚本", "nameEn": "Body scripts" }
+        { "key": "bodyCode", "name": "底部脚本", "nameEn": "Body scripts" },
+        { "key": "visitsAdmin", "name": "统计清理", "nameEn": "Stats cleanup" }
       ]
     }
 

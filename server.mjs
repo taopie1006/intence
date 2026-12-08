@@ -1103,6 +1103,14 @@ async function handleApi(req, res, url) {
     if (user.role !== 'admin') return json(res, { error: 'forbidden' }, 403);
     return json(res, storeFor(currentProject(url)).listVisits(url.searchParams.get('period') || 'today'));
   }
+  // 清空本项目访客统计：只清 visitors/days/sources/referrers/pages/details，不动排除 IP 名单
+  if (sub === 'visits/clear' && req.method === 'POST') {
+    if (user.role !== 'admin') return json(res, { error: 'forbidden' }, 403);
+    const removed = await storeFor(currentProject(url)).clearVisits();
+    return removed
+      ? json(res, { ok: true, removed })
+      : json(res, { error: '该项目没有访客统计数据' }, 400);
+  }
 
   // ---- 统计排除 IP：登录成功自动记账，这里给管理员增删查 ----
   if (user.role !== 'admin' && sub.startsWith('admin-ips')) return json(res, { error: 'forbidden' }, 403);
