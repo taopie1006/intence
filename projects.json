@@ -1,13 +1,25 @@
 {
-  "_说明": "项目注册表（示例，进仓库）。一个 Intence 服务管多个项目：dataDir 存 store.json，articlesDir 存 Markdown 文章。路径可用绝对路径或相对 Intence 根目录的相对路径。含本机真实路径的配置放 projects.local.json（不进仓库，优先读取）。",
+  "_说明": "项目注册表（示例，进仓库）。一个 Intence 服务管多个项目：dataDir 存 store.json，articlesDir 存 Markdown 文章。路径可用绝对路径或相对 Intence 根目录的相对路径。含本机真实路径的配置放 projects.local.json（不进仓库，优先读取）。仓库内的 demo 指向最小 Astro 示例，不含任何真实站点数据。",
   "defaultProject": "demo",
   "projects": [
     {
       "id": "demo",
       "name": "示例站点",
       "nameEn": "Demo Site",
-      "dataDir": "data",
-      "note": "默认示例，指向仓库内 data/ 副本。实际使用请用 projects.local.json 指向你的项目"
+      "dataDir": "examples/minimal-astro/data",
+      "articlesDir": "examples/minimal-astro/src/content/articles",
+      "manifest": "examples/minimal-astro/manifest.json",
+      "dataFiles": {
+        "site": "site.json",
+        "code": "code.json",
+        "categories": "taxonomy.json",
+        "tags": "taxonomy.json"
+      },
+      "taxonomy": {
+        "treePath": "categories",
+        "tagsPath": "tags"
+      },
+      "note": "最小 Astro 示例：后台读写 examples/minimal-astro/data/ 与 src/content/articles/。真实站点请在自己的 projects.local.json 里指向各自仓库，不要把数据复制进 Intence。"
     }
   ]
 }

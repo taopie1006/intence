@@ -1,462 +1,15 @@
 /* Intence 前端：清单驱动的菜单 + 已接通数据类型的增删改 */
 import { renderMarkdown } from './md.js';
+import { lang, setLangValue, t, pick, kindLabel } from './i18n/index.js';
+import { esc, P_WRAP_RE, GUESTBOOK_SLUG, pageState, pageSizeOf, paginate, paginateRemote, pagerHtml, bindPager, slugify, avatarHtml, copyText, downloadText, setSaveState, lineDiff } from './ui/index.js';
+import { GROUP_ORDER, GROUP_ORDER_EN, EDITOR_DENIED, SIDEBAR_KEY } from './core/constants.js';
+import { elNav, elPanel, elPill, elLogout, elOverlay, elProjectSelect, elProjectName, elProjectPath, elSidebarToggle, elSidebarReopen, elViewSite, elSidebarVersion, elBrandFavicon, elBrandMark, elTabFavicon } from './core/dom.js';
+import { saveAdminToken, clearAdminToken, loadAdminToken, tokenHeader } from './core/token.js';
 window.renderMarkdown = renderMarkdown;
 
-const GROUP_ORDER = ['当前项目', '内容', '外观', '系统'];
-const GROUP_ORDER_EN = ['Current project', 'Content', 'Appearance', 'System'];
-const EDITOR_DENIED = new Set([
-  'config-site', 'appearance-style', 'appearance-header', 'appearance-footer', 'appearance-blocks',
-  'content-tools', 'content-affiliate', 'content-types', 'system-redirects', 'system-users',
-]);
+// 清单分组/权限常量已迁至 ./core/constants.js
+// 文案字典与语言状态已迁至 ./i18n/index.js（i18n 模块）
 
-const I18N = {
-  zh: {
-    brand: 'Intence', project: '当前项目', currentProject: '青松跨境B2C',
-    overview: '概览', siteInfo: '站点信息', recentArticles: '最近文章', quickEntry: '快捷入口',
-    articles: '文章', pages: '页面', media: '媒体库', taxonomy: '分类', users: '用户',
-    ovArticlesSub: '其中 {n} 篇已发布', ovScheduledSub: '等待自动发布', ovPagesSub: '静态页面',
-    ovMediaSub: '上传目录图片', ovNoArticles: '还没有文章，从「文章」新建一篇。',
-    connected: '已接入数据', notConnected: '未接入数据',
-    visits: '访客统计', visitors: '访客数', views: '浏览量', visitDays: '最近 30 天',
-    visitSources: '来源分类', visitReferrers: '来源站点', visitPages: '页面浏览量', visitDirect: '直接访问',
-    visitPeriod: '时段', visitPeriodToday: '今天', visitPeriodYesterday: '昨天', visitPeriod7: '近 7 天', visitPeriod14: '近 14 天', visitPeriodMonth: '本月',
-    visitDetailPartial: '明细从按天统计上线后开始记录，较早浏览只有总量。',
-    visitAdminIps: '统计排除 IP', visitAdminIpsHint: '后台登录过的 IP 自动排除；云端抓取器可手填网段（如 43.172.0.0/16）。同一 NAT 下的真人访问也会被一并排除，误伤时移除即可。',
-    visitAdminIpsAdd: '添加 IP / 网段', visitAdminIpsEmpty: '还没有排除规则。', visitAdminIpsRemove: '移除',
-    visitSourcesTitle: '来源', visitClear: '清空访问数据', visitClearShort: '清空',
-    visitClearConfirm: '清空本项目的全部访客统计（访客数、浏览量、来源站点、页面浏览量）？排除 IP 名单会保留，操作不可撤销。',
-    visitClearDone: '已清空：{visitors} 位访客 · {views} 次浏览',
-    visitClearHint: '清空后前台继续从 0 累计；只影响当前项目，排除 IP 名单保留。',
-    updateCheck: '检查更新', updateAvailable: '发现新版本', updateUpToDate: '已是最新版本',
-    updateCurrent: '当前版本', updateLatest: '最新版本', updatePublished: '发布时间', updateNotes: '更新说明',
-    updateView: '查看更新', updateForce: '重新检查', updateChecking: '正在检查…', updateFail: '检查失败',
-    updateOpenRelease: '打开 Release 页面', updateCmd: '手动升级命令',
-    updateEntry: '后台入口', updateEntryHint: '改入口要同时改安装目录 .env 的 BASE_PATH 和反向代理规则，再重启服务；后台里不能直接改，否则代理不会跟着变。',
-    updateCmdHint: '在主机以 root 执行；只替换后台程序，不会改动 data/ 里的站点数据。',
-    updateAuto: '自动更新（默认关闭）',
-    updateAutoHint: '开启后由主机定时任务检查并升级；需先在主机安装 scripts/self-update.sh 并配置 cron。设置保存在安装目录，升级版本不会丢。',
-    updateAutoSaved: '自动更新设置已保存',
-    updateApply: '立即升级', updateApplying: '正在升级…', updateApplyConfirm: '确定升级到 v{version}？升级期间后台会重启几秒，正在编辑的内容请先保存。',
-    updateApplyHint: '由主机 root 通道执行：先备份数据，装完做健康检查，失败自动回滚。',
-    updateChannelMissing: '主机还没装一键升级通道，可用下面的命令手工升级。',
-    updateRestarting: '服务正在重启，等待新版本上线…', updateApplyDone: '已升级到 v{version}',
-    updateApplyFailed: '升级失败：{error}', updateRolledBack: '已回滚到 v{version}', updateRefresh: '刷新页面',
-    updateFromTo: 'v{from} → v{to}', updateWaiting: '已提交升级请求，等待主机执行…', updateUpgradeTitle: '升级',
-    visitSearch: '搜索引擎', visitSocial: '社交媒体', visitOther: '其他网站',
-    visitNoData: '还没有访客数据，前台页面加载后会自动记录。',
-    visitsHint: '数据来自前台页面埋点，只统计站点页面（不含后台）；访客按浏览器本地标识去重，属于近似值。',
-    codes: '代码统计', codeStats: '统计脚本', codeHead: '头部代码', codeBody: '底部脚本',
-    codeStatsHint: '整段粘贴统计脚本（如 GA / GTM / 百度统计），原样输出到页面 head。保存后到概览点「发布到前台」生效。',
-    codeHeadHint: '原样输出到 head，可放 meta / link / script 等。保存并发布后生效。',
-    codeBodyHint: '原样输出到 body 末尾，可放需要放在页面底部的脚本。保存并发布后生效。',
-    codeSaved: '代码已保存，发布到前台后生效',
-    selectItem: '从左边选一项', selectHint: '已接通的数据类型可以在这里直接增删改，保存写回数据文件。',
-    loading: '加载中…', save: '保存', saved: '已保存', saving: '保存中…',
-    add: '新增', delete: '删除', edit: '编辑', cancel: '取消', confirm: '确认',
-    target: '来源', fields: '字段', slugTip: '内部标识，用于定位与直达链接',
-    // 文章
-    newArticle: '新建文章', refresh: '刷新', filterTitleSlug: '筛选标题或 slug',
-    saveLocal: '保存', saveDraft: '存草稿', draftSaved: '草稿已保存', scheduledSaved: '已预约，到点自动发布',
-    schedulePublish: '定时发布', scheduleOn: '已预约：到 pubDate 时自动发布（需主机 cron 调用 publish-due）', scheduleOff: '不预约：发布按钮立即生效',
-    publish: '发布', update: '更新', savedLocal: '已保存到本地（前台即时生效）',
-    publishSite: '发布到前台', publishSiteHint: '提交已保存的内容到 GitHub，CI 构建后约 2–4 分钟生效',
-    publishSiteConfirm: '将当前后台内容提交到 GitHub 并触发前台构建？',
-    publishingSite: '发布中…', publishNoChanges: '没有待发布的内容，前台已是最新。',
-    publishedSite: '已提交 {n} 个文件：{sha}。CI 构建后约 2–4 分钟生效。',
-    backList: '返回列表', source: '源码', preview: '预览',
-    articleTitle: '标题', articleSlug: 'slug（即 URL）', slugHint: '按标题生成',
-    description: '摘要（留空自动取正文前 120 字）', image: '封面图路径（可空）',
-    body: '正文 Markdown（不含 frontmatter）', pubDate: '发布时间（UTC+8）', updatedDate: '更新时间（可空）',
-    category: '主类目', categories: '附加类目', tags: '标签（逗号分隔）',
-    selectCategory: '选择类目…', searchCategory: '输入关键字筛选类目…', noCategoryMatch: '无匹配类目',
-    selectedCategories: '已选附加类目', removeCategory: '移除',
-    keywords: '关键词（逗号分隔）', author: '作者', seoTitle: 'SEO 标题（可空）',
-    canonical: '自定义 canonical（可空）', canonicalHint: '填完整地址，留空则用文章默认网址', noindex: 'noindex（输出 noindex,follow）',
-    sidebar: '显示侧栏', draftFlag: '存为草稿（不生成前台页面）',
-    status: '状态', statePublished: '已发布', stateDraft: '草稿', stateLocal: '本地', stateScheduled: '已预约',
-    hasDraft: '有草稿', noArticles: '没有文章', genSlug: '按标题生成',
-    modeLocalHint: '本地模式：保存即写入项目 md 文件，前台 pnpm dev 即时生效，不走 GitHub。',
-    modeGithubHint: '线上模式：保存草稿后点「发布」提交 GitHub，CI 构建后约 2–4 分钟生效。',
-    modeLocalShort: '本地即时生效', modeGithubShort: 'GitHub 提交发布', modeD1Short: 'D1 数据源',
-    importMd: '导入 MD', uploadCover: '上传…', insertImage: '插入图片',
-    bodyPlaceholder: '正文 Markdown。可 Ctrl+V 粘贴截图 / 拖入图片文件（自动压缩上传）；粘贴整篇含 frontmatter 的 md 会自动拆到表单',
-    importMdFail: '解析 md 失败：', importMdConfirm: '当前内容未保存，导入会覆盖，确定吗？',
-    // 优惠活动
-    dealId: 'ID', dealCampaign: '活动方', dealCoupon: '优惠码', dealStart: '开始日期', dealEnd: '截止日期',
-    dealImage: '图片', dealDateHint: '日期格式 2026-11-23，截止可空 = 长期有效',
-    importFile: '导入文件', imported: '导入', dealImportHint: '粘贴 CSV 或 JSON（id / title / link 必填），按 ID 合并、不删已有条目；写的是生成 JSON，源 CSV 也要同步改',
-    prodImportHint: '粘贴 CSV（含 slug 列）或 JSON 数组，按 slug 合并、不删已有产品',
-    dealsReadOnlyHint: '只读：优惠数据由 CSV 生成，后台不做逐条编辑',
-    csvEmpty: 'CSV 是空的',
-    // 工具目录（tools.ts）
-    toolName: '名称', toolTagline: '一句话简介', toolPrice: '起价', toolFree: '免费额度',
-    toolCats: '分类', toolIcon: '图标', toolHref: '主链接', toolHrefType: '链接性质', toolAffiliate: '联盟短链',
-    toolCatsHint: '多个分类用逗号分隔', toolSaved: '已写回 tools.ts，前台 pnpm dev 即时生效',
-    toolAffiliateHint: '联盟短链：首页精选位展示这个工具时，点击优先跳 /goto/<slug>/ 联盟链接；留空则跳上面的主链接。',
-    toolLinks: '链接设置', toolOfficial: '官方链接', toolAffiliateUrl: '联盟链接', toolReviewUrl: '本站点评页面',
-    toolActive: '前台生效链接', toolLinkHint: '三条链接分别独立保存；前台工具卡片只使用「前台生效链接」选中的那一条，另外两条留作备用。',
-    toolLinkEmpty: '「{type}」还没有填写链接，不能设为前台生效', toolLinkUrlBad: '链接格式不对：{url}',
-    toolOfficialShort: '官方链接', toolAffiliateShort: '联盟链接', toolReviewShort: '本站点评',
-    toolReviewHint: '站内点评文章的路径，例如 /wordpress-com-review/',
-    toolAffiliateUrlHint: '可以直接填联盟完整链接，也可以填 /goto/<slug>/ 短链。', toolAffiliatePh: 'https://… 或 /goto/<slug>/',
-    toolActiveHint: '保存时会把选中的链接写进工具卡片的 href，前台只跳这一条。',
-    dealTime: '有效期', dealDetail: '优惠详情', dealNew: '新增优惠', dealContentHint: '说明里的 | 表示换行（CSV 约定）',
-    catAddForm: '添加新类目', catEditForm: '编辑类目', catCancelEdit: '取消编辑',
-    catAdvanced: '高级：旧地址 / 曾用名（可空）', catArticles: '文章数', catChildShort: '+ 子类',
-    tagAddForm: '添加新标签', tagEditForm: '编辑标签',
-    productDetail: '产品详情', productMain: '基本信息', productContent: '内容', productMedia: '链接与图片',
-    productPlatform: '平台', productShort: '简介', productDescription: '详细描述', productOfficialUrl: '官网链接',
-    productKeepHint: '详情块、图库、规格、原价等字段原样保留，不在这个页面编辑。',
-    productMore: '更多字段', productJsonBad: '{key} 的 JSON 格式不对', productAllFields: '全部字段都可在详情里改；保存写回产品文件。',
-    linkCopy: '复制', copyDone: '已复制',
-    // 分类（类目树 + 标签）
-    catTree: '类目', catTags: '标签', catName: '类目名称', catSlug: 'slug', catDesc: '描述',
-    catLegacy: '旧地址（301）', catAliases: '曾用标识', catLegacyAliases: '旧标识（迁移用）',
-    catParent: '上级类目', catTopLevel: '（顶层）',
-    catPath: '层级路径', catAdd: '新增类目', catAddChild: '加子类目', catMoveUp: '上移', catMoveDown: '下移',
-    catDeleteConfirm: '确定删除这个类目及其所有子类目？已有文章引用它的话要先改文章里的分类。',
-    catSaved: '已写回 categories.ts，点选控件同步更新',
-    tagAdd: '新增标签', tagName: '标签名称', tagSlug: '标签 slug', tagCount: '文章数（自动）',
-    tagDeleteConfirm: '确定删除这个标签？已有文章里的标签不会自动移除。',
-    // 外观
-    siteSaved: '已写回 site.ts · SITE', headerLabel: '菜单文字', headerHref: '链接', headerHot: 'HOT 标记',
-    headerAdd: '新增菜单项', headerSaved: '已写回 site.ts · NAV',
-    footColumns: '页脚栏目', footLinks: '链接', footSocials: '社交按钮', footLinkCount: '{count} 条链接',
-    footColumnTitle: '栏目名称', footAdd: '加一栏', footSocialAdd: '加社交按钮', footSaved: '已写回 site.ts · FOOTER_COLUMNS / SOCIALS',
-    blockSaved: '已写回 promos.ts', blockAdd: '加一个区块', blockEmpty: '这个区块还没有内容',
-    blocksScopeHint: '这里只放全站公共区块（侧栏推广、促销横幅等）；单页文案请到「页面」里改。',
-    blockPageBadge: '区块页', blockPageHint: '直接编辑这个页面的 JSON 数据，保存即写主机仓库；前台需提交后重新构建。',
-    // 页面
-    newPage: '新建页面', pageTemplate: '模板', pageCrumb: '面包屑', pageLead: '导语',
-    pagePath: '自定义路径', pageComponent: '组件', pageSaved: '已保存页面，前台 pnpm dev 即时生效',
-    pageBodyPlaceholder: '页面正文 Markdown。源码 / 预览切换，不做所见即所得。',
-    systemPages: '模板页', systemPagesHint: '模板页的版式写在 Astro 模板里，后台只改会变的文案；保存后要构建 / 发布才在线上生效。',
-    tplPageBadge: '模板页', mdPageBadge: 'md',
-    tplPagesHint: '带「模板页」标记的页面版式写在 Astro 模板里，只能改文案字段；保存后要构建 / 发布才在线上生效。',
-    tplEditorHint: '版式在 Astro 模板里，这里只编辑会变的文案，保存写入 data/systemPages.json。',
-    tplSaved: '已保存模板页文案',
-    tplListAdd: '加一条', tplListEmpty: '还没有内容', tplSelectEmpty: '先加分组', tplDeleteRow: '删除这一条？',
-    homePage: '首页', aboutPage: '青松简介', faqPage: '常见问题和留言',
-    templatePage: '模板页面', componentPage: '组件页面',
-    componentPageHint: '该页面正文由前台组件渲染，后台只编辑标题、描述等基础字段；内容数据请到对应面板管理。',
-    viewFrontend: '查看前台', manageTools: '去工具面板',
-    openFrontend: '打开前台页面', tplExpandAll: '全部展开', tplCollapseAll: '全部收起',
-    // 评论
-    statusAll: '全部', statusPending: '待审核', statusApproved: '已通过', statusSpam: '垃圾',
-    approve: '通过', spam: '标垃圾', reply: '回复', replyPlaceholder: '以站长身份回复…',
-    page: '页面', who: '访客', content: '内容', date: '时间', status: '状态', actions: '操作',
-    noComments: '没有符合条件的评论',
-    // D1 留言 / 点赞 / 点击（HouseScenery）
-    message: '留言', statusNew: '未读', statusRead: '已读',
-    markRead: '标已读', markUnread: '标未读', noMessages: '没有符合条件的留言',
-    msgDeleteConfirm: '确定删除这条留言？',
-    statsReadOnlyHint: '只读统计 · 数据直读 D1，不经 Worker', noStats: '还没有统计数据',
-    // 内容类型（CPT 式）
-    typeNew: '新建类型', typeSettings: '类型设置', typeBuiltin: '内置',
-    typeName: '类型名称', typeNameEn: '英文名', typeSlug: '类型 slug',
-    typeSlugHint: '小写字母 / 数字 / 短横线，创建后不能改',
-    typeFields: '字段', typeAddField: '加一个字段', typeFieldKey: '字段 key',
-    typeFieldLabel: '字段名称', typeFieldType: '字段类型', typeFieldDelete: '删字段',
-    typeSaved: '已保存类型定义', typeDeleted: '已删除类型',
-    typeDelete: '删除类型', typeDeleteConfirm: '删除类型「{name}」会同时删除它的 {count} 条记录，确定吗？',
-    typeNoRecords: '这个类型还没有记录', typeRecordSaved: '已写回该类型的记录文件',
-    typeDataFile: '记录文件', typeLoadFail: '读取类型定义失败：',
-    typeList: '类型列表', typeRecords: '记录', typeNoTypes: '还没有自建类型，点「新建类型」开始',
-    typeAddRow: '加一行', typeSaveRecords: '保存记录', typeRecordsHint: '字段由类型定义决定，保存写回该类型的记录文件',
-    typeFieldEn: '英文名称', typeNewHint: '新建类型：填好名称和字段再保存', typeSelectHint: '选一个类型，或新建类型',
-    fieldText: '单行文本', fieldTextarea: '长文本', fieldNumber: '数字', fieldCheckbox: '勾选', fieldDate: '日期', fieldUrl: '链接',
-    // 联盟
-    linkSlug: '标识', title: '标题', note: '备注', url: '链接', clicks: '点击',
-    search: '搜索', import: '导入', importHint: '粘贴 JSON 或 CSV，合并导入',
-    addLink: '新增链接', saveAll: '保存全部', unsaved: '有未保存的修改',
-    // 联盟产品
-    productSlug: 'slug', productName: '产品名', productBrand: '品牌', productCats: '分类',
-    productPrice: '价格', productAffUrl: '联盟链接', productImage: '图片', productSummary: '简介',
-    productCampaign: '计划', productFile: '来源文件', addProduct: '新增产品',
-    productHint: '只编辑常用字段；图库、详情、规格等其他字段原样保留',
-    affTermHint: '类目 / 标签词条与产品分配，保存后写回站点 taxonomy.json（与文章分类共用）。',
-    affTermSearch: '筛选词条或产品', affTermAdd: '新增词条', affTermName: '名称', affTermOrder: '排序',
-    affTermProducts: '分配产品', affTermEmpty: '还没有词条，点「新增词条」开始', affTermSaved: '词条已保存',
-    productSaved: '已写回产品文件', emptyProductSlug: '产品 slug 不能为空',
-    // 跳转
-    from: '来源路径', to: '目标', code: '状态码', hits: '命中',
-    addRedirect: '新增跳转',
-    redirectFromBad: '来源路径必须以 / 开头', redirectToRequired: '目标不能为空',
-    // 404
-    path: '路径', count: '次数', last: '最近', clearOld: '清理 180 天前',
-    // 登录
-    password: '密码', login: '登录', loginHint: '输入用户名或邮箱与密码', loginId: '用户名或邮箱', loginError: '密码错误', logout: '退出',
-    adminToken: '管理 Token（ADMIN_TOKEN）', loginTokenHint: '使用服务器 .env 里的 ADMIN_TOKEN 登录', enter: '进入',
-    useToken: '使用管理 Token 登录', backToPassword: '返回用户名密码登录',
-    createAdmin: '创建第一个管理员', bootstrapHint: 'Token 验证通过，设置用户名密码后即可日常登录',
-    viewSite: '查看网站', collapseSidebar: '折叠侧栏', expandSidebar: '展开侧栏',
-    // 提示与错误（原先散落在代码里的中文）
-    siteOwner: '站长', replyMark: '↳ 回复',
-    noFrontmatter: '缺少 frontmatter', imageDecodeFail: '图片解码失败',
-    compressing: '正在压缩 {name}（{i}/{n}）…', compressFail: '压缩 {name} 失败：{msg}',
-    uploadingImages: '正在上传 {n} 张图片…', uploadedImages: '已上传 {n} 张，已生效',
-    uploadFail: '上传失败：{msg}',
-    compressingCover: '正在压缩封面…', uploadingCover: '正在上传封面…',
-    coverUploaded: '封面已上传，已生效', coverUploadFail: '封面上传失败：{msg}',
-    slugRequired: 'slug 不能为空',
-    publishConfirm: '确定发布 {slug}？CI 构建后约 2–4 分钟生效。',
-    publishUnchanged: '内容与仓库一致，无需提交',
-    published: '已提交：{url}，CI 构建后生效',
-    idRequired: 'ID 不能为空：{name}', titleRequired: '标题不能为空：{id}', idDup: 'ID 已存在：{id}',
-    toolSlugRequired: 'slug 不能为空：{name}', toolNameRequired: '名称不能为空：{slug}',
-    deleteCommentConfirm: '确定删除这条评论？', emptyLinkSlug: '标识不能为空',
-    dropConfirm: '条数从 {before} 骤降到 {after}，确定要删除这么多吗？',
-    clearOldConfirm: '确定清理 180 天前的记录？',
-    discardSwitch: '有未保存的修改，确定切换项目吗？', discardLeave: '有未保存的修改，确定离开吗？',
-    // 作者管理
-    authorHint: '文章作者从这里选；作者 slug 对应前台 /author/<slug>/ 归档地址。改昵称不会改已有文章里的作者名。',
-    authorAtLeastOne: '至少要保留一位作者', authorInUse: '{name} 仍被 {count} 篇文章使用，删除后那些文章的作者名不会自动改',
-    // 老后台四块增强功能
-    sourceAll: '全部来源', sourceGuestbook: '留言页', sourceArticle: '文章评论',
-    pageTotal: '共 {count} 条{note} · 第 {page}/{total} 页（{from}-{to}）', prevPage: '上一页', nextPage: '下一页', perPage: '每页', apiNotFound: '接口不存在，服务可能还是旧进程：重启 node server.mjs 后再试。',
-    copyPath: '复制路径', copyUrl: '复制链接', exportJson: '导出 JSON', exportCsv: '导出 CSV', importFromFile: '从文件导入…',
-    linkUrlBad: '目标链接要以 http:// 或 https:// 开头', linkSlugBad: 'Slug 只能用字母、数字、- 和 _',
-    linkSlugDup: 'Slug 已存在：{slug}', linkHint: '对外地址 /goto/<slug>/；导入是合并，不删已有条目。',
-    filteredNote: '（全部 {count} 条，已筛选）',
-    toRedirect: '转为重定向', redirectPrompt: '把 {path} 重定向到（/path 或完整 URL）：',
-    redirectHint: '保存即生效，不用重新部署；改来源路径会先删旧规则再写新规则。',
-    clearOldCountConfirm: '将清除 {count} 条 180 天前无访问的记录，确定？', noOldRecords: '没有 180 天前的记录',
-    // 媒体库
-    media: '媒体库', mediaUpload: '上传图片', mediaSearch: '搜索文件名', mediaEmpty: '还没有图片，先上传一张',
-    mediaDeleteConfirm: '确定删除这张图片？删除后无法恢复。', mediaRefs: '图片仍被以下内容引用，删前请先解除引用：',
-    mediaForceDelete: '仍要强制删除', mediaDeleted: '图片已删除', mediaPick: '从媒体库选', mediaPickTitle: '选择图片', mediaUrl: '图片 URL',
-    mediaNoConfig: '该项目没有配置 uploadDir，不能管理媒体库', mediaSelected: '已选择：{url}',
-    mediaView: '排列方式', mediaGrid: '分栏', mediaList: '列表', view: '查看',
-    mediaDetail: '图片详情', mediaTitle: '标题', mediaAlt: '替代文字 (alt)', mediaCaption: '说明 (caption)',
-    mediaUsage: '引用位置', mediaNoUsage: '暂无引用',
-    // 用户与修订
-    users: '用户', userNew: '新建用户', userName: '用户名', userPassword: '密码（新建必填，编辑留空不改）',
-    userRole: '角色', roleAdmin: '管理员', roleEditor: '编辑', userHint: '用户即作者：展示名用于文章署名与站点「管理」；admin 全权，editor 不能进站点信息 / 外观 / 工具 / 联盟 / 内容类型 / 跳转规则，也不能删媒体。',
-    displayName: '展示名（作者署名）', bio: '简介', userEmail: '邮箱', userEmailHint: '选填，用于联系与通知，不参与登录',
-    userDenied: '当前角色没有权限', history: '历史', historyEmpty: '还没有历史版本', historyRestore: '恢复此版本',
-    historyRestoreConfirm: '确定恢复这个版本？恢复前会先保存当前版本。', historyDiff: '行级对比', historyLoadFail: '读取历史失败：',
-    auditSaved: '已写入操作日志',
-  },
-  en: {
-    brand: 'Intence', project: 'Project', currentProject: 'Qingsong B2C',
-    overview: 'Overview', siteInfo: 'Site info', recentArticles: 'Recent articles', quickEntry: 'Quick access',
-    articles: 'Articles', pages: 'Pages', media: 'Media', taxonomy: 'Taxonomy', users: 'Users',
-    ovArticlesSub: '{n} published', ovScheduledSub: 'Waiting for scheduled publish', ovPagesSub: 'Static pages',
-    ovMediaSub: 'Images in upload dir', ovNoArticles: 'No articles yet — create one from Articles.',
-    connected: 'Connected', notConnected: 'Not connected',
-    visits: 'Visitor stats', visitors: 'Visitors', views: 'Pageviews', visitDays: 'Last 30 days',
-    visitSources: 'Source types', visitReferrers: 'Referring sites', visitPages: 'Page views', visitDirect: 'Direct',
-    visitPeriod: 'Period', visitPeriodToday: 'Today', visitPeriodYesterday: 'Yesterday', visitPeriod7: 'Last 7 days', visitPeriod14: 'Last 14 days', visitPeriodMonth: 'This month',
-    visitDetailPartial: 'Per-day details start from this update; older views only have totals.',
-    visitAdminIps: 'Excluded IPs', visitAdminIpsHint: 'IPs used to sign in are excluded automatically; add a CIDR range (e.g. 43.172.0.0/16) to block cloud crawlers. Real visitors behind the same NAT are excluded too — remove a rule if that is wrong.',
-    visitAdminIpsAdd: 'Add IP / range', visitAdminIpsEmpty: 'No exclusion rules yet.', visitAdminIpsRemove: 'Remove',
-    visitSourcesTitle: 'Sources', visitClear: 'Clear visit stats', visitClearShort: 'Clear',
-    visitClearConfirm: 'Clear all visitor stats of this project (visitors, pageviews, referring sites, page views)? The excluded IP list is kept. This cannot be undone.',
-    visitClearDone: 'Cleared: {visitors} visitors · {views} pageviews',
-    visitClearHint: 'Counting restarts from zero; only this project is affected and the excluded IP list is kept.',
-    updateCheck: 'Check for updates', updateAvailable: 'Update available', updateUpToDate: 'You are up to date',
-    updateCurrent: 'Current', updateLatest: 'Latest', updatePublished: 'Published', updateNotes: 'Release notes',
-    updateView: 'View update', updateForce: 'Re-check', updateChecking: 'Checking…', updateFail: 'Check failed',
-    updateOpenRelease: 'Open release page', updateCmd: 'Manual upgrade command',
-    updateEntry: 'Admin entry path', updateEntryHint: 'To change it, update BASE_PATH in the install .env and the reverse-proxy rule, then restart. It cannot be changed here because the proxy would not follow.',
-    updateCmdHint: 'Run as root on the host; only backend code is replaced — data/ is never touched.',
-    updateAuto: 'Automatic updates (off by default)',
-    updateAutoHint: 'When enabled, a host cron job checks and upgrades; install scripts/self-update.sh and its cron entry first. Settings live in the install dir and survive upgrades.',
-    updateAutoSaved: 'Automatic update setting saved',
-    updateApply: 'Upgrade now', updateApplying: 'Upgrading…', updateApplyConfirm: 'Upgrade to v{version}? The admin restarts for a few seconds — save any edits first.',
-    updateApplyHint: 'Runs through the host root channel: data backed up first, health-checked, auto-rollback on failure.',
-    updateChannelMissing: 'The one-click channel is not installed on the host; use the command below.',
-    updateRestarting: 'Admin is restarting, waiting for the new version…', updateApplyDone: 'Upgraded to v{version}',
-    updateApplyFailed: 'Upgrade failed: {error}', updateRolledBack: 'Rolled back to v{version}', updateRefresh: 'Reload page',
-    updateFromTo: 'v{from} → v{to}', updateWaiting: 'Request queued, waiting for the host…', updateUpgradeTitle: 'Upgrade',
-    visitSearch: 'Search engines', visitSocial: 'Social media', visitOther: 'Other sites',
-    visitNoData: 'No visits yet — data is recorded when a front-end page loads.',
-    visitsHint: 'Collected from front-end pageviews only (the admin panel is excluded). Visitors are deduplicated by a browser-local id, so numbers are approximate.',
-    codes: 'Code & stats', codeStats: 'Tracking scripts', codeHead: 'Head code', codeBody: 'Body scripts',
-    codeStatsHint: 'Paste full tracking scripts (GA / GTM / Baidu etc.). Output as-is in head; publish to make it live.',
-    codeHeadHint: 'Output as-is in head — meta / link / script tags. Publish to make it live.',
-    codeBodyHint: 'Output as-is at the end of body — scripts that belong at page bottom. Publish to make it live.',
-    codeSaved: 'Code saved — publish to make it live',
-    selectItem: 'Pick an item', selectHint: 'Connected data types can be edited here and saved back to the data file.',
-    loading: 'Loading…', save: 'Save', saved: 'Saved', saving: 'Saving…',
-    add: 'Add', delete: 'Delete', edit: 'Edit', cancel: 'Cancel', confirm: 'Confirm',
-    target: 'Source', fields: 'Fields', slugTip: 'Internal id, used for routing and direct links',
-    newArticle: 'New article', refresh: 'Refresh', filterTitleSlug: 'Filter by title or slug',
-    saveLocal: 'Save', saveDraft: 'Save draft', draftSaved: 'Draft saved', scheduledSaved: 'Scheduled — publishes automatically when due',
-    schedulePublish: 'Schedule publish', scheduleOn: 'Scheduled: publishes at pubDate (requires host cron calling publish-due)', scheduleOff: 'Not scheduled: Publish takes effect immediately',
-    publish: 'Publish', update: 'Update', savedLocal: 'Saved locally (live on front-end)',
-    publishSite: 'Publish to site', publishSiteHint: 'Commit saved content to GitHub; live about 2–4 min after CI',
-    publishSiteConfirm: 'Commit the current backend content to GitHub and trigger a site build?',
-    publishingSite: 'Publishing…', publishNoChanges: 'Nothing to publish — the site is already up to date.',
-    publishedSite: 'Committed {n} files: {sha}. Live about 2–4 min after CI.',
-    backList: 'Back to list', source: 'Source', preview: 'Preview',
-    articleTitle: 'Title', articleSlug: 'Slug (URL)', slugHint: 'Generate from title',
-    description: 'Summary (auto from body if empty)', image: 'Cover image path (optional)',
-    body: 'Body Markdown (no frontmatter)', pubDate: 'Publish date (UTC+8)', updatedDate: 'Updated date (optional)',
-    category: 'Main category', categories: 'Extra categories', tags: 'Tags (comma separated)',
-    selectCategory: 'Select a category…', searchCategory: 'Type to filter categories…', noCategoryMatch: 'No match',
-    selectedCategories: 'Selected extra categories', removeCategory: 'Remove',
-    keywords: 'Keywords (comma separated)', author: 'Author', seoTitle: 'SEO title (optional)',
-    canonical: 'Custom canonical (optional)', canonicalHint: 'Full URL; leave blank to use the default article URL', noindex: 'noindex (emits noindex,follow)',
-    sidebar: 'Show sidebar', draftFlag: 'Save as draft (no front-end page)',
-    status: 'Status', statePublished: 'Published', stateDraft: 'Draft', stateLocal: 'Local', stateScheduled: 'Scheduled',
-    hasDraft: 'Has draft', noArticles: 'No articles', genSlug: 'Generate from title',
-    modeLocalHint: 'Local mode: save writes the md file directly, front-end updates instantly.',
-    modeGithubHint: 'Online mode: save draft then publish to GitHub, live in ~2-4 min.',
-    modeLocalShort: 'Local · instant', modeGithubShort: 'GitHub · commit to publish', modeD1Short: 'D1 data source',
-    importMd: 'Import MD', uploadCover: 'Upload…', insertImage: 'Insert image',
-    bodyPlaceholder: 'Body Markdown. Paste a screenshot (Ctrl+V) or drop image files to compress & upload; paste a full md with frontmatter to split into fields',
-    importMdFail: 'Failed to parse md: ', importMdConfirm: 'Unsaved changes will be overwritten by the import. Continue?',
-    dealId: 'ID', dealCampaign: 'Campaign', dealCoupon: 'Coupon', dealStart: 'Start date', dealEnd: 'End date',
-    dealImage: 'Image', dealDateHint: 'Date format 2026-11-23; empty end date = never expires',
-    importFile: 'Import file', imported: 'Import', dealImportHint: 'Paste CSV or JSON (id / title / link required); merges by ID. Writes generated JSON — update the source CSV too',
-    prodImportHint: 'Paste CSV (with slug column) or JSON array; merges by slug, existing products are kept',
-    dealsReadOnlyHint: 'Read-only: deals are generated from CSV; edit the source instead',
-    csvEmpty: 'CSV is empty',
-    toolName: 'Name', toolTagline: 'Tagline', toolPrice: 'From price', toolFree: 'Free tier',
-    toolCats: 'Categories', toolIcon: 'Icon', toolHref: 'Main link', toolHrefType: 'Link type', toolAffiliate: 'Affiliate slug',
-    toolCatsHint: 'Separate categories with commas', toolSaved: 'Written back to tools.ts, front-end updates instantly',
-    toolAffiliateHint: 'Affiliate slug: when shown in the homepage featured section, clicks go to /goto/<slug>/ first; empty means the main link above.',
-    toolLinks: 'Links', toolOfficial: 'Official link', toolAffiliateUrl: 'Affiliate link', toolReviewUrl: 'Review page',
-    toolActive: 'Active link on site', toolLinkHint: 'The three links are stored independently; the tool card on the front-end only uses the one selected as the active link.',
-    toolLinkEmpty: 'The {type} is empty, so it cannot be active', toolLinkUrlBad: 'Invalid link: {url}',
-    toolOfficialShort: 'Official', toolAffiliateShort: 'Affiliate', toolReviewShort: 'Review',
-    toolReviewHint: 'Path of the on-site review article, e.g. /wordpress-com-review/',
-    toolAffiliateUrlHint: 'A full affiliate URL or a /goto/<slug>/ short link.', toolAffiliatePh: 'https://… or /goto/<slug>/',
-    toolActiveHint: 'Saving writes the selected link to the card href; the front-end only follows that one.',
-    dealTime: 'Valid', dealDetail: 'Deal details', dealNew: 'New deal', dealContentHint: 'A | in the description means a line break (CSV convention)',
-    catAddForm: 'Add new category', catEditForm: 'Edit category', catCancelEdit: 'Cancel editing',
-    catAdvanced: 'Advanced: legacy path / aliases (optional)', catArticles: 'Posts', catChildShort: '+ Child',
-    tagAddForm: 'Add new tag', tagEditForm: 'Edit tag',
-    productDetail: 'Product details', productMain: 'Basic info', productContent: 'Content', productMedia: 'Links & images',
-    productPlatform: 'Platform', productShort: 'Summary', productDescription: 'Description', productOfficialUrl: 'Official URL',
-    productKeepHint: 'Detail blocks, gallery, specs, regular price and other fields are preserved and not edited here.',
-    productMore: 'More fields', productJsonBad: 'Invalid JSON for {key}', productAllFields: 'Every field is editable here; saving writes back to the product file.',
-    linkCopy: 'Copy', copyDone: 'Copied',
-    // Taxonomy (category tree + tags)
-    catTree: 'Categories', catTags: 'Tags', catName: 'Category name', catSlug: 'slug', catDesc: 'Description',
-    catLegacy: 'Legacy path (301)', catAliases: 'Previous keys', catLegacyAliases: 'Legacy aliases',
-    catParent: 'Parent', catTopLevel: '(top level)',
-    catPath: 'Path', catAdd: 'Add category', catAddChild: 'Add child', catMoveUp: 'Move up', catMoveDown: 'Move down',
-    catDeleteConfirm: 'Delete this category and all its children? Articles referencing it must be updated first.',
-    catSaved: 'Written back to categories.ts; the picker is in sync',
-    tagAdd: 'Add tag', tagName: 'Tag name', tagSlug: 'Tag slug', tagCount: 'Posts (auto)',
-    tagDeleteConfirm: 'Delete this tag? Existing article tags will not be removed.',
-    // Appearance
-    siteSaved: 'Written back to site.ts · SITE', headerLabel: 'Label', headerHref: 'Link', headerHot: 'HOT badge',
-    headerAdd: 'Add menu item', headerSaved: 'Written back to site.ts · NAV',
-    footColumns: 'Footer columns', footLinks: 'Links', footSocials: 'Social buttons', footLinkCount: '{count} link(s)',
-    footColumnTitle: 'Column title', footAdd: 'Add column', footSocialAdd: 'Add social button', footSaved: 'Written back to site.ts · FOOTER_COLUMNS / SOCIALS',
-    blockSaved: 'Written back to promos.ts', blockAdd: 'Add block', blockEmpty: 'This block is empty',
-    blocksScopeHint: 'Only site-wide blocks live here (sidebar promo, deals banner…). Per-page copy belongs in Pages.',
-    blockPageBadge: 'Block page', blockPageHint: 'Edit this page data as JSON; saving writes the host repo. Rebuild the front-end to publish.',
-    // Pages
-    newPage: 'New page', pageTemplate: 'Template', pageCrumb: 'Breadcrumb', pageLead: 'Lead',
-    pagePath: 'Custom path', pageComponent: 'Component', pageSaved: 'Page saved; front-end updates instantly',
-    pageBodyPlaceholder: 'Page body Markdown. Switch between source / preview; no WYSIWYG.',
-    systemPages: 'Template pages', systemPagesHint: 'Template pages are laid out in Astro templates; only the copy is editable here, and it goes live after a build / publish.',
-    tplPageBadge: 'Template', mdPageBadge: 'md',
-    tplPagesHint: 'Pages marked "Template" are laid out in Astro templates; only copy fields are editable, and changes go live after a build / publish.',
-    tplEditorHint: 'Layout lives in the Astro template; edit only the copy here. Saving writes data/systemPages.json.',
-    tplSaved: 'Template page copy saved',
-    tplListAdd: 'Add row', tplListEmpty: 'Nothing here yet', tplSelectEmpty: 'Add a group first', tplDeleteRow: 'Delete this row?',
-    homePage: 'Home', aboutPage: 'About', faqPage: 'FAQ & messages',
-    templatePage: 'Template page', componentPage: 'Component page',
-    componentPageHint: 'This page body is rendered by a front-end component. Only basic fields are editable here; manage the data in the matching panel.',
-    viewFrontend: 'View live page', manageTools: 'Open Tools',
-    openFrontend: 'Open live page', tplExpandAll: 'Expand all', tplCollapseAll: 'Collapse all',
-    statusAll: 'All', statusPending: 'Pending', statusApproved: 'Approved', statusSpam: 'Spam',
-    approve: 'Approve', spam: 'Spam', reply: 'Reply', replyPlaceholder: 'Reply as site owner…',
-    page: 'Page', who: 'Visitor', content: 'Content', date: 'Date', status: 'Status', actions: 'Actions',
-    noComments: 'No comments match this filter',
-    // D1 messages / likes / clicks (HouseScenery)
-    message: 'Message', statusNew: 'New', statusRead: 'Read',
-    markRead: 'Mark read', markUnread: 'Mark unread', noMessages: 'No messages match this filter',
-    msgDeleteConfirm: 'Delete this message?',
-    statsReadOnlyHint: 'Read-only stats · fetched directly from D1, not via Worker', noStats: 'No stats yet',
-    typeNew: 'New type', typeSettings: 'Type settings', typeBuiltin: 'Built-in',
-    typeName: 'Type name', typeNameEn: 'English name', typeSlug: 'Type slug',
-    typeSlugHint: 'Lowercase letters / digits / hyphens; cannot change after creation',
-    typeFields: 'Fields', typeAddField: 'Add field', typeFieldKey: 'Field key',
-    typeFieldLabel: 'Field label', typeFieldType: 'Field type', typeFieldDelete: 'Remove',
-    typeSaved: 'Type definition saved', typeDeleted: 'Type deleted',
-    typeDelete: 'Delete type', typeDeleteConfirm: 'Deleting "{name}" also deletes its {count} record(s). Continue?',
-    typeNoRecords: 'This type has no records yet', typeRecordSaved: 'Written back to this type\'s record file',
-    typeDataFile: 'Record file', typeLoadFail: 'Failed to load type definitions: ',
-    typeList: 'Types', typeRecords: 'Records', typeNoTypes: 'No custom types yet. Click "New type" to start.',
-    typeAddRow: 'Add row', typeSaveRecords: 'Save records', typeRecordsHint: 'Fields come from the type definition; saving writes back to this type\'s record file',
-    typeFieldEn: 'English label', typeNewHint: 'New type: fill in the name and fields, then save', typeSelectHint: 'Pick a type, or create a new one',
-    fieldText: 'Text', fieldTextarea: 'Long text', fieldNumber: 'Number', fieldCheckbox: 'Checkbox', fieldDate: 'Date', fieldUrl: 'URL',
-    linkSlug: 'Slug', title: 'Title', note: 'Note', url: 'URL', clicks: 'Clicks',
-    search: 'Search', import: 'Import', importHint: 'Paste JSON or CSV to merge',
-    addLink: 'New link', saveAll: 'Save all', unsaved: 'Unsaved changes',
-    productSlug: 'Slug', productName: 'Name', productBrand: 'Brand', productCats: 'Categories',
-    productPrice: 'Price', productAffUrl: 'Affiliate URL', productImage: 'Image', productSummary: 'Summary',
-    productCampaign: 'Campaign', productFile: 'Source file', addProduct: 'New product',
-    productHint: 'Only common fields are editable; galleries, details, specs and other fields stay as they are',
-    affTermHint: 'Category / tag terms and product assignments; saved back to taxonomy.json (shared with article terms).',
-    affTermSearch: 'Filter terms or products', affTermAdd: 'Add term', affTermName: 'Name', affTermOrder: 'Order',
-    affTermProducts: 'Assigned products', affTermEmpty: 'No terms yet; click Add term to start', affTermSaved: 'Terms saved',
-    productSaved: 'Written back to product files', emptyProductSlug: 'Product slug is required',
-    from: 'From path', to: 'To', code: 'Code', hits: 'Hits',
-    addRedirect: 'Add redirect',
-    redirectFromBad: 'From path must start with /', redirectToRequired: 'To is required',
-    path: 'Path', count: 'Count', last: 'Last', clearOld: 'Clear older than 180 days',
-    password: 'Password', login: 'Log in', loginHint: 'Enter username or email and password', loginId: 'Username or email', loginError: 'Wrong password', logout: 'Log out',
-    adminToken: 'Admin token (ADMIN_TOKEN)', loginTokenHint: 'Use the ADMIN_TOKEN from the server .env', enter: 'Enter',
-    useToken: 'Sign in with admin token', backToPassword: 'Back to username and password',
-    createAdmin: 'Create the first admin', bootstrapHint: 'Token verified. Set a username and password for daily sign-in.',
-    viewSite: 'View site', collapseSidebar: 'Collapse sidebar', expandSidebar: 'Expand sidebar',
-    siteOwner: 'Owner', replyMark: '↳ Reply',
-    noFrontmatter: 'Missing frontmatter', imageDecodeFail: 'Failed to decode image',
-    compressing: 'Compressing {name} ({i}/{n})…', compressFail: 'Failed to compress {name}: {msg}',
-    uploadingImages: 'Uploading {n} image(s)…', uploadedImages: 'Uploaded {n} image(s)',
-    uploadFail: 'Upload failed: {msg}',
-    compressingCover: 'Compressing cover…', uploadingCover: 'Uploading cover…',
-    coverUploaded: 'Cover uploaded', coverUploadFail: 'Cover upload failed: {msg}',
-    slugRequired: 'Slug is required',
-    publishConfirm: 'Publish {slug}? It goes live in ~2–4 min after the CI build.',
-    publishUnchanged: 'Content matches the repository — nothing to commit',
-    published: 'Committed: {url}; live after the CI build',
-    idRequired: 'ID is required: {name}', titleRequired: 'Title is required: {id}', idDup: 'ID already exists: {id}',
-    toolSlugRequired: 'Slug is required: {name}', toolNameRequired: 'Name is required: {slug}',
-    deleteCommentConfirm: 'Delete this comment?', emptyLinkSlug: 'Slug is required',
-    dropConfirm: 'Count dropped from {before} to {after}. Delete that many anyway?',
-    clearOldConfirm: 'Clear records older than 180 days?',
-    discardSwitch: 'Discard unsaved changes and switch project?', discardLeave: 'Discard unsaved changes and leave?',
-    // Authors
-    authorHint: 'Pick the article author from this list; the slug maps to /author/<slug>/ on the site. Renaming does not rewrite existing articles.',
-    authorAtLeastOne: 'Keep at least one author', authorInUse: '{name} is still used by {count} articles; deleting it will not rewrite those articles',
-    // Old backend parity: comments / links / 404 / redirects
-    sourceAll: 'All sources', sourceGuestbook: 'Guestbook', sourceArticle: 'Article comments',
-    pageTotal: '{count} total{note} · page {page}/{total} ({from}-{to})', prevPage: 'Previous', nextPage: 'Next', perPage: 'Per page', apiNotFound: 'Endpoint not found. The server may still be an old process — restart node server.mjs.',
-    copyPath: 'Copy path', copyUrl: 'Copy URL', exportJson: 'Export JSON', exportCsv: 'Export CSV', importFromFile: 'Import file…',
-    linkUrlBad: 'Target link must start with http:// or https://', linkSlugBad: 'Slug may only contain letters, digits, - and _',
-    linkSlugDup: 'Slug already exists: {slug}', linkHint: 'Public path: /goto/<slug>/; imports merge without deleting existing rows.',
-    filteredNote: ' ({count} total, filtered)',
-    toRedirect: 'Make redirect', redirectPrompt: 'Redirect {path} to (/path or full URL):',
-    redirectHint: 'Changes take effect immediately, no redeploy needed; changing the from path removes the old rule first.',
-    clearOldCountConfirm: 'Clear {count} records with no visits in the last 180 days?', noOldRecords: 'No records older than 180 days',
-    // Media library
-    media: 'Media', mediaUpload: 'Upload images', mediaSearch: 'Search file name', mediaEmpty: 'No images yet — upload one first',
-    mediaDeleteConfirm: 'Delete this image? This cannot be undone.', mediaRefs: 'This image is still referenced by:',
-    mediaForceDelete: 'Delete anyway', mediaDeleted: 'Image deleted', mediaPick: 'Pick from media', mediaPickTitle: 'Choose an image', mediaUrl: 'Image URL',
-    mediaNoConfig: 'This project has no uploadDir configured', mediaSelected: 'Selected: {url}',
-    mediaView: 'View', mediaGrid: 'Grid', mediaList: 'List', view: 'View',
-    mediaDetail: 'Image details', mediaTitle: 'Title', mediaAlt: 'Alt text', mediaCaption: 'Caption',
-    mediaUsage: 'Used in', mediaNoUsage: 'Not referenced',
-    // Users & revisions
-    users: 'Users', userNew: 'New user', userName: 'Username', userPassword: 'Password (required on create, blank to keep)',
-    displayName: 'Display name (byline)', bio: 'Bio', userEmail: 'Email', userEmailHint: 'Optional; for contact and notifications, not used to sign in',
-    userRole: 'Role', roleAdmin: 'Admin', roleEditor: 'Editor',
-    userHint: 'A user is an author: the display name is the byline and the site "manager". Admin has full access; editors cannot open site info / appearance / tools / affiliate / content types / redirects, and cannot delete media.',
-    userDenied: 'Your role has no access to this page', history: 'History', historyEmpty: 'No revisions yet', historyRestore: 'Restore this version',
-    historyRestoreConfirm: 'Restore this version? The current version will be saved first.', historyDiff: 'Line diff', historyLoadFail: 'Failed to load history: ',
-    auditSaved: 'Written to the audit log',
-  },
-};
-
-let lang = localStorage.getItem('intence-lang') === 'en' ? 'en' : 'zh';
 let manifest = { items: [] };
 let session = { authRequired: false, authMode: 'none', authenticated: true, projects: [], defaultProject: '', user: null, siteName: '', siteTagline: '', siteLogo: '' };
 let authMode = 'none';
@@ -465,22 +18,7 @@ let currentProjectInfo = null;
 let activeSlug = null;
 let dirty = false;
 
-const elNav = document.getElementById('nav');
-const elPanel = document.getElementById('panel');
-const elPill = document.getElementById('conn-pill');
-const elLogout = document.getElementById('logout-btn');
-const elOverlay = document.getElementById('login-overlay');
-const elProjectSelect = document.getElementById('project-select');
-const elProjectName = document.getElementById('project-name');
-const elProjectPath = document.getElementById('project-path');
-const elSidebarToggle = document.getElementById('sidebar-toggle');
-const elSidebarReopen = document.getElementById('sidebar-reopen');
-const elViewSite = document.getElementById('view-site');
-const elSidebarVersion = document.getElementById('sidebar-version');
-const elBrandFavicon = document.getElementById('brand-favicon');
-const elBrandMark = document.getElementById('brand-mark');
-const elTabFavicon = document.getElementById('tab-favicon');
-const SIDEBAR_KEY = 'intence-sidebar-collapsed';
+// 静态 DOM 引用与 SIDEBAR_KEY 已迁至 ./core/dom.js、./core/constants.js
 let updateInfo = null;
 
 /** 外观 → 样式的 8 个语义色 + 字体，实时作用到后台界面 */
@@ -563,101 +101,13 @@ function applySidebarState() {
   elSidebarToggle.title = t(collapsed ? 'expandSidebar' : 'collapseSidebar');
 }
 
-function t(key, vars) {
-  let text = I18N[lang][key] ?? key;
-  if (vars) for (const [k, v] of Object.entries(vars)) text = text.replaceAll(`{${k}}`, String(v));
-  return text;
-}
 /** 后台列表里的标题跳转到前台对应页面 */
 function adminFrontHref(path) {
   const base = currentProjectInfo?.siteUrl || location.origin;
   try { return new URL(path || '/', base).href; } catch { return path || '/'; }
 }
 
-function pick(obj, enKey, zhKey) { return lang === 'en' ? (obj[enKey] || obj[zhKey]) : obj[zhKey]; }
-function kindLabel(kind) {
-  const map = lang === 'en'
-    ? { json: 'JSON', md: 'MD', 'json-list': 'List', 'json-tree': 'Tree', media: 'MEDIA' }
-    : { json: 'JSON', md: 'MD', 'json-list': '列表', 'json-tree': '树', media: '媒体' };
-  return map[kind] || String(kind).toUpperCase();
-}
-function esc(s) {
-  return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
-// 单层 <p>…</p> 包裹：编辑时剥壳显示，保存时补回（前台按 HTML 渲染）
-const P_WRAP_RE = /^\s*<p(?:\s[^>]*)?>\s*([\s\S]*?)\s*<\/p>\s*$/i;
-
-// ---------------- 老后台四块通用工具：分页 / slug / 头像 / 复制 / 下载 ----------------
-
-const GUESTBOOK_SLUG = 'faq-leave-message';
-const PAGE_SIZES = [30, 50, 100];
-const pageSizeState = {};   // key -> 每页条数，默认 30
-const pageState = {};       // key -> 当前页
-function pageSizeOf(key) { return pageSizeState[key] || 30; }
-function paginate(key, items) {
-  const size = pageSizeOf(key);
-  const total = Math.max(1, Math.ceil(items.length / size));
-  pageState[key] = Math.min(Math.max(1, pageState[key] || 1), total);
-  const page = pageState[key];
-  return {
-    slice: items.slice((page - 1) * size, page * size), page, total, count: items.length, size,
-    from: items.length ? (page - 1) * size + 1 : 0, to: Math.min(page * size, items.length),
-  };
-}
-function pagerHtml(key, info, note = '') {
-  if (!info.count) return '';
-  const nums = [];
-  for (let i = 1; i <= info.total; i++) {
-    const far = info.total > 7 && Math.abs(i - info.page) > 1 && i !== 1 && i !== info.total;
-    if (far) { if (nums[nums.length - 1] !== '…') nums.push('…'); continue; }
-    nums.push(i);
-  }
-  return `<div class="pager">
-    <span class="pager-info">${esc(t('pageTotal', { count: info.count, note, page: info.page, total: info.total, from: info.from, to: info.to }))}</span>
-    ${info.total > 1 ? `<button class="btn-mini" data-pager="${key}" data-page="${info.page - 1}" ${info.page <= 1 ? 'disabled' : ''}>${t('prevPage')}</button>
-    ${nums.map((n) => n === '…' ? '<span class="pager-gap">…</span>'
-      : `<button class="btn-mini ${n === info.page ? 'primary' : ''}" data-pager="${key}" data-page="${n}">${n}</button>`).join('')}
-    <button class="btn-mini" data-pager="${key}" data-page="${info.page + 1}" ${info.page >= info.total ? 'disabled' : ''}>${t('nextPage')}</button>` : ''}
-    <label class="pager-size">${t('perPage')}
-      <select data-pager-size="${key}">${PAGE_SIZES.map((n) => `<option value="${n}" ${n === info.size ? 'selected' : ''}>${n}</option>`).join('')}</select>
-    </label>
-  </div>`;
-}
-function bindPager(box, key, redraw) {
-  box.querySelectorAll(`[data-pager="${key}"]`).forEach((b) => b.addEventListener('click', () => {
-    pageState[key] = Number(b.dataset.page);
-    redraw();
-  }));
-  const sizeSel = box.querySelector(`[data-pager-size="${key}"]`);
-  if (sizeSel) sizeSel.addEventListener('change', () => {
-    pageSizeState[key] = Number(sizeSel.value) || 30;
-    pageState[key] = 1;
-    redraw();
-  });
-}
-function slugify(s) {
-  const base = String(s || '').toLowerCase().replace(/['’"]/g, '')
-    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/g, '');
-  return base || 'link-' + Date.now().toString(36).slice(-6);
-}
-function avatarHtml(name) {
-  const n = String(name || t('siteOwner')).trim() || t('siteOwner');
-  let h = 0;
-  for (let i = 0; i < n.length; i++) h = (h * 31 + n.charCodeAt(i)) >>> 0;
-  const colors = ['#5b8def', '#e07a5f', '#3d9a76', '#9b6fc4', '#d9803c', '#2f9e9e', '#c2567a'];
-  return `<span class="cm-avatar" style="background:${colors[h % colors.length]}">${esc([...n][0] || '匿')}</span>`;
-}
-async function copyText(text) {
-  try { await navigator.clipboard.writeText(text); setSaveState(t('saved'), 'ok'); }
-  catch (e) { setSaveState(e.message, 'err'); }
-}
-function downloadText(name, text, type) {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([text], { type }));
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-}
+// UI 工具（分页 / 转义 / slug / 头像 / 复制 / 下载 / diff）已迁至 ./ui/index.js
 async function refreshPendingCount() {
   const btn = document.querySelector('.nav-item[data-slug="content-comments"]');
   if (!btn) return;
@@ -720,29 +170,7 @@ async function switchProject(id) {
 
 // 所有请求都用相对路径：页面挂在 /managercenter/ 下时自动带前缀，本地根路径下不变。
 // token 模式沿用老后台习惯：只存本机浏览器，15 天免登录。
-const TOKEN_KEY = 'intence-admin-token';
-const TOKEN_TTL = 15 * 24 * 60 * 60 * 1000;
-function saveAdminToken(v) {
-  localStorage.setItem(TOKEN_KEY, JSON.stringify({ token: v, exp: Date.now() + TOKEN_TTL }));
-}
-function clearAdminToken() { localStorage.removeItem(TOKEN_KEY); }
-function loadAdminToken() {
-  try {
-    const raw = localStorage.getItem(TOKEN_KEY) || '';
-    if (!raw) return '';
-    let obj;
-    try { obj = JSON.parse(raw); } catch { obj = { token: raw }; }
-    if (!obj || !obj.token) return '';
-    if (obj.exp && Date.now() > obj.exp) { clearAdminToken(); return ''; }
-    return obj.token;
-  } catch { return ''; }
-}
-function tokenHeader() {
-  // 首屏拉 /api/session 时还不知道 authMode，但只要本地有 token 就带上：
-  // 服务端只在配了 ADMIN_TOKEN 时才认它，其它模式不会受影响。
-  const tk = loadAdminToken();
-  return tk ? { 'x-admin-token': tk } : {};
-}
+// Token 存取已迁至 ./core/token.js
 
 // password = 日常用户名密码；token = 应急/脚本；bootstrap = token 通过后创建首个管理员
 let loginMode = 'password';
@@ -1098,12 +526,7 @@ async function publishSite() {
   }
 }
 
-function setSaveState(text, tone) {
-  const el = document.getElementById('save-state');
-  if (!el) return;
-  el.textContent = text || '';
-  el.className = 'save-state ' + (tone || '');
-}
+// setSaveState 已迁至 ./ui/index.js
 
 function withProject(url) {
   if (!currentProject || !url.startsWith('/api/')) return url;
@@ -1128,6 +551,56 @@ async function api(url, options = {}) {
   return data;
 }
 
+/** 列表接口按页取数：翻页/改每页条数/搜索时才重新请求 */
+function listParams(key, q = '') {
+  const size = pageSizeOf(key);
+  const page = Math.max(1, pageState[key] || 1);
+  const params = new URLSearchParams({ offset: String((page - 1) * size), limit: String(size) });
+  if (q) params.set('q', q);
+  return params.toString();
+}
+function pageParamsFor(key, page, q = '') {
+  const size = pageSizeOf(key);
+  const params = new URLSearchParams({ offset: String((Math.max(1, page) - 1) * size), limit: String(size) });
+  if (q) params.set('q', q);
+  return params.toString();
+}
+
+/**
+ * 首屏只取第一页；之后在浏览器空闲时按顺序预取后续页并缓存。
+ * 命中缓存的翻页是同步的；搜索/改每页条数/任何写入都会 reset，避免旧数据回魂。
+ */
+function createPagePrefetch(fetchPage, isAlive = () => true) {
+  const cache = new Map();
+  let gen = 0, timer = null, next = 2, totalPages = 1;
+  function cancel() { gen++; clearTimeout(timer); timer = null; }
+  function reset(count) {
+    cancel(); cache.clear(); next = 2;
+    totalPages = Math.max(1, Number(count) || 1);
+  }
+  function setTotal(count) { totalPages = Math.max(1, Number(count) || 1); }
+  function schedule() {
+    if (timer || next > totalPages) return;
+      timer = setTimeout(async () => {
+        timer = null;
+        const myGen = gen;
+        if (myGen !== gen || !isAlive()) return;
+        const page = next++;
+      if (myGen !== gen || cache.has(page)) { if (myGen === gen) schedule(); return; }
+      try {
+        const data = await fetchPage(page);
+        if (myGen !== gen) return;
+        cache.set(page, data);
+        schedule();
+      } catch {
+        // 后台预取失败不打扰界面，翻到那页时会重新请求
+        if (myGen === gen) schedule();
+      }
+    }, 250);
+  }
+  return { reset, setTotal, schedule, get: (page) => cache.get(page), put: (page, data) => cache.set(page, data) };
+}
+
 async function loadEditor(item) {
   const box = document.getElementById('editor');
   if (session.user?.role === 'editor' && EDITOR_DENIED.has(item.slug)) {
@@ -1137,9 +610,9 @@ async function loadEditor(item) {
   try {
     switch (item.slug) {
       case 'content-articles': {
-        // 列表与项目信息并行取，列表先渲染；编辑器要用的类目/作者不在这里等
+        // 只取第一页；列表与项目信息并行取，编辑器要用的类目/作者不在这里等
         const [list, project] = await Promise.all([
-          api('/api/admin/articles'),
+          api('/api/admin/articles?' + listParams('articles')),
           api('/api/project').catch(() => null),
         ]);
         return renderArticles(box, list, project);
@@ -1478,19 +951,7 @@ async function renderUsers(box, data) {
 
 // ---------------- 历史版本：列表 / 行级 diff / 回滚 ----------------
 
-function lineDiff(a, b) {
-  const x = String(a ?? '').split('\n'), y = String(b ?? '').split('\n');
-  let head = 0;
-  while (head < x.length && head < y.length && x[head] === y[head]) head++;
-  let tail = 0;
-  while (tail < x.length - head && tail < y.length - head && x[x.length - 1 - tail] === y[y.length - 1 - tail]) tail++;
-  const out = [];
-  for (let i = 0; i < head; i++) out.push('  ' + x[i]);
-  for (let i = head; i < x.length - tail; i++) out.push('- ' + x[i]);
-  for (let i = head; i < y.length - tail; i++) out.push('+ ' + y[i]);
-  for (let i = x.length - tail; i < x.length; i++) out.push('  ' + x[i]);
-  return out.join('\n');
-}
+// lineDiff 已迁至 ./ui/index.js
 
 async function openHistory({ type, slug, currentText = '', onRestored }) {
   if (!slug) { setSaveState(t('slugRequired'), 'err'); return; }
@@ -1760,8 +1221,15 @@ async function getAuthorNames() {
 
 
 async function renderArticles(box, data, projectInfoArg) {
-  let articles = data.articles.slice();
+  let articles = (data.articles || []).slice();
+  let total = Number(data.count ?? articles.length);
+  let currentPage = Number(data.page || 1);
+  let currentLimit = Number(data.limit || pageSizeOf('articles'));
   let query = '';
+  let searchTimer = null;
+  let caretAfterRender = null;
+  const fetchPage = (page) => api('/api/admin/articles?' + pageParamsFor('articles', page, query.trim()));
+  const prefetch = createPagePrefetch(fetchPage, () => box.isConnected);
   const projectInfo = projectInfoArg || { siteUrl: '', uploadDir: '', articles: { mode: 'github' } };
   const mode = projectInfo.articles?.mode || 'github';
   const isLocal = mode === 'local';
@@ -1787,20 +1255,38 @@ async function renderArticles(box, data, projectInfoArg) {
   // 编辑态：主类目（单选）与附加类目（多选）共用这份数据
   let extraCats = [];
 
+  function applyPage(r) {
+    articles = (r.articles || []).slice();
+    total = Number(r.count ?? articles.length);
+    currentPage = Number(r.page || 1);
+    currentLimit = Number(r.limit || pageSizeOf('articles'));
+    prefetch.setTotal(Math.ceil(total / currentLimit));
+  }
+
+  async function loadPage(redraw = true) {
+    const page = Math.max(1, pageState.articles || 1);
+    let r = prefetch.get(page);
+    try {
+      if (!r) { r = await fetchPage(page); prefetch.put(page, r); }
+      applyPage(r);
+    } catch (e) { setSaveState(e.message, 'err'); }
+    if (redraw) drawList();
+    prefetch.schedule();
+  }
+
   function drawList() {
-    const shown = query ? articles.filter((a) => (a.title + a.slug).toLowerCase().includes(query.toLowerCase())) : articles;
-    const info = paginate('articles', shown);
+    const info = paginateRemote('articles', { count: total, page: currentPage, limit: currentLimit });
     box.innerHTML = `
       <div class="toolbar">
         <button class="btn-mini primary" id="art-new">+ ${t('newArticle')}</button>
         <button class="btn-mini" id="art-refresh">${t('refresh')}</button>
         <input class="search" id="art-search" placeholder="${t('filterTitleSlug')}" value="${esc(query)}" />
-        <span class="count">${shown.length} / ${articles.length}</span>
+        <span class="count">${total}</span>
       </div>
       <div class="hint">${t(isLocal ? 'modeLocalHint' : 'modeGithubHint')}</div>
       <div class="card"><table class="data-table"><thead><tr>
         <th class="col-title">${t('articleTitle')}</th><th>slug</th><th>${t('category')}</th><th>${t('pubDate')}</th><th>${t('status')}</th><th>${t('actions')}</th>
-      </tr></thead><tbody>${info.slice.map((a) => `
+      </tr></thead><tbody>${articles.map((a) => `
         <tr data-slug="${esc(a.slug)}">
           <td class="col-title">${articleHref(a) ? `<a class="row-name" href="${esc(articleHref(a))}" target="_blank" rel="noopener" title="${esc(t('openFrontend'))}">${esc(a.title)}</a>` : esc(a.title)}</td>
           <td><code>${esc(a.slug)}</code></td>
@@ -1812,34 +1298,36 @@ async function renderArticles(box, data, projectInfoArg) {
             <button class="btn-mini danger" data-act="del">${t('delete')}</button>
           </td>
         </tr>`).join('')}</tbody></table></div>
-      ${pagerHtml('articles', info, query ? t('filteredNote', { count: articles.length }) : '')}`;
-    bindPager(box, 'articles', drawList);
+      ${pagerHtml('articles', info, query ? t('filteredNote', { count: total }) : '')}`;
+    bindPager(box, 'articles', loadPage);
     const search = document.getElementById('art-search');
     search.addEventListener('input', () => {
       query = search.value;
+      caretAfterRender = search.selectionStart;
       pageState.articles = 1;
-      const pos = search.selectionStart;
-      drawList();
-      const s2 = document.getElementById('art-search');
-      s2.focus(); s2.setSelectionRange(pos, pos);
+      prefetch.reset();
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(loadPage, 200);
     });
     document.getElementById('art-new').addEventListener('click', () => openEditor(null));
-    document.getElementById('art-refresh').addEventListener('click', async () => {
-      articles = (await api('/api/admin/articles')).articles;
-      drawList();
-    });
+    document.getElementById('art-refresh').addEventListener('click', () => { prefetch.reset(); loadPage(); });
     box.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', async () => {
       const slug = b.closest('tr').dataset.slug;
       if (b.dataset.act === 'edit') openEditor(slug);
       else if (confirm(`${t('delete')} ${slug}?`)) {
         try {
           await api('/api/admin/articles', { method: 'DELETE', body: JSON.stringify({ slug }) });
-          articles = articles.filter((a) => a.slug !== slug);
           setSaveState(t('saved'), 'ok');
-          drawList();
+          prefetch.reset();
+          await loadPage();
         } catch (e) { setSaveState(e.message, 'err'); }
       }
     }));
+    if (caretAfterRender !== null) {
+      const s2 = document.getElementById('art-search');
+      if (s2) { s2.focus(); s2.setSelectionRange(caretAfterRender, caretAfterRender); }
+      caretAfterRender = null;
+    }
   }
 
   async function openEditor(slug) {
@@ -2185,7 +1673,8 @@ async function renderArticles(box, data, projectInfoArg) {
         body: JSON.stringify({ slug, md, sha: ART_CURRENT.draft?.publishedSha || '', asDraft: forceDraft === true || scheduled, clearDraft }),
       });
       ART_CURRENT.slug = slug;
-      articles = (await api('/api/admin/articles')).articles;
+      prefetch.reset();
+      await loadPage(false);
       dirty = false;
       return r;
     }
@@ -2223,7 +1712,9 @@ async function renderArticles(box, data, projectInfoArg) {
     }
   }
 
+  applyPage(data);
   drawList();
+  prefetch.schedule();
   // 列表已经在屏幕上，编辑器依赖后台预热，点「编辑」通常无需再等
   ensureEditorDeps();
 }
@@ -2247,8 +1738,11 @@ async function renderTabs(box, item) {
     const def = tabs.find((x) => x.slug === tab);
     if (!def || !def.api) { sub.innerHTML = `<div class="empty">${t('notConnected')}</div>`; return; }
     let data;
-    try { data = await api(def.api); }
-    catch (e) { sub.innerHTML = `<div class="hint error">${esc(e.message)}</div>`; return; }
+    try {
+      // 产品 2500+ 条，列表只取当前页；其余面板沿用一次性取数
+      const paged = def.slug === 'products' ? '?' + listParams('products') : '';
+      data = await api(def.api + paged);
+    } catch (e) { sub.innerHTML = `<div class="hint error">${esc(e.message)}</div>`; return; }
     if (def.slug === 'deals') return renderDeals(sub, data);
     // 联盟类目/标签直接复用原「分类」的树形编辑器，只是数据源换成产品分类/标签（scope=affiliate）
     if (def.slug === 'categories' || def.slug === 'tags') return renderTaxonomy(sub, data, { tabs: [{ slug: def.slug }] }, def.api);
@@ -4328,21 +3822,45 @@ const PRODUCT_CONTENT_KEYS = ['short', 'summary', 'description', 'shortDescripti
 
 async function renderProducts(box, data, fieldDefs) {
   let rows = (data.products || []).map((p) => ({ ...p }));
+  let total = Number(data.count ?? rows.length);
+  let currentPage = Number(data.page || 1);
+  let currentLimit = Number(data.limit || pageSizeOf('products'));
   const defs = (fieldDefs || []).map((f) => typeof f === 'string' ? { key: f } : f);
   const nameKey = defs.find((f) => /name|title/i.test(f.key))?.key || 'name';
   const slugKey = defs.find((f) => /slug/i.test(f.key))?.key || 'slug';
+  const keyOf = (r) => String((r && (r[slugKey] || r.id || r.key)) || '');
   let query = '';
   let editing = null;
   let editIndex = -1;
+  let searchTimer = null;
+  let caretAfterRender = null;
+  // 只提交本页改动，服务端按 key 合并，未加载的记录原样保留
+  const pending = new Map();
+  const pendingDeletes = new Set();
+  const fetchPage = (page) => api('/api/admin/products?' + pageParamsFor('products', page, query.trim()));
+  const prefetch = createPagePrefetch(fetchPage, () => box.isConnected);
 
-  const isComplex = (v) => v && typeof v === 'object' && !Array.isArray(v);
-  const isObjArray = (v) => Array.isArray(v) && v.some((x) => x && typeof x === 'object');
-  const valueText = (v) => Array.isArray(v) && !isObjArray(v) ? v.join(', ') : (v && typeof v === 'object' ? JSON.stringify(v, null, 2) : String(v ?? ''));
+  function applyPage(r) {
+    rows = (r.products || []).map((p) => ({ ...p }));
+    total = Number(r.count ?? rows.length);
+    currentPage = Number(r.page || 1);
+    currentLimit = Number(r.limit || pageSizeOf('products'));
+    prefetch.setTotal(Math.ceil(total / currentLimit));
+  }
+
+  async function loadPage(redraw = true) {
+    const page = Math.max(1, pageState.products || 1);
+    let r = prefetch.get(page);
+    try {
+      if (!r) { r = await fetchPage(page); prefetch.put(page, r); }
+      applyPage(r);
+    } catch (e) { setSaveState(e.message, 'err'); }
+    if (redraw) drawList();
+    prefetch.schedule();
+  }
 
   function drawList() {
-    const q = query.trim().toLowerCase();
-    const shown = q ? rows.filter((r) => Object.values(r).some((v) => valueText(v).toLowerCase().includes(q))) : rows;
-    const info = paginate('products', shown);
+    const info = paginateRemote('products', { count: total, page: currentPage, limit: currentLimit });
     box.innerHTML = `
       <div class="toolbar">
         <input class="search" id="prod-search" placeholder="${t('search')}" value="${esc(query)}" />
@@ -4351,13 +3869,12 @@ async function renderProducts(box, data, fieldDefs) {
         <input type="file" id="prod-file" accept=".csv,.txt,.json" style="display:none" />
         <button class="btn-mini primary" id="prod-add">+ ${t('addProduct')}</button>
         <button class="btn primary" id="prod-save" ${dirty ? '' : 'disabled'}>${t('saveAll')}</button>
-        <span class="count">${shown.length} / ${rows.length}</span>
+        <span class="count">${total}</span>
       </div>
       <div class="hint">${t('productHint')} · ${t('prodImportHint')}</div>
       <div class="card"><table class="data-table"><thead><tr>
         <th>${esc(productLabel(nameKey))}</th><th>slug</th><th>${t('productPrice')}</th><th>${t('productFile')}</th><th>${t('actions')}</th>
-      </tr></thead><tbody>${info.slice.map((r) => {
-        const idx = rows.indexOf(r);
+      </tr></thead><tbody>${rows.map((r, idx) => {
         return `<tr data-idx="${idx}">
           <td><a class="row-name" href="${esc(adminFrontHref(`/products/${encodeURIComponent(String(r[slugKey] || ''))}`))}" target="_blank" rel="noopener" title="${esc(t('openFrontend'))}">${esc(r[nameKey] || r.slug || '—')}</a>
             <span class="row-sub">${esc(r.brand || r.platform || '')}</span></td>
@@ -4368,10 +3885,17 @@ async function renderProducts(box, data, fieldDefs) {
             <button class="btn-mini danger" data-del="${idx}">${t('delete')}</button></td>
         </tr>`;
       }).join('')}</tbody></table></div>
-      ${pagerHtml('products', info, q ? t('filteredNote', { count: rows.length }) : '')}`;
-    bindPager(box, 'products', drawList);
+      ${pagerHtml('products', info, query ? t('filteredNote', { count: total }) : '')}`;
+    bindPager(box, 'products', loadPage);
     const search = box.querySelector('#prod-search');
-    search.addEventListener('input', () => { query = search.value; pageState.products = 1; const pos = search.selectionStart; drawList(); const s2 = box.querySelector('#prod-search'); s2.focus(); s2.setSelectionRange(pos, pos); });
+    search.addEventListener('input', () => {
+      query = search.value;
+      caretAfterRender = search.selectionStart;
+      pageState.products = 1;
+      prefetch.reset();
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(loadPage, 200);
+    });
     box.querySelector('#prod-import').addEventListener('click', () => {
       const text = prompt(t('prodImportHint'));
       if (text) importProducts(text);
@@ -4388,24 +3912,35 @@ async function renderProducts(box, data, fieldDefs) {
       if (!('description' in row)) row.description = '';
       editing = row; editIndex = -1; drawEditor();
     });
-    box.querySelector('#prod-save').addEventListener('click', save);
+    box.querySelector('#prod-save').addEventListener('click', () => save(false));
     box.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => {
       editIndex = Number(b.dataset.edit);
       editing = { ...rows[editIndex] }; drawEditor();
     }));
     box.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => {
-      rows.splice(Number(b.dataset.del), 1); markDirty(); drawList();
+      const idx = Number(b.dataset.del);
+      const key = keyOf(rows[idx]);
+      pending.delete(key);
+      if (key) pendingDeletes.add(key);
+      rows.splice(idx, 1); markDirty(); drawList();
     }));
+    if (caretAfterRender !== null) {
+      const s2 = box.querySelector('#prod-search');
+      if (s2) { s2.focus(); s2.setSelectionRange(caretAfterRender, caretAfterRender); }
+      caretAfterRender = null;
+    }
   }
 
   async function importProducts(text) {
     if (!text.trim()) return;
     try {
       const r = await api('/api/admin/products/import', { method: 'POST', body: JSON.stringify({ text }) });
-      rows = (await api('/api/admin/products')).products.map((x) => ({ ...x }));
+      pending.clear(); pendingDeletes.clear();
+      query = ''; pageState.products = 1;
+      prefetch.reset();
+      await loadPage();
       dirty = false;
       setSaveState(`${t('imported')} ${r.imported} · +${r.added} / ~${r.updated} · ${r.total}`, 'ok');
-      drawList();
     } catch (e) { setSaveState(e.message, 'err'); }
   }
 
@@ -4464,12 +3999,18 @@ async function renderProducts(box, data, fieldDefs) {
     if (hist) hist.addEventListener('click', () => {
       const slug = String(r[slugKey] || '');
       openHistory({ type: 'products', slug, currentText: JSON.stringify(r, null, 2), onRestored: async () => {
-        rows = (await api('/api/admin/products')).products.map((x) => ({ ...x })); editing = null; drawList();
+        pending.clear(); pendingDeletes.clear();
+        editing = null;
+        prefetch.reset();
+        await loadPage();
       } });
     });
     box.querySelector('#prod-back').addEventListener('click', () => {
       if (dirty && !confirm(t('discardLeave'))) return;
-      dirty = false; editing = null; drawList();
+      editing = null;
+      // 只丢弃当前未应用的表单改动；已经攒下的本页改动仍等保存
+      dirty = pending.size > 0 || pendingDeletes.size > 0;
+      drawList();
     });
     const apply = () => {
       box.querySelectorAll('[data-pk]').forEach((inp) => {
@@ -4478,7 +4019,16 @@ async function renderProducts(box, data, fieldDefs) {
         else r[k] = inp.value;
       });
       if (!String(r[slugKey] || '').trim()) { setSaveState(t('emptyProductSlug'), 'err'); return; }
-      if (editIndex >= 0) rows[editIndex] = { ...r }; else rows.push({ ...r });
+      const key = keyOf(r);
+      if (editIndex >= 0) {
+        const orig = keyOf(rows[editIndex]);
+        if (orig && orig !== key) pendingDeletes.add(orig);
+        if (orig) pending.delete(orig);
+        rows[editIndex] = { ...r };
+      } else {
+        rows.push({ ...r });
+      }
+      pending.set(key, { ...r });
       editing = null; markDirty();
       save(true);
     };
@@ -4486,23 +4036,27 @@ async function renderProducts(box, data, fieldDefs) {
   }
   function markDirty() { dirty = true; setSaveState(t('unsaved'), 'warn'); }
   async function save(backToList = false) {
-    for (const r of rows) {
+    for (const r of pending.values()) {
       if (!String(r[slugKey] || '').trim()) { setSaveState(t('emptyProductSlug'), 'err'); return; }
     }
+    if (!pending.size && !pendingDeletes.size) return;
     setSaveState(t('saving'), '');
     try {
-      await api('/api/admin/products', { method: 'PUT', body: JSON.stringify({ products: rows }) });
+      await api('/api/admin/products', {
+        method: 'PUT',
+        body: JSON.stringify({ products: [...pending.values()], delete: [...pendingDeletes] }),
+      });
+      pending.clear(); pendingDeletes.clear();
       dirty = false;
       setSaveState(t('productSaved'), 'ok');
-      if (backToList) drawList();
-      else {
-        const btn = box.querySelector('#prod-save'); if (btn) btn.disabled = true;
-        const fresh = await api('/api/admin/products');
-        rows = (fresh.products || []).map((p) => ({ ...p }));
-      }
+      prefetch.reset();
+      await loadPage(backToList);
+      if (!backToList) { const btn = box.querySelector('#prod-save'); if (btn) btn.disabled = true; }
     } catch (e) { setSaveState(e.message, 'err'); }
   }
+  applyPage(data);
   drawList();
+  prefetch.schedule();
 }
 
 // ---------------- 联盟链接 ----------------
@@ -5267,7 +4821,7 @@ function openUpdateModal() {
 // ---------------- 启动 ----------------
 
 function setLang(next) {
-  lang = next;
+  setLangValue(next);
   localStorage.setItem('intence-lang', lang);
   applyStaticI18n();
   renderProjectSelect();

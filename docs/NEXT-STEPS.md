@@ -165,17 +165,38 @@ data/
 - **不动**「内容类型」面板的定位：它只管类型定义本身（增 / 改 / 删类型及其字段），不承载 deals/tools/products/affiliate-links 的记录。
 
 **要做**
-1. 用现有 `lib/contenttypes.mjs` 定义 4 个内容类型（定义在代码/清单里，不要求在「内容类型」面板里手工建）：
+1. 这四类**不写进通用代码**（用户 2026-12-08 明确）：类型定义由用户在「内容类型」里建，或由站点自己的配置声明，绑到各站已有的数据文件上；通用版只提供引擎与适配器。字段口径参考：
    - `deals`（字段：id, title, campaign, coupon, link, start_date, end_date, content, image）
    - `tools`（字段：slug, name, category, url, description, tags...）
    - `products`（字段：slug, name, brand, price, affiliate_url, image_url...）
    - `affiliate-links`（字段：slug, title, url, note；点击计数单独存）
 2. 后台 `manifest.json` 把这四类面板的 `kind` 改成 `content-type`，统一用 `renderContentTypes` 渲染；**四个菜单项仍保留在「内容」分组下，顺序不动**（页面、文章、媒体库、分类、评论、工具、联盟、优惠活动、内容类型）。
 3. 删除独立模块 `lib/deals.mjs`、`lib/tools.mjs`、`lib/products.mjs` 及对应路由（数据层可由内容类型引擎接管）。
-4. 数据迁移：现有 TS/CSV 数据 → content-types JSON。
+4. 数据默认**不迁移**：类型直接绑站点现有文件（单 JSON / 多文件目录），后台读写原文件，前台构建不用改；确实要换成默认存储时才迁移。
 5. 联盟链接特殊处理：链接记录从 `store.json` 的 `links` 迁到 `affiliate-links` 内容类型；**`clicks` 点击计数是运行时数据，继续留在 `store.json`，不随内容迁移**，通过 slug 关联。
 
 **验收**：后台「内容」分组下仍有 工具 / 联盟 / 优惠活动 独立菜单项，均能增删改查并写回 JSON；「内容类型」面板里只看到自建类型定义，不出现这四类的记录列表。站点信息、分类、标签面板保持原样。
+
+### 实施口径（2026-12-08 定，动手前先看这段）
+
+0. **两层内容，别混**（用户 2026-12-08 明确）：
+   - **通用版自带**：页面、文章、媒体库、分类 / 标签、评论、用户 —— 各有专用面板与数据层（`pages.mjs` / `articles.mjs` / `taxonomy.mjs` …），是通用版的一部分，**不迁到内容类型引擎**，也禁止自建类型用这些 slug 顶掉（`content-types.json` 里登记为保留字）。
+   - **站点自定义**：优惠活动、工具、联盟产品、联盟链接 —— 用户在「内容类型」里自己建（字段 + 存储绑定），或用站点声明。**通用代码里不出现这些名字**（`builtin-types.mjs` 已删，不许再加回来）。
+1. **统一引擎 = 类型定义 + 存储适配器**，不是「全部塞进 `content-types/<slug>.json`」。HouseScenery 的优惠活动走 `dealsDir` 多文件 + `dealsFieldMap`，联盟产品走 `productsDir` 多文件，青松是单 JSON。适配器必须保留三种：单 JSON、多文件目录、`store.json.links`（联盟链接）。
+2. 拆成四小步，每次对话只做一步、各自可验证可回退：
+   - **4a** 通用引擎 + 三种适配器，老接口路径与返回结构不变（`/deals` `/tools` `/products` `/links` 仍走原模块），前端不动 → 用两站真实数据比对读写结果一致
+   - **4b** deals 面板改走通用渲染（保留 CSV 导入 / 只读提示）
+   - **4c** tools + products 接入
+   - **4d** links 接入（`clicks` 仍留 `store.json`）+ 删 `lib/deals.mjs` / `lib/tools.mjs` / `lib/products.mjs` 与专用渲染
+
+### 4a 实施状态（2026-12-08）
+
+- 新增 `lib/adapters.mjs`（单 JSON / 多文件目录 / `store.json.links` 三种读写）、`lib/collections.mjs`（记录引擎：读写、分节补丁、文本导入、校验）、重写 `lib/contenttypes.mjs`（用户类型注册表 + 存储解析 + 记录读写，`/types` `/type-data` 两个接口）。
+- 引擎里没有任何站点类型名；类型由用户/站点声明。日期归一化只在声明 `dates` 时生效，多文件目录不强制日期格式（HS 有 `1-Nov-26` 这种写法）。
+- 三处按真实数据修正：单 JSON 写回要剥掉 `_file` 等界面临时键；多文件读要按 `dates` 归一化（`2026/11/3` → `2026-11-03`）；链接读取按 `store.mjs` 口径补 `title` 兜底并丢弃无 url 条目。
+- 一个必须记住的坑：`saveType` 只在**默认存储**时初始化空记录文件；绑定了站点已有文件的类型，创建时绝不能落盘，否则先写空数组把原数据清空。
+- 验收：两站真实数据 13/13 通过（青松 9 优惠 / 2 产品 / 90 工具 / 375 链接；HS 77 优惠 / 2565 产品），写回字节一致，链接写回保留 `clicks` / `comments` / `redirects`。
+
 
 ---
 
@@ -224,7 +245,10 @@ data/
 
 ## 进度
 
-- [ ] 第 0 步：两个站点数据剥离，Intence 只留通用代码（2026-12-06 新增）
+- [x] 第 0 步：两个站点数据剥离，Intence 只留通用代码（2026-12-08 完成）
+  - 归档 `data/categories.json`、`data/store.json` 到 `.local/archived-site-data-20261208/`；`data/` 保持空。
+  - `manifests/housescenery.json` 移出仓库到 `.local/housescenery/manifest.json`，本地配置已改指该路径；主机仍从 `shared/housescenery.manifest.json` 重打定制，不受影响。
+  - 仓库内新增 `examples/minimal-astro/`（极简 Astro 示例 + 通用数据 + 专用清单），`projects.json` 的 demo 指向它；真实站点只用本机 `projects.local.json` 读取，不进仓库。
 - [x] 第 1 步：盘点面板数据可达性 → 产出 `docs/DATA-AVAILABILITY.md`（2026-12-04）
 - [x] 第 2 步：源码数据导出为 JSON（2026-12-04，线上 16 面板全 200；发布按钮留第 3 步）
 - [x] 第 3 步：打通发布链路（2026-12-04，318 篇文章可见；发布按钮与 CI 闭环已验证）

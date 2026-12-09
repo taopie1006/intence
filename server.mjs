@@ -792,6 +792,32 @@ const json = (res, obj, status = 200, headers = {}) =>
   send(res, status, JSON.stringify(obj), MIME['.json'], headers);
 
 /**
+ * 列表接口分页：只有显式带 limit 才切片；不带的旧调用方仍拿全量。
+ * offset 会被夹到合法范围，前端翻到越界页时拿到的 page 就是实际页。
+ */
+function pageParams(url, maxLimit = 200) {
+  const raw = url.searchParams.get('limit');
+  if (raw === null || raw === '' || raw === 'all') return null;
+  const limit = Math.max(1, Math.min(maxLimit, Number(raw) || 30));
+  const offset = Math.max(0, Number(url.searchParams.get('offset')) || 0);
+  return { limit, offset };
+}
+function pageResult(items, p) {
+  const count = items.length;
+  const offset = Math.min(p.offset, Math.max(0, Math.ceil(count / p.limit) - 1) * p.limit);
+  return {
+    items: items.slice(offset, offset + p.limit),
+    count, offset, limit: p.limit, page: Math.floor(offset / p.limit) + 1,
+  };
+}
+/** 产品搜索：与前端原来的 valueText 口径一致 */
+function productSearchText(v) {
+  if (Array.isArray(v) && !v.some((x) => x && typeof x === 'object')) return v.join(', ');
+  if (v && typeof v === 'object') return JSON.stringify(v, null, 2);
+  return String(v ?? '');
+}
+
+/**
  * 静态资源（后台 JS/CSS 与上传图片）：带 ETag 的条件缓存。
  * API 继续 no-store；静态资源每次校验，命中回 304，避免每次刷新重下 250KB 的 app.js。
  * max-age=0 保证发布新版本后不会拿到旧界面。
@@ -1338,7 +1364,13 @@ async function handleApi(req, res, url) {
           if (!found) return json(res, { error: '文章不存在' }, 404);
           return json(res, { slug, ...found });
         }
-        return json(res, { articles: arts.list() });
+        const q = String(url.searchParams.get('q') || '').trim().toLowerCase();
+        let all = arts.list();
+        if (q) all = all.filter((a) => (String(a.title || '') + String(a.slug || '')).toLowerCase().includes(q));
+        const p = pageParams(url);
+        if (!p) return json(res, { articles: all });
+        const r = pageResult(all, p);
+        return json(res, { articles: r.items, count: r.count, offset: r.offset, limit: r.limit, page: r.page });
       }
       if (req.method === 'POST') {
         const body = await readBody(req);
@@ -1605,7 +1637,16 @@ async function handleApi(req, res, url) {
     const products = productsFor(currentProject(url));
     if (!products) return json(res, { error: '该项目未配置 dataFiles.products / productsFile / productsDir，不能管理联盟产品' }, 400);
     try {
-      if (req.method === 'GET') return json(res, products.read());
+      if (req.method === 'GET') {
+        const info = products.read();
+        const q = String(url.searchParams.get('q') || '').trim().toLowerCase();
+        let all = info.products;
+        if (q) all = all.filter((row) => Object.values(row || {}).some((v) => productSearchText(v).toLowerCase().includes(q)));
+        const p = pageParams(url);
+        if (!p) return json(res, info);
+        const r = pageResult(all, p);
+        return json(res, { ...info, products: r.items, count: r.count, offset: r.offset, limit: r.limit, page: r.page });
+      }
       if (req.method === 'POST' && sub === 'products/import') {
         const body = await readBody(req);
         const rev = revisionsFor(currentProject(url));
@@ -1616,9 +1657,12 @@ async function handleApi(req, res, url) {
         const body = await readBody(req);
         const rev = revisionsFor(currentProject(url));
         const keyOf = (x) => String(x?.slug || x?.id || x?.key || '');
+        // 列表按需分页后，前端手里只有当前页，PUT 必须按 key 合并而不是整表替换：
+        // 没提交的记录原样保留，只有显式列出的 delete 才删除。
         const old = products.read().products;
         const next = Array.isArray(body.products) ? body.products : [];
         const nextMap = new Map(next.map((x) => [keyOf(x), x]));
+        const toDelete = new Set((Array.isArray(body.delete) ? body.delete : []).map((x) => String(x)));
         for (const row of old) {
           const key = keyOf(row);
           const updated = nextMap.get(key);
@@ -1626,7 +1670,11 @@ async function handleApi(req, res, url) {
             rev.snapshot('products', key, JSON.stringify(row, null, 2), 'json');
           }
         }
-        return json(res, { ok: true, count: products.write(next) });
+        const oldKeys = new Set(old.map(keyOf));
+        const merged = old.map((row) => nextMap.has(keyOf(row)) ? nextMap.get(keyOf(row)) : row);
+        for (const row of next) if (!oldKeys.has(keyOf(row))) merged.push(row);
+        const final = toDelete.size ? merged.filter((row) => !toDelete.has(keyOf(row))) : merged;
+        return json(res, { ok: true, count: products.write(final) });
       }
       return send(res, 405, 'Method not allowed');
     } catch (e) {

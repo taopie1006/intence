@@ -1,0 +1,467 @@
+{
+  "version": 2,
+  "siteName": "示例站点",
+  "siteNameEn": "Demo Site",
+  "note": "通用示例清单：只启用通用面板（文章/页面/分类/评论/跳转/404/外观等），不含特定站点的优惠/工具/联盟栏目。",
+  "items": [
+    {
+      "slug": "config-site",
+      "name": "站点信息",
+      "nameEn": "Site info",
+      "group": "当前项目",
+      "groupEn": "Current project",
+      "kind": "site",
+      "api": "/api/admin/site",
+      "source": "data/site.json · SITE",
+      "enabled": true,
+      "fields": [
+        {
+          "key": "name",
+          "label": "站名",
+          "labelEn": "Site name",
+          "type": "text"
+        },
+        {
+          "key": "author",
+          "label": "管理",
+          "labelEn": "Manager",
+          "type": "user"
+        },
+        {
+          "key": "url",
+          "label": "网址",
+          "labelEn": "URL",
+          "type": "text"
+        },
+        {
+          "key": "tagline",
+          "label": "标语",
+          "labelEn": "Tagline",
+          "type": "text"
+        },
+        {
+          "key": "description",
+          "label": "站点描述",
+          "labelEn": "Description",
+          "type": "textarea"
+        },
+        {
+          "key": "logo",
+          "label": "Logo 路径",
+          "labelEn": "Logo path",
+          "type": "text"
+        },
+        {
+          "key": "favicon",
+          "label": "Favicon 路径",
+          "labelEn": "Favicon path",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "slug": "system-users",
+      "name": "用户",
+      "nameEn": "Users",
+      "group": "当前项目",
+      "groupEn": "Current project",
+      "kind": "users",
+      "api": "/api/admin/users",
+      "source": "dataDir/users.json · admin / editor",
+      "enabled": true
+    },
+    {
+      "slug": "content-pages",
+      "name": "页面",
+      "nameEn": "Pages",
+      "group": "内容",
+      "groupEn": "Content",
+      "kind": "md",
+      "api": "/api/admin/pages",
+      "source": "data/pages.json · 页面 md",
+      "enabled": true
+    },
+    {
+      "slug": "content-articles",
+      "name": "文章",
+      "nameEn": "Articles",
+      "group": "内容",
+      "groupEn": "Content",
+      "kind": "md",
+      "api": "/api/admin/articles",
+      "source": "data/published-articles/*.md · 发布提交到 src/content/articles/",
+      "enabled": true,
+      "frontmatter": [
+        "title",
+        "description",
+        "pubDate",
+        "category",
+        "tags",
+        "draft"
+      ]
+    },
+    {
+      "slug": "content-media",
+      "name": "媒体库",
+      "nameEn": "Media",
+      "group": "内容",
+      "groupEn": "Content",
+      "kind": "media",
+      "api": "/api/admin/media",
+      "source": "uploadDir · 图片上传目录",
+      "enabled": true
+    },
+    {
+      "slug": "content-taxonomy",
+      "name": "分类",
+      "nameEn": "Taxonomy",
+      "group": "内容",
+      "groupEn": "Content",
+      "kind": "tabs",
+      "api": "/api/admin/taxonomy",
+      "source": "data/categories.json · TREE + data/tags.json · TAGS",
+      "enabled": true,
+      "tabs": [
+        {
+          "slug": "categories",
+          "name": "类目",
+          "nameEn": "Categories"
+        },
+        {
+          "slug": "tags",
+          "name": "标签",
+          "nameEn": "Tags"
+        }
+      ]
+    },
+    {
+      "slug": "content-comments",
+      "name": "评论",
+      "nameEn": "Comments",
+      "group": "内容",
+      "groupEn": "Content",
+      "kind": "json",
+      "api": "/api/admin/comments",
+      "source": "data/store.json · comments",
+      "enabled": true
+    },
+    {
+      "slug": "content-types",
+      "name": "内容类型",
+      "nameEn": "Content types",
+      "group": "内容",
+      "groupEn": "Content",
+      "kind": "cpt",
+      "api": "/api/admin/types",
+      "source": "dataDir/content-types.json · 自建类型定义与记录；内置项不在这里",
+      "enabled": true
+    },
+    {
+      "slug": "appearance-style",
+      "name": "样式",
+      "nameEn": "Style",
+      "group": "外观",
+      "groupEn": "Appearance",
+      "kind": "theme",
+      "api": "/api/admin/theme",
+      "source": "data/site.json · theme",
+      "enabled": true,
+      "fields": [
+        {
+          "key": "primary",
+          "label": "主色 / 强调色",
+          "labelEn": "Primary",
+          "type": "color",
+          "hint": "按钮、激活态；留空沿用当前主题。"
+        },
+        {
+          "key": "background",
+          "label": "页面背景色",
+          "labelEn": "Background",
+          "type": "color"
+        },
+        {
+          "key": "text",
+          "label": "正文颜色",
+          "labelEn": "Body text",
+          "type": "color"
+        },
+        {
+          "key": "textSecondary",
+          "label": "次要文字颜色",
+          "labelEn": "Secondary text",
+          "type": "color"
+        },
+        {
+          "key": "heading",
+          "label": "标题颜色",
+          "labelEn": "Heading",
+          "type": "color"
+        },
+        {
+          "key": "link",
+          "label": "链接颜色",
+          "labelEn": "Link",
+          "type": "color"
+        },
+        {
+          "key": "onPrimary",
+          "label": "按钮文字颜色",
+          "labelEn": "On primary",
+          "type": "color"
+        },
+        {
+          "key": "border",
+          "label": "边框 / 分隔线颜色",
+          "labelEn": "Border",
+          "type": "color"
+        },
+        {
+          "key": "fontBody",
+          "label": "正文字体",
+          "labelEn": "Body font",
+          "type": "text",
+          "hint": "字体栈；留空沿用当前字体。"
+        },
+        {
+          "key": "fontHeading",
+          "label": "标题字体",
+          "labelEn": "Heading font",
+          "type": "text",
+          "hint": "留空则跟随正文字体。"
+        },
+        {
+          "key": "googleFont",
+          "label": "Google 字体",
+          "labelEn": "Google font",
+          "type": "googleFont",
+          "hint": "在线加载，不下载到本站；选择后填入正文字体和标题字体。"
+        }
+      ],
+      "googleFonts": [
+        {
+          "value": "",
+          "label": "不使用 Google 字体"
+        },
+        {
+          "value": "Noto+Sans+SC:wght@400;500;600;700",
+          "label": "Noto Sans SC（中文）"
+        },
+        {
+          "value": "Noto+Serif+SC:wght@400;600;700",
+          "label": "Noto Serif SC（中文衬线）"
+        },
+        {
+          "value": "Inter:wght@400;500;600;700",
+          "label": "Inter"
+        },
+        {
+          "value": "Roboto:wght@400;500;700",
+          "label": "Roboto"
+        },
+        {
+          "value": "Mona+Sans:wght@400;500;600;700",
+          "label": "Mona Sans"
+        },
+        {
+          "value": "Figtree:wght@400;500;600;700",
+          "label": "Figtree"
+        },
+        {
+          "value": "Urbanist:wght@400;500;600;700",
+          "label": "Urbanist"
+        },
+        {
+          "value": "Playfair+Display:wght@400;600;700",
+          "label": "Playfair Display"
+        },
+        {
+          "value": "JetBrains+Mono:wght@400;500;600",
+          "label": "JetBrains Mono"
+        }
+      ]
+    },
+    {
+      "slug": "appearance-header",
+      "name": "页头",
+      "nameEn": "Header",
+      "group": "外观",
+      "groupEn": "Appearance",
+      "kind": "json-tree",
+      "api": "/api/admin/nav",
+      "source": "data/site.json · NAV",
+      "enabled": true
+    },
+    {
+      "slug": "appearance-footer",
+      "name": "页脚",
+      "nameEn": "Footer",
+      "group": "外观",
+      "groupEn": "Appearance",
+      "kind": "json",
+      "api": "/api/admin/footer",
+      "source": "data/site.json · FOOTER_COLUMNS / SOCIALS",
+      "enabled": true
+    },
+    {
+      "slug": "appearance-blocks",
+      "name": "区块",
+      "nameEn": "Blocks",
+      "group": "外观",
+      "groupEn": "Appearance",
+      "kind": "block-manager",
+      "api": "/api/admin/blocks",
+      "source": "data/promos.json",
+      "enabled": true,
+      "blocks": [
+        {
+          "slug": "sidebar-promos",
+          "name": "侧栏推广",
+          "nameEn": "Sidebar promos",
+          "sourceKey": "promosFile",
+          "varName": "sidebarBlocks",
+          "kind": "list",
+          "fields": [
+            {
+              "key": "title",
+              "label": "标题",
+              "labelEn": "Title",
+              "type": "text"
+            },
+            {
+              "key": "text",
+              "label": "文字",
+              "labelEn": "Text",
+              "type": "text"
+            },
+            {
+              "key": "image",
+              "label": "图片路径",
+              "labelEn": "Image path",
+              "type": "text"
+            },
+            {
+              "key": "imageAlt",
+              "label": "图片替代文字",
+              "labelEn": "Image alt",
+              "type": "text"
+            },
+            {
+              "key": "link",
+              "label": "链接",
+              "labelEn": "Link",
+              "type": "text"
+            },
+            {
+              "key": "linkText",
+              "label": "链接文字",
+              "labelEn": "Link text",
+              "type": "text"
+            }
+          ]
+        },
+        {
+          "slug": "deals-banner",
+          "name": "活动横幅",
+          "nameEn": "Deals banner",
+          "sourceKey": "promosFile",
+          "varName": "dealsBannerData",
+          "kind": "object",
+          "fields": [
+            {
+              "key": "enabled",
+              "label": "启用",
+              "labelEn": "Enabled",
+              "type": "checkbox"
+            },
+            {
+              "key": "image",
+              "label": "图片路径",
+              "labelEn": "Image path",
+              "type": "text"
+            },
+            {
+              "key": "alt",
+              "label": "替代文字",
+              "labelEn": "Alt",
+              "type": "text"
+            },
+            {
+              "key": "link",
+              "label": "链接（可空）",
+              "labelEn": "Link (optional)",
+              "type": "text"
+            },
+            {
+              "key": "width",
+              "label": "原始宽度",
+              "labelEn": "Width",
+              "type": "number"
+            },
+            {
+              "key": "height",
+              "label": "原始高度",
+              "labelEn": "Height",
+              "type": "number"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "system-redirects",
+      "name": "跳转规则",
+      "nameEn": "Redirects",
+      "group": "系统",
+      "groupEn": "System",
+      "kind": "json-list",
+      "api": "/api/admin/redirects",
+      "source": "data/store.json · redirects",
+      "enabled": true
+    },
+    {
+      "slug": "system-notfounds",
+      "name": "404 记录",
+      "nameEn": "404 log",
+      "group": "系统",
+      "groupEn": "System",
+      "kind": "json-list",
+      "api": "/api/admin/notfounds",
+      "source": "data/store.json · notfounds",
+      "enabled": true
+    },
+    {
+      "slug": "system-codes",
+      "name": "代码统计",
+      "nameEn": "Code & stats",
+      "group": "系统",
+      "groupEn": "System",
+      "kind": "codes",
+      "api": "/api/admin/codes",
+      "source": "data/code.json",
+      "enabled": true,
+      "tabs": [
+        {
+          "key": "statsCode",
+          "name": "统计脚本",
+          "nameEn": "Tracking scripts"
+        },
+        {
+          "key": "headCode",
+          "name": "头部代码",
+          "nameEn": "Head code"
+        },
+        {
+          "key": "bodyCode",
+          "name": "底部脚本",
+          "nameEn": "Body scripts"
+        },
+        {
+          "key": "visitsAdmin",
+          "name": "统计清理",
+          "nameEn": "Stats cleanup"
+        }
+      ]
+    }
+  ]
+}

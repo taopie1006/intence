@@ -1,0 +1,8 @@
+{
+  "categories": [
+    { "slug": "demo-category", "name": "示例分类", "path": ["示例分类"], "aliases": [] }
+  ],
+  "tags": [
+    { "slug": "demo", "name": "示例", "count": 1 }
+  ]
+}

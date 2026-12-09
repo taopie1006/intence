@@ -1,0 +1,25 @@
+---
+import site from '../../data/site.json';
+import articles from '../../data/articles.json';
+---
+
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{site.SITE?.name || '示例站点'}</title>
+    <meta name="description" content={site.SITE?.description || ''} />
+  </head>
+  <body>
+    <h1>{site.SITE?.name || '示例站点'}</h1>
+    <p>{site.SITE?.tagline || '一个最小可运行的 Astro 示例，数据由 Intence 后台读写。'}</p>
+    <nav>
+      {(site.NAV || []).map((item) => <a href={item.href}>{item.label}</a>)}
+    </nav>
+    <h2>文章</h2>
+    <ul>
+      {articles.map((a) => <li><a href={`/articles/${a.slug}/`}>{a.title}</a></li>)}
+    </ul>
+  </body>
+</html>

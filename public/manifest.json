@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "siteName": "青松跨境B2C",
-  "siteNameEn": "Qingsong B2C",
+  "siteName": "示例站点",
+  "siteNameEn": "Demo Site",
   "note": "清单驱动。enabled=true 的项已接通真实数据读写，其余为规划项、菜单里不显示。slug 一律短横线，只在详情页显示用于定位。",
   "items": [
     {

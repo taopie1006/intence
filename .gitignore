@@ -1,6 +1,6 @@
 # 运行数据（含访客邮箱/IP，只在主机本地，绝不进仓库）
+# 注意：只忽略仓库根的 data/；examples/minimal-astro/data/ 是通用示例数据，要进仓库。
 /data/
-data/
 /data-*/
 projects.local.json
 updates.json
