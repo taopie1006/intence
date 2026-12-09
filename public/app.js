@@ -83,26 +83,33 @@ function applyBrand(brand) {
   applyBrandFavicon(brand);
 }
 
-/** 标签页图标跟随当前项目 favicon；取不到或加载失败时留空图标，不显示浏览器默认地球 */
+/** 标签页图标跟随后台自己的 logo；取不到就退回 index.html 里的内置标记（data URI，不发请求） */
 function applyTabFavicon(src) {
   if (!elTabFavicon) return;
+  const fallback = elTabFavicon.dataset.defaultHref || 'data:,';
   elTabFavicon.onerror = null;
-  elTabFavicon.href = src || 'data:,';
+  elTabFavicon.href = src || fallback;
   if (src) elTabFavicon.onerror = () => {
     elTabFavicon.onerror = null;
-    elTabFavicon.href = 'data:,';
+    elTabFavicon.href = fallback;
   };
 }
 
-/** 顶栏品牌图标优先取项目 brand.favicon，其次兼容站点 site.favicon；加载失败退回抽象标记 */
+/** 顶栏品牌图标用后台自己的 logo（外观 → 登录页）；没配就留内联标记。
+    不再退回站点 favicon：那是前台资源，跨域常要 1s，等它反而先闪一个默认方块。 */
 function applyBrandFavicon(brand) {
-  const raw = brand?.favicon || currentProjectInfo?.siteFavicon || '';
+  const raw = brand?.logo || brand?.favicon || '';
   const base = brand?.siteUrl || currentProjectInfo?.siteUrl || location.origin;
   let src = '';
   try { if (raw) src = new URL(raw, base).href; } catch { src = ''; }
   applyTabFavicon(src);
   if (!elBrandFavicon || !elBrandMark) return;
-  if (!src) { elBrandFavicon.hidden = true; elBrandMark.hidden = false; return; }
+  if (!src) {
+    elBrandFavicon.hidden = true;
+    elBrandFavicon.removeAttribute('src');
+    elBrandMark.hidden = false;
+    return;
+  }
   elBrandFavicon.onload = () => { elBrandMark.hidden = true; elBrandFavicon.hidden = false; };
   elBrandFavicon.onerror = () => { elBrandMark.hidden = false; elBrandFavicon.hidden = true; };
   elBrandFavicon.src = src;
@@ -502,10 +509,12 @@ function applyLoginChrome() {
   }
 
   // 站点有 logo 就换成图片：环境变量 SITE_LOGO 优先，其次登录品牌的 brand.logo
+  // 登录卡片图标：只认后台自己的 logo（外观 → 登录页）。
+  // 不再退回 SITE_LOGO / 站点 favicon —— 那是前台资源，要额外请求，拿不到就先闪一个方块。
   const mark = document.getElementById('login-mark');
   if (mark) {
     let img = document.getElementById('login-logo');
-    const logoUrl = session.siteLogo || session.brand?.logo || '';
+    const logoUrl = session.brand?.logo || '';
     if (logoUrl) {
       if (!img) {
         img = document.createElement('img');
@@ -667,7 +676,7 @@ function showItem(item, want) {
       <span class="kind">${kindLabel(item.kind)}</span>
       <span class="save-state" id="save-state"></span>
     </div>
-    <div class="hint" id="panel-hint">${esc(t('selectHint'))}<span class="source">${t('target')}: <code id="panel-target">${esc(target.api || target.source || '—')}</code></span></div>
+    <div class="hint" id="panel-hint">${esc(pick(target, 'hintEn', 'hint') || t('selectHint'))}<span class="source">${t('target')}: <code id="panel-target">${esc(target.api || target.source || '—')}</code></span></div>
     ${children.length ? '<div class="toolbar panel-tabs" id="panel-tabs"></div>' : ''}
     <div id="editor"><div class="empty">${t('loading')}</div></div>`;
   if (children.length) renderPanelTabs(item, children, wantSlug);
@@ -1080,6 +1089,7 @@ async function loadEditor(item) {
       case 'content-taxonomy': return renderTaxonomy(box, await api('/api/admin/taxonomy'), item);
       case 'config-site': return renderSite(box, item, await api('/api/admin/site'));
       case 'appearance-style': return renderStyle(box, item, await api('/api/admin/theme'));
+      case 'appearance-login': return renderLoginAppearance(box, item, await api('/api/admin/admin-ui'));
       case 'appearance-header': return renderHeader(box, await api('/api/admin/nav'));
       case 'appearance-footer': return renderFooter(box, await api('/api/admin/footer'));
       case 'appearance-blocks': return renderBlocks(box, await api('/api/admin/blocks'));
@@ -3627,6 +3637,109 @@ function renderStyle(box, item, data) {
     });
     applyThemeVars(values);
     applyGoogleLink(values.googleFont || '');
+  }
+  draw();
+}
+
+// ---------------- 登录页外观（<dataDir>/admin-ui.json） ----------------
+/**
+ * 只改后台自己：登录模式、登录页 logo、split 模式右侧图。
+ * 写文件由服务端做（按项目一套），这里不做远端预览——保存后重新打开登录页就能看到。
+ */
+async function renderLoginAppearance(box, item, data) {
+  const values = { mode: 'center', logo: '', image: '', ...(data.values || {}) };
+  const file = data.file || '';
+  const modes = [
+    ['center', 'loginModeCenter', 'loginModeCenterHint'],
+    ['split', 'loginModeSplit', 'loginModeSplitHint'],
+  ];
+  function touch() { setSaveState(t('unsaved'), 'warn'); }
+
+  // 内置标记直接从页面里已有的那份 SVG 复制，不再多写一份图形
+  function builtinMark() {
+    const node = document.getElementById('brand-mark');
+    if (!node) return '';
+    const clone = node.cloneNode(true);
+    clone.removeAttribute('hidden');
+    clone.removeAttribute('id');
+    return clone.outerHTML;
+  }
+  function thumb(url, alt) {
+    return url
+      ? `<img class="login-ui-thumb" src="${esc(url)}" alt="${esc(alt)}" onerror="this.hidden=true" />`
+      : `<span class="login-ui-thumb">${builtinMark()}</span>`;
+  }
+
+  function draw() {
+    box.innerHTML = `
+      <div class="hint">${esc(t('loginUiHint', { file }))}</div>
+      <div class="card"><div class="art-fields">
+        <div class="art-field"><label>${esc(t('loginMode'))}</label>
+          <div class="mode-picker">
+            ${modes.map(([key, label, hint]) => `<button type="button" class="mode-card ${values.mode === key ? 'active' : ''}" data-mode="${key}">
+              <span class="mode-card-name">${esc(t(label))}</span>
+              <span class="mode-card-hint">${esc(t(hint))}</span></button>`).join('')}
+          </div>
+        </div>
+        <div class="art-field"><label>${esc(t('loginLogo'))}</label>
+          <div class="image-row">
+            <input id="ui-logo" value="${esc(values.logo)}" placeholder="${esc(t('loginLogoPlaceholder'))}" />
+            <button type="button" class="btn-mini" data-pick="logo">${t('mediaPick')}</button>
+            <button type="button" class="btn-mini" data-clear="logo">${t('loginUiClear')}</button>
+          </div>
+          <div class="field-hint">${esc(t('loginLogoHint'))}</div>
+          <div class="login-ui-preview">${thumb(values.logo, 'logo')}</div>
+        </div>
+        <div class="art-field"><label>${esc(t('loginImage'))}</label>
+          <div class="image-row">
+            <input id="ui-image" value="${esc(values.image)}" placeholder="${esc(t('loginImagePlaceholder'))}" />
+            <button type="button" class="btn-mini" data-pick="image">${t('mediaPick')}</button>
+            <button type="button" class="btn-mini" data-clear="image">${t('loginUiClear')}</button>
+          </div>
+          <div class="field-hint">${esc(t('loginImageHint'))}</div>
+          <div class="login-ui-preview">${values.image
+            ? `<img class="login-ui-thumb wide" src="${esc(values.image)}" alt="" onerror="this.hidden=true" />`
+            : `<span class="login-ui-thumb wide builtin">${esc(t('loginImageNone'))}</span>`}</div>
+        </div>
+      </div></div>
+      <div class="toolbar" style="margin-top:14px">
+        <button class="btn primary" id="ui-save">${t('save')}</button>
+      </div>`;
+
+    const logoInput = box.querySelector('#ui-logo');
+    const imageInput = box.querySelector('#ui-image');
+    logoInput.addEventListener('input', () => { values.logo = logoInput.value.trim(); touch(); });
+    imageInput.addEventListener('input', () => { values.image = imageInput.value.trim(); touch(); });
+    box.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => {
+      values.mode = b.dataset.mode;
+      box.querySelectorAll('[data-mode]').forEach((x) => x.classList.toggle('active', x.dataset.mode === values.mode));
+      touch();
+    }));
+    box.querySelectorAll('[data-pick]').forEach((b) => b.addEventListener('click', () => {
+      const key = b.dataset.pick;
+      openMediaPicker((url) => {
+        values[key] = url;
+        (key === 'logo' ? logoInput : imageInput).value = url;
+        touch();
+        draw();
+      }, { upload: true });
+    }));
+    box.querySelectorAll('[data-clear]').forEach((b) => b.addEventListener('click', () => {
+      const key = b.dataset.clear;
+      values[key] = '';
+      (key === 'logo' ? logoInput : imageInput).value = '';
+      touch();
+      draw();
+    }));
+    box.querySelector('#ui-save').addEventListener('click', async () => {
+      try {
+        setSaveState(t('saving'), '');
+        const saved = await api('/api/admin/admin-ui', { method: 'PUT', body: JSON.stringify({ values }) });
+        Object.assign(values, saved.values || {});
+        dirty = false; setSaveState(t('saved'), 'ok');
+        draw();
+      } catch (e) { setSaveState(e.message, 'err'); }
+    });
   }
   draw();
 }

@@ -2,7 +2,7 @@
 export const GROUP_ORDER = ['当前项目', '内容', '外观', '系统'];
 export const GROUP_ORDER_EN = ['Current project', 'Content', 'Appearance', 'System'];
 export const EDITOR_DENIED = new Set([
-  'config-site', 'appearance-style', 'appearance-header', 'appearance-footer', 'appearance-blocks',
+  'config-site', 'appearance-style', 'appearance-login', 'appearance-header', 'appearance-footer', 'appearance-blocks',
   'content-tools', 'content-affiliate', 'content-types', 'system-redirects', 'system-users',
 ]);
 

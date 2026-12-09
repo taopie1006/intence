@@ -41,6 +41,7 @@ import { createUsers, EDITOR_DENIED_API } from './lib/users.mjs';
 import { createAudit } from './lib/audit.mjs';
 import { createUpdater, createUpdateSettings, createUpdateChannel } from './lib/updates.mjs';
 import { scanFolder, browseFolders, loadRegistry, registryFileFor, addProject, removeProject } from './lib/projects.mjs';
+import { createAdminUi, DEFAULT_ICON_HREF, DEFAULT_LOGIN, logoSvg } from './lib/admin-ui.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -288,6 +289,11 @@ function loginBrand() {
     if (!brand.themeColor && site.themeColor) brand.themeColor = cleanThemeColor(site.themeColor);
     if (!brand.themeFont && site.themeFont) brand.themeFont = cleanThemeFont(site.themeFont);
   } catch { /* 项目还没有站点信息文件 */ }
+  // 后台「外观 → 登录页」里配的 logo 优先：登录页与顶栏共用这一份
+  try {
+    const ui = adminUiFor(projectId)?.read().login;
+    if (ui?.logo) brand.logo = ui.logo;
+  } catch { /* 配置读不出来就沿用项目/站点 logo */ }
   return Object.keys(brand).length ? brand : null;
 }
 /** 外观 → 样式的 8 个语义色 + 字体，映射到后台 CSS 变量（登录页也用这一份） */
@@ -708,6 +714,25 @@ function appearanceFor(projectId) {
   return appearanceStores.get(projectId);
 }
 
+/**
+ * projectId -> 后台自身界面配置（<dataDir>/admin-ui.json，按项目一套）。
+ * 不读 site.json（前台数据），也不写 projects.local.json（主机 shared/ 归 root）。
+ */
+const adminUiStores = new Map();
+function adminUiFor(projectId) {
+  const p = registry.projects.find((x) => x.id === projectId) || registry.projects[0];
+  if (!p) return null;
+  const dataDir = path.isAbsolute(p.dataDir || 'data') ? p.dataDir : path.resolve(__dirname, p.dataDir || 'data');
+  if (!adminUiStores.has(p.id)) adminUiStores.set(p.id, createAdminUi({ dataDir }));
+  return adminUiStores.get(p.id);
+}
+/** 登录页发生在选项目之前：与品牌同一条规则（SITE_BRAND_PROJECT 或默认项目） */
+function loginUiConfig() {
+  const pid = BRAND_PROJECT || registry.defaultProject;
+  try { return adminUiFor(pid)?.read().login || { ...DEFAULT_LOGIN }; }
+  catch { return { ...DEFAULT_LOGIN }; }
+}
+
 /** projectId -> 自建代码配置实例（data/code.json，独立于站点信息） */
 const codeStores = new Map();
 function codesFor(projectId) {
@@ -961,34 +986,58 @@ function versionizeModule(full, data, ver) {
   return buf;
 }
 
-/** 首页注入品牌变量与站点图标：登录页在选项目前就要生效，不用等 JS 执行 */
+/** 首页注入品牌配色 / 字体变量：登录页在选项目前就要生效，不用等 JS 执行。
+    图标不在这里处理，见 injectLoginUi（那条路径不再依赖前台 favicon）。 */
 function injectBrandCss(html) {
   const brand = loginBrand();
-  let text = String(html);
-  // 图标 link 只接受 http(s) 绝对地址，避免配置里的字符串拼进 HTML 造成注入
-  let icon = '';
-  try {
-    if (brand?.favicon) {
-      const href = new URL(brand.favicon, brand.siteUrl || 'http://localhost').href;
-      if (/^https?:\/\//i.test(href)) icon = href;
-    }
-  } catch { /* favicon 配得不合法就保留空白图标 */ }
-  if (icon) {
-    const safe = icon.replace(/"/g, '%22').replace(/</g, '%3C');
-    text = text.replace(/<link rel="icon" id="tab-favicon" href="[^"]*"\s*\/>/,
-      `<link rel="icon" id="tab-favicon" href="${safe}" />`);
-    // 顶栏图标同样写进 HTML：浏览器解析到这里就开始下载，
-    // 不用先显示默认方块、等 JS 拿到项目信息后再换图（跨域图标常要 1s）。
-    // 只在单项目部署时注入——多项目本机切换时，默认项目未必是用户选中的那个。
-    if (registry.projects.length === 1) {
-      text = text.replace('<img class="brand-favicon" id="brand-favicon" alt="" hidden />',
-        `<img class="brand-favicon" id="brand-favicon" alt="" src="${safe}" onerror="this.hidden=true" />`);
-      text = text.replace('<span class="brand-mark" id="brand-mark" aria-hidden="true"></span>',
-        '<span class="brand-mark" id="brand-mark" aria-hidden="true" hidden></span>');
-    }
-  }
+  const text = String(html);
   const tag = brandStyleTag(brand);
   return tag && text.includes('</head>') ? text.replace('</head>', `${tag}</head>`) : text;
+}
+
+/**
+ * 登录页外观注入：图标 / 登录模式 / split 右侧图。
+ *
+ * 图标一律在 HTML 里就位——顶栏和登录卡片不再等 /api/project，
+ * 也不去抓前台 favicon.ico（跨境常要 1s，这期间先闪一个默认方块）。
+ * 只做字符串替换，配置值经过转义；拼不出就保持 index.html 里的内置标记。
+ */
+function htmlAttr(s) {
+  return String(s ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+}
+function htmlText(s) {
+  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+function injectLoginUi(html) {
+  const ui = loginUiConfig();
+  const logo = ui.logo || '';
+  const icon = logo || DEFAULT_ICON_HREF;
+  let text = String(html);
+  // 标签页图标：内置标记是 data URI，本身不发任何请求
+  text = text.replace(
+    /<link rel="icon" id="tab-favicon" href="[^"]*" data-default-href="[^"]*"\s*\/>/,
+    `<link rel="icon" id="tab-favicon" href="${htmlAttr(icon)}" data-default-href="${htmlAttr(DEFAULT_ICON_HREF)}" />`,
+  );
+  if (logo) {
+    const src = htmlAttr(logo);
+    text = text.replace('<img class="brand-favicon" id="brand-favicon" alt="" hidden />',
+      `<img class="brand-favicon" id="brand-favicon" alt="" src="${src}" onerror="this.hidden=true;var m=document.getElementById('brand-mark');if(m)m.hidden=false" />`);
+    // 有 logo 就先藏内联标记，避免两张图叠在一起
+    text = text.replace('<svg class="brand-mark" id="brand-mark"',
+      '<svg class="brand-mark" id="brand-mark" hidden');
+    text = text.replace(/<span class="login-mark" id="login-mark">[\s\S]*?<\/span>/,
+      `<img class="login-logo" id="login-logo" src="${src}" alt="" onerror="this.hidden=true;var m=document.getElementById('login-mark');if(m)m.hidden=false" />\n      <span class="login-mark" id="login-mark" hidden></span>`);
+  }
+  if (ui.mode === 'split') {
+    text = text.replace('data-login-mode="center"', 'data-login-mode="split"');
+    // 配了右侧图就用图；没配就用内置底色 + 站点名，别留一块空白
+    const art = ui.image
+      ? `<img class="login-art-img" src="${htmlAttr(ui.image)}" alt="" onerror="this.remove()" />`
+      : `<div class="login-art-inner">${logoSvg('')}<p class="login-art-name">${htmlText(SITE_NAME)}</p></div>`;
+    text = text.replace('<aside class="login-art" id="login-art" hidden></aside>',
+      `<aside class="login-art" id="login-art">${art}</aside>`);
+  }
+  return text;
 }
 
 /**
@@ -1097,9 +1146,15 @@ function projectPayload(projectId) {
     themeColor = cleanThemeColor(theme.colors?.primary || site.themeColor);
     themeFont = cleanThemeFont(theme.fontBody || site.themeFont);
   } catch { /* 项目没配站点文件 */ }
+  // 后台自己的 logo（外观 → 登录页）跟着项目信息一路带到前端：顶栏与标签页都用它
+  let brand = brandFor(p.id);
+  try {
+    const logo = adminUiFor(p.id)?.read().login?.logo;
+    if (logo) brand = { ...(brand || {}), logo };
+  } catch { /* 没配置就沿用项目 brand */ }
   return {
     ...p,
-    brand: brandFor(p.id),
+    brand,
     siteUrl,
     siteFavicon,
     theme,
@@ -1828,6 +1883,20 @@ async function handleApi(req, res, url) {
     }
   }
 
+  // ---- 后台自身界面（登录页外观）：按项目一套，存 <dataDir>/admin-ui.json ----
+  // 不碰 site.json（前台数据），也不写 projects.local.json（主机 shared/ 归 root）
+  if (sub === 'admin-ui') {
+    const ui = adminUiFor(currentProject(url));
+    if (!ui) return json(res, { error: '该项目没有数据目录，不能保存后台界面配置' }, 400);
+    if (req.method === 'GET') return json(res, { values: ui.read().login, file: ui.file });
+    if (req.method === 'PUT') {
+      const body = await readBody(req);
+      const values = body.values && typeof body.values === 'object' ? body.values : body;
+      return json(res, { ok: true, values: ui.write(values).login, file: ui.file });
+    }
+    return send(res, 405, 'Method not allowed');
+  }
+
   // ---- 分类：一个菜单两个 tab，写回项目的 categories.ts（类目树）与 tags.ts（标签） ----
   if (sub === 'taxonomy') {
     const tax = taxonomyFor(currentProject(url), url.searchParams.get('scope') || '');
@@ -2164,7 +2233,7 @@ const server = http.createServer(async (req, res) => {
     const ext = path.extname(full).toLowerCase();
     if (path.basename(full) === 'index.html') {
       // HTML 必须每次拿最新：它决定下面引用的是哪个版本的资源
-      const html = injectBootState(injectAssetVersion(injectBrandCss(data.toString('utf8'))), req);
+      const html = injectBootState(injectAssetVersion(injectLoginUi(injectBrandCss(data.toString('utf8')))), req);
       return sendStatic(req, res, Buffer.from(html, 'utf8'), MIME['.html'], { noStore: true });
     }
     if (immutable && ext === '.js') {

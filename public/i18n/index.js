@@ -229,6 +229,19 @@ export const I18N = {
     media: '媒体库', mediaUpload: '上传图片', mediaSearch: '搜索文件名', mediaEmpty: '还没有图片，先上传一张',
     mediaDeleteConfirm: '确定删除这张图片？删除后无法恢复。', mediaRefs: '图片仍被以下内容引用，删前请先解除引用：',
     mediaForceDelete: '仍要强制删除', mediaDeleted: '图片已删除', mediaPick: '从媒体库选', mediaPickTitle: '选择图片', mediaUrl: '图片 URL',
+
+    // ---- 外观 → 登录页 ----
+    loginMode: '登录模式', loginModeCenter: '居中卡片', loginModeCenterHint: '一张卡片浮在背景上（默认）',
+    loginModeSplit: '左右分栏', loginModeSplitHint: '左边登录框、右边一张图',
+    loginLogo: '登录页 logo', loginLogoPlaceholder: '留空 = 使用 Intence 自带标记',
+    loginLogoHint: '同时用于登录卡片、左上角图标和标签页图标；随首页 HTML 一起送达，不发额外请求。',
+    loginLogoDefault: 'Intence 自带标记',
+    loginImage: '右侧图（split 模式）', loginImagePlaceholder: '图片地址，可从媒体库选',
+    loginImageHint: '只在左右分栏模式显示；留空则用内置底色 + 站点名。建议竖图或 4:3 以上。',
+    loginImageNone: '未设置，使用内置底色',
+    loginUiClear: '清空',
+    loginUiHint: '{file} · 按项目一套。登录页在选项目之前出现，所以用的是默认项目这一份；改完刷新登录页即可看到。',
+    loginUiTab: 'UI',
     mediaNoConfig: '该项目没有配置 uploadDir，不能管理媒体库', mediaSelected: '已选择：{url}',
     mediaView: '排列方式', mediaGrid: '分栏', mediaList: '列表', view: '查看',
     mediaDetail: '图片详情', mediaTitle: '标题', mediaAlt: '替代文字 (alt)', mediaCaption: '说明 (caption)',
@@ -471,6 +484,19 @@ export const I18N = {
     media: 'Media', mediaUpload: 'Upload images', mediaSearch: 'Search file name', mediaEmpty: 'No images yet — upload one first',
     mediaDeleteConfirm: 'Delete this image? This cannot be undone.', mediaRefs: 'This image is still referenced by:',
     mediaForceDelete: 'Delete anyway', mediaDeleted: 'Image deleted', mediaPick: 'Pick from media', mediaPickTitle: 'Choose an image', mediaUrl: 'Image URL',
+
+    // ---- Appearance → Login page ----
+    loginMode: 'Login layout', loginModeCenter: 'Centered card', loginModeCenterHint: 'A single card over the background (default)',
+    loginModeSplit: 'Split screen', loginModeSplitHint: 'Form on the left, image on the right',
+    loginLogo: 'Login logo', loginLogoPlaceholder: 'Empty = built-in Intence mark',
+    loginLogoHint: 'Used on the login card, the top-left icon and the browser tab; shipped inside the HTML, no extra request.',
+    loginLogoDefault: 'Built-in Intence mark',
+    loginImage: 'Right-hand image (split)', loginImagePlaceholder: 'Image path, or pick from media',
+    loginImageHint: 'Only shown in split mode; empty uses the built-in background with the site name. Portrait or wider than 4:3 works best.',
+    loginImageNone: 'Not set — built-in background',
+    loginUiClear: 'Clear',
+    loginUiHint: '{file} · one file per project. The login page appears before a project is chosen, so it uses the default project\'s settings; reload the login page to see changes.',
+    loginUiTab: 'UI',
     mediaNoConfig: 'This project has no uploadDir configured', mediaSelected: 'Selected: {url}',
     mediaView: 'View', mediaGrid: 'Grid', mediaList: 'List', view: 'View',
     mediaDetail: 'Image details', mediaTitle: 'Title', mediaAlt: 'Alt text', mediaCaption: 'Caption',
@@ -516,7 +542,7 @@ export function t(key, vars) {
 export function pick(obj, enKey, zhKey) { return lang === 'en' ? (obj[enKey] || obj[zhKey]) : obj[zhKey]; }
 export function kindLabel(kind) {
   const map = lang === 'en'
-    ? { json: 'JSON', md: 'MD', 'json-list': 'List', 'json-tree': 'Tree', media: 'MEDIA', dataset: 'DATA' }
-    : { json: 'JSON', md: 'MD', 'json-list': '列表', 'json-tree': '树', media: '媒体', dataset: '数据' };
+    ? { json: 'JSON', md: 'MD', 'json-list': 'List', 'json-tree': 'Tree', media: 'MEDIA', dataset: 'DATA', 'admin-ui': 'UI' }
+    : { json: 'JSON', md: 'MD', 'json-list': '列表', 'json-tree': '树', media: '媒体', dataset: '数据', 'admin-ui': 'UI' };
   return map[kind] || String(kind).toUpperCase();
 }
