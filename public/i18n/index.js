@@ -224,7 +224,8 @@ export const I18N = {
     filteredNote: '（全部 {count} 条，已筛选）',
     toRedirect: '转为重定向', redirectPrompt: '把 {path} 重定向到（/path 或完整 URL）：',
     redirectHint: '保存即生效，不用重新部署；改来源路径会先删旧规则再写新规则。',
-    clearOldCountConfirm: '将清除 {count} 条 180 天前无访问的记录，确定？', noOldRecords: '没有 180 天前的记录',
+    noOldRecords: '没有 180 天前的记录',
+    clearOldConfirm: '将清除所有 180 天前无访问的 404 记录，确定？',
     // 媒体库
     media: '媒体库', mediaUpload: '上传图片', mediaSearch: '搜索文件名', mediaEmpty: '还没有图片，先上传一张',
     mediaDeleteConfirm: '确定删除这张图片？删除后无法恢复。', mediaRefs: '图片仍被以下内容引用，删前请先解除引用：',
@@ -479,7 +480,8 @@ export const I18N = {
     filteredNote: ' ({count} total, filtered)',
     toRedirect: 'Make redirect', redirectPrompt: 'Redirect {path} to (/path or full URL):',
     redirectHint: 'Changes take effect immediately, no redeploy needed; changing the from path removes the old rule first.',
-    clearOldCountConfirm: 'Clear {count} records with no visits in the last 180 days?', noOldRecords: 'No records older than 180 days',
+    noOldRecords: 'No records older than 180 days',
+    clearOldConfirm: 'Clear every 404 record with no visits in the last 180 days?',
     // Media library
     media: 'Media', mediaUpload: 'Upload images', mediaSearch: 'Search file name', mediaEmpty: 'No images yet — upload one first',
     mediaDeleteConfirm: 'Delete this image? This cannot be undone.', mediaRefs: 'This image is still referenced by:',

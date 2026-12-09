@@ -987,6 +987,51 @@ function createPagePrefetch(fetchPage, isAlive = () => true) {
 }
 
 /**
+ * 远程分页面板的取数骨架（评论 / 留言 / 点击 / 点赞 / 404 / 跳转 / 数据集共用）。
+ *
+ * 文章与产品是手写的同一套流程，这里抽出来避免每个面板各写一遍缓存与页码状态；
+ * fetchPage(page) 返回 { rows, total, page, limit }，draw(rows, info) 只负责画表。
+ * 搜索、筛选条件变了要先 reset() 再 load()，否则会拿旧查询的缓存页。
+ */
+function remoteListPager(key, box, fetchPage, draw) {
+  let rows = [], total = 0, page = 1, limit = pageSizeOf(key);
+  const prefetch = createPagePrefetch((pg) => fetchPage(pg), () => box.isConnected);
+  function apply(r) {
+    rows = r.rows || [];
+    total = Number(r.total || 0);
+    page = Number(r.page || 1);
+    limit = Number(r.limit || pageSizeOf(key));
+    prefetch.setTotal(Math.ceil(total / limit));
+  }
+  async function load(redraw = true) {
+    // 每页条数变了，缓存里的页还是旧切片（30 条那版），必须整批作废重新取
+    if (pageSizeOf(key) !== limit) prefetch.reset();
+    const want = Math.max(1, pageState[key] || 1);
+    let r = prefetch.get(want);
+    try {
+      if (!r) { r = await fetchPage(want); prefetch.put(want, r); }
+      apply(r);
+    } catch (e) { setSaveState(e.message, 'err'); }
+    if (redraw) draw(rows, paginateRemote(key, { count: total, page, limit }));
+    prefetch.schedule();
+  }
+  /** 搜索/筛选/写入之后：清缓存回第一页，旧页不能留着回魂 */
+  function reset() { prefetch.reset(); pageState[key] = 1; }
+  return { load, reset, info: () => paginateRemote(key, { count: total, page, limit }) };
+}
+
+/** 列表接口的页对象：不同接口把行放在不同字段里，这里统一成 {rows,total,page,limit} */
+function pageRows(field, d) {
+  return {
+    rows: (d && d[field]) || [],
+    total: Number(d && d.total || 0),
+    // 服务端按页返回时一定带 page / limit；全量形状（没带 limit）只取第一段
+    page: Number(d && d.page) || 1,
+    limit: Number(d && d.limit) || (d && d[field] && d[field].length) || 30,
+  };
+}
+
+/**
  * 通用数据集面板（清单 kind = "dataset"）。
  *
  * 只读表格：列由服务端数据集声明（key / label / labelEn / render），
@@ -1020,43 +1065,55 @@ const DATASET_CELLS = {
 };
 
 function renderDataset(box, item, data) {
-  const columns = Array.isArray(data?.columns) ? data.columns : [];
-  const all = Array.isArray(data?.items) ? data.items : [];
-  let q = '';
+  const KEY = 'dataset:' + (item.dataset || item.slug);
+  const id = item.dataset || item.slug;
+  let columns = Array.isArray(data?.columns) ? data.columns : [];
+  let query = '';
+  let timer = null;
+  let caret = null;
   const label = (c) => (lang === 'en' ? (c.labelEn || c.label) : (c.label || c.labelEn)) || c.key;
   const cell = (c, row) => (DATASET_CELLS[c.render] || DATASET_CELLS.text)(row[c.key], row);
-  function draw() {
-    const text = q.trim().toLowerCase();
-    const rows = text
-      ? all.filter((r) => String(r.id || '').toLowerCase().includes(text)
-        || String(r.name || '').toLowerCase().includes(text))
-      : all;
+  const fetchPage = async (pg) => {
+    const d = await api(`/api/admin/dataset/${encodeURIComponent(id)}?` + pageParamsFor(KEY, pg, query.trim()));
+    // 列定义随每一页一起下发；第一页拿到就够画表了
+    if (!columns.length && Array.isArray(d.columns)) columns = d.columns;
+    return pageRows('items', d);
+  };
+  const pager = remoteListPager(KEY, box, fetchPage, draw);
+  function draw(rows, info) {
+    if (!columns.length) {
+      box.innerHTML = `<div class="empty">${esc(t('datasetEmpty'))}</div>`;
+      return;
+    }
     box.innerHTML = `
       <div class="toolbar">
-        <input class="search" id="dataset-search" placeholder="${esc(t('datasetSearch'))}" value="${esc(q)}" />
-        <span class="count">${rows.length}</span>
+        <input class="search" id="dataset-search" placeholder="${esc(t('datasetSearch'))}" value="${esc(query)}" />
+        <span class="count">${info.count}</span>
       </div>
       <div class="hint">${esc(t('datasetHint'))}</div>
       <div class="card"><table class="data-table"><thead><tr>
         ${columns.map((c) => `<th>${esc(label(c))}</th>`).join('')}
       </tr></thead><tbody>${rows.length
         ? rows.map((r) => `<tr>${columns.map((c) => `<td>${cell(c, r)}</td>`).join('')}</tr>`).join('')
-        : `<tr><td colspan="${Math.max(1, columns.length)}" class="empty">${esc(t('datasetEmpty'))}</td></tr>`}</tbody></table></div>`;
+        : `<tr><td colspan="${Math.max(1, columns.length)}" class="empty">${esc(t('datasetEmpty'))}</td></tr>`}</tbody></table></div>
+      ${pagerHtml(KEY, info, query ? t('filteredNote', { count: info.count }) : '')}`;
     const input = box.querySelector('#dataset-search');
     input.addEventListener('input', () => {
-      q = input.value;
-      const pos = input.selectionStart;
-      draw();
-      const next = box.querySelector('#dataset-search');
-      next.focus();
-      next.setSelectionRange(pos, pos);
+      query = input.value;
+      caret = input.selectionStart;
+      pager.reset();
+      clearTimeout(timer);
+      timer = setTimeout(() => pager.load(), 200);
     });
+    bindPager(box, KEY, () => pager.load());
+    if (caret !== null) {
+      const next = box.querySelector('#dataset-search');
+      if (next) { next.focus(); next.setSelectionRange(caret, caret); }
+      caret = null;
+    }
   }
-  if (!columns.length) {
-    box.innerHTML = `<div class="empty">${esc(t('datasetEmpty'))}</div>`;
-    return;
-  }
-  draw();
+  box.innerHTML = `<div class="empty">${esc(t('loading'))}</div>`;
+  pager.load();
 }
 
 async function loadEditor(item) {
@@ -1067,10 +1124,8 @@ async function loadEditor(item) {
   }
   try {
     // 通用数据集：清单只声明 dataset id，列定义与 SQL 都在服务端，这里只负责画表
-    if (item.kind === 'dataset') {
-      const id = item.dataset || item.slug;
-      return renderDataset(box, item, await api('/api/admin/dataset/' + encodeURIComponent(id)));
-    }
+    // （列定义随第一页一起下来，面板自己取第一页，不再预拉全量）
+    if (item.kind === 'dataset') return renderDataset(box, item, null);
     switch (item.slug) {
       case 'content-articles': {
         // 只取第一页；列表与项目信息并行取，编辑器要用的类目/作者不在这里等
@@ -1093,13 +1148,14 @@ async function loadEditor(item) {
       case 'appearance-header': return renderHeader(box, await api('/api/admin/nav'));
       case 'appearance-footer': return renderFooter(box, await api('/api/admin/footer'));
       case 'appearance-blocks': return renderBlocks(box, await api('/api/admin/blocks'));
-      case 'content-comments': return renderComments(box, await api('/api/admin/comments'));
-      case 'content-messages': return renderMessages(box, await api('/api/admin/messages'));
-      case 'content-likes': return renderD1Stats(box, await api('/api/admin/likes'), 'likes');
-      case 'content-clicks': return renderD1Stats(box, await api('/api/admin/clicks'), 'clicks');
-      case 'system-redirects': return renderRedirects(box, await api('/api/admin/redirects'));
+      // 下面这些列表都改成面板自己取第一页（默认 30 条），翻页/搜索再向服务端要
+      case 'content-comments': return renderComments(box);
+      case 'content-messages': return renderMessages(box);
+      case 'content-likes': return renderD1Stats(box, 'likes');
+      case 'content-clicks': return renderD1Stats(box, 'clicks');
+      case 'system-redirects': return renderRedirects(box);
       case 'system-users': return renderUsers(box, await api('/api/admin/users'));
-      case 'system-notfounds': return renderNotFounds(box, await api('/api/admin/notfounds'));
+      case 'system-notfounds': return renderNotFounds(box);
       case 'system-codes':
       case 'system-visits': return renderCodes(box, item, await api('/api/admin/codes'));
       default: box.innerHTML = `<div class="empty">${t('notConnected')}</div>`;
@@ -2226,6 +2282,8 @@ async function renderTabs(box, item) {
     const sub = document.getElementById('type-body');
     const def = tabs.find((x) => x.slug === tab);
     if (!def || !def.api) { sub.innerHTML = `<div class="empty">${t('notConnected')}</div>`; return; }
+    // 点击统计是几万行里挑出来的几千条，面板自己按页取；在这里先拉全量等于白分页
+    if (def.slug === 'clicks') return renderD1Stats(sub, 'clicks');
     let data;
     try {
       // 产品 2500+ 条，列表只取当前页；其余面板沿用一次性取数
@@ -2236,7 +2294,6 @@ async function renderTabs(box, item) {
     // 联盟类目/标签直接复用原「分类」的树形编辑器，只是数据源换成产品分类/标签（scope=affiliate）
     if (def.slug === 'categories' || def.slug === 'tags') return renderTaxonomy(sub, data, { tabs: [{ slug: def.slug }] }, def.api);
     if (def.slug === 'affiliate') return renderLinks(sub, data);
-    if (def.slug === 'clicks') return renderD1Stats(sub, data, 'clicks');
     if (def.slug === 'products') return renderProducts(sub, data, def.fields);
     if (def.slug === 'tools') return renderTools(sub, data);
     sub.innerHTML = `<div class="empty">${t('notConnected')}</div>`;
@@ -4421,35 +4478,23 @@ async function renderTaxonomy(box, data, item, taxApi = '/api/admin/taxonomy') {
 
 // ---------------- 评论 ----------------
 
-async function renderComments(box, data) {
+async function renderComments(box) {
+  const KEY = 'comments';
   let status = 'all';
   let source = 'all';
-  let list = data.comments || [];
-  const titles = {};
-  try {
-    const arts = await api('/api/admin/articles');
-    for (const a of (arts.articles || [])) titles[a.slug] = a.title;
-  } catch { /* 项目没配文章时只显示 slug */ }
+  let query = '';
+  let timer = null;
+  let caret = null;
+  const fetchPage = async (pg) => {
+    const d = await api(`/api/admin/comments?status=${encodeURIComponent(status)}&source=${encodeURIComponent(source)}&`
+      + pageParamsFor(KEY, pg, query.trim()));
+    return pageRows('comments', d);
+  };
+  const pager = remoteListPager(KEY, box, fetchPage, draw);
 
-  function filtered() {
-    return list.filter((c) => source === 'all'
-      || (source === 'guestbook' ? c.slug === GUESTBOOK_SLUG : c.slug !== GUESTBOOK_SLUG));
-  }
-  function pageLabel(c) {
-    if (c.slug === GUESTBOOK_SLUG) return t('sourceGuestbook');
-    return c.page_title || titles[c.slug] || c.slug;
-  }
-  function pageHref(c) {
-    return c.slug === GUESTBOOK_SLUG ? '/faq-leave-message/' : ('/' + c.slug + '/');
-  }
-  async function refresh() {
-    const d = await api('/api/admin/comments?status=' + status);
-    list = d.comments || [];
-    draw();
-    refreshPendingCount();
-  }
-  function draw() {
-    const info = paginate('comments', filtered());
+  const pageLabel = (c) => (c.slug === GUESTBOOK_SLUG ? t('sourceGuestbook') : (c.page_title || c.slug));
+  const pageHref = (c) => (c.slug === GUESTBOOK_SLUG ? '/faq-leave-message/' : ('/' + c.slug + '/'));
+  function draw(rows, info) {
     const filters = [['all', 'statusAll'], ['pending', 'statusPending'], ['approved', 'statusApproved'], ['spam', 'statusSpam']];
     box.innerHTML = `
       <div class="toolbar">
@@ -4459,12 +4504,13 @@ async function renderComments(box, data) {
           <option value="guestbook" ${source === 'guestbook' ? 'selected' : ''}>${t('sourceGuestbook')}</option>
           <option value="article" ${source === 'article' ? 'selected' : ''}>${t('sourceArticle')}</option>
         </select>
+        <input class="search" id="cm-search" placeholder="${t('search')}" value="${esc(query)}" />
         <button class="btn-mini" id="cm-refresh">${t('refresh')}</button>
         <span class="count">${info.count}</span>
       </div>
       ${info.count ? `<div class="card"><table class="data-table"><thead><tr>
         <th>${t('who')}</th><th>${t('content')}</th><th>${t('page')}</th><th>${t('date')}</th><th>${t('status')}</th><th>${t('actions')}</th>
-      </tr></thead><tbody>${info.slice.map((c) => `
+      </tr></thead><tbody>${rows.map((c) => `
         <tr data-key="${esc(c.key)}">
           <td class="nowrap">${avatarHtml(c.name)}${esc(c.name)}${c.isAdmin ? ` <span class="badge">${t('siteOwner')}</span>` : ''}<div class="sub">${esc(c.email || '')}</div></td>
           <td><div class="comment-body">${esc(c.content)}</div>${c.reply_to ? `<div class="sub">${t('replyMark')}</div>` : ''}</td>
@@ -4479,16 +4525,33 @@ async function renderComments(box, data) {
           </td>
         </tr>`).join('')}</tbody></table></div>`
       : `<div class="card"><div class="empty small">${t('noComments')}</div></div>`}
-      ${pagerHtml('comments', info)}`;
+      ${pagerHtml(KEY, info, query ? t('filteredNote', { count: info.count }) : '')}`;
     box.querySelectorAll('[data-status]').forEach((b) => b.addEventListener('click', () => {
-      status = b.dataset.status; pageState.comments = 1; refresh();
+      status = b.dataset.status;
+      pager.reset();
+      pager.load();
     }));
     box.querySelector('#cm-source').addEventListener('change', (e) => {
-      source = e.target.value; pageState.comments = 1; draw();
+      source = e.target.value;
+      pager.reset();
+      pager.load();
     });
-    box.querySelector('#cm-refresh').addEventListener('click', refresh);
-    bindPager(box, 'comments', draw);
+    const search = box.querySelector('#cm-search');
+    search.addEventListener('input', () => {
+      query = search.value;
+      caret = search.selectionStart;
+      pager.reset();
+      clearTimeout(timer);
+      timer = setTimeout(() => pager.load(), 200);
+    });
+    box.querySelector('#cm-refresh').addEventListener('click', () => { pager.reset(); pager.load(); });
+    bindPager(box, KEY, () => pager.load());
     box.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', () => onCommentAction(b)));
+    if (caret !== null) {
+      const s2 = box.querySelector('#cm-search');
+      if (s2) { s2.focus(); s2.setSelectionRange(caret, caret); }
+      caret = null;
+    }
   }
   async function onCommentAction(btn) {
     const key = btn.closest('tr').dataset.key;
@@ -4503,10 +4566,13 @@ async function renderComments(box, data) {
     try {
       await api('/api/admin/comments', { method: 'POST', body: JSON.stringify(body) });
       setSaveState(t('saved'), 'ok');
-      await refresh();
+      pager.reset();
+      await pager.load();
+      refreshPendingCount();
     } catch (e) { setSaveState(e.message, 'err'); }
   }
-  draw();
+  box.innerHTML = `<div class="empty">${esc(t('loading'))}</div>`;
+  pager.load();
 }
 
 // ---------------- 联盟产品：products/*.json / products.ts（列表 + 详情编辑） ----------------
@@ -4991,11 +5057,19 @@ async function renderLinks(box, data) {
 
 // ---------------- 跳转规则 ----------------
 
-async function renderRedirects(box, data) {
-  // _orig 记住落盘时的来源路径：改了 from 再保存，要先把旧规则删掉，否则会多出一条
-  let rules = data.redirects.map((r) => ({ ...r, _orig: r.from }));
-  function draw() {
-    const info = paginate('rd', rules);
+async function renderRedirects(box) {
+  const KEY = 'rd';
+  let query = '';
+  let timer = null;
+  let caret = null;
+  const fetchPage = async (pg) => {
+    const d = await api('/api/admin/redirects?' + pageParamsFor(KEY, pg, query.trim()));
+    return pageRows('redirects', d);
+  };
+  const pager = remoteListPager(KEY, box, fetchPage, draw);
+  // 规则一页一页取，编辑中的那一条单独留着（_orig 记住落盘时的来源路径：
+  // 改了 from 再保存要先把旧规则删掉，否则会多出一条）
+  function draw(rows, info) {
     box.innerHTML = `
       <div class="card" style="margin-bottom:16px">
         <div class="section-title">${t('addRedirect')}<span class="sub">${t('redirectHint')}</span></div>
@@ -5009,32 +5083,32 @@ async function renderRedirects(box, data) {
           <button class="btn-mini" id="red-refresh">${t('refresh')}</button>
         </div>
       </div>
-      <div class="toolbar"><span class="count">${info.count}</span></div>
+      <div class="toolbar"><input class="search" id="rd-search" placeholder="${t('search')}" value="${esc(query)}" />
+        <span class="count">${info.count}</span></div>
       <div class="card"><table class="data-table"><thead><tr>
         <th>${t('from')}</th><th>${t('to')}</th><th>${t('code')}</th><th>${t('hits')}</th><th>${t('actions')}</th>
-      </tr></thead><tbody>${info.slice.map((r) => {
-        const idx = rules.indexOf(r);
-        return `<tr data-idx="${idx}">
+      </tr></thead><tbody>${rows.map((r) => `
+        <tr data-from="${esc(r.from)}">
           <td><span class="row-name">${esc(r.from)}</span></td>
           <td class="sub">${esc(r.to)}</td>
           <td>${r.code}</td>
           <td class="nowrap"><span class="status">${r.hits}</span></td>
-          <td class="nowrap"><button class="btn-mini" data-edit="${idx}">${t('edit')}</button>
-            <button class="btn-mini danger" data-del="${idx}">${t('delete')}</button></td>
-        </tr>`;
-      }).join('')}</tbody></table></div>
-      ${pagerHtml('rd', info)}`;
-    box.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => drawRedirectEditor(rules[Number(b.dataset.edit)])));
+          <td class="nowrap"><button class="btn-mini" data-edit="${esc(r.from)}">${t('edit')}</button>
+            <button class="btn-mini danger" data-del="${esc(r.from)}">${t('delete')}</button></td>
+        </tr>`).join('')}</tbody></table></div>
+      ${pagerHtml(KEY, info, query ? t('filteredNote', { count: info.count }) : '')}`;
+    box.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => {
+      const r = rows.find((x) => x.from === b.dataset.edit);
+      if (r) drawRedirectEditor({ ...r, _orig: r.from });
+    }));
     box.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => {
-      const idx = Number(b.dataset.del);
-      const r = rules[idx];
-      if (!confirm(`${t('delete')} ${r.from || '—'}?`)) return;
+      const from = b.dataset.del;
+      if (!confirm(`${t('delete')} ${from || '—'}?`)) return;
       try {
-        // 新增但没保存过的行，_orig 为空，直接本地移除
-        if (r._orig) await api('/api/admin/redirects', { method: 'DELETE', body: JSON.stringify({ from: r._orig }) });
-        rules.splice(idx, 1);
+        await api('/api/admin/redirects', { method: 'DELETE', body: JSON.stringify({ from }) });
         setSaveState(t('saved'), 'ok');
-        draw();
+        pager.reset();
+        await pager.load();
       } catch (e) { setSaveState(e.message, 'err'); }
     }));
     box.querySelector('#red-add').addEventListener('click', async () => {
@@ -5045,20 +5119,27 @@ async function renderRedirects(box, data) {
       if (!to) { setSaveState(t('redirectToRequired'), 'err'); return; }
       try {
         setSaveState(t('saving'), '');
-        const res = await api('/api/admin/redirects', { method: 'PUT', body: JSON.stringify({ from, to, code }) });
-        rules.push({ ...res.rule, _orig: res.rule.from });
-        box.querySelector('#rd-from').value = ''; box.querySelector('#rd-to').value = '';
-        pageState.rd = 1;
-        setSaveState(t('saved'), 'ok'); draw();
+        await api('/api/admin/redirects', { method: 'PUT', body: JSON.stringify({ from, to, code }) });
+        setSaveState(t('saved'), 'ok');
+        pager.reset();
+        await pager.load();
       } catch (e) { setSaveState(e.message, 'err'); }
     });
-    box.querySelector('#red-refresh').addEventListener('click', async () => {
-      try {
-        rules = (await api('/api/admin/redirects')).redirects.map((r) => ({ ...r, _orig: r.from }));
-        setSaveState(''); draw();
-      } catch (e) { setSaveState(e.message, 'err'); }
+    box.querySelector('#red-refresh').addEventListener('click', () => { pager.reset(); pager.load(); });
+    const search = box.querySelector('#rd-search');
+    search.addEventListener('input', () => {
+      query = search.value;
+      caret = search.selectionStart;
+      pager.reset();
+      clearTimeout(timer);
+      timer = setTimeout(() => pager.load(), 200);
     });
-    bindPager(box, 'rd', draw);
+    bindPager(box, KEY, () => pager.load());
+    if (caret !== null) {
+      const s2 = box.querySelector('#rd-search');
+      if (s2) { s2.focus(); s2.setSelectionRange(caret, caret); }
+      caret = null;
+    }
   }
   function drawRedirectEditor(r) {
     box.innerHTML = `
@@ -5074,7 +5155,8 @@ async function renderRedirects(box, data) {
           <div class="art-field"><label>${t('hits')}</label><input value="${r.hits}" disabled /></div>
         </div>
       </div>`;
-    box.querySelector('#rd-back').addEventListener('click', draw);
+    // 返回列表直接用缓存页，不必再请求
+    box.querySelector('#rd-back').addEventListener('click', () => pager.load());
     box.querySelector('#rdf-save').addEventListener('click', async () => {
       const from = box.querySelector('#rdf-from').value.trim();
       const to = box.querySelector('#rdf-to').value.trim();
@@ -5084,166 +5166,210 @@ async function renderRedirects(box, data) {
       try {
         setSaveState(t('saving'), '');
         if (r._orig && r._orig !== from) await api('/api/admin/redirects', { method: 'DELETE', body: JSON.stringify({ from: r._orig }) });
-        const res = await api('/api/admin/redirects', { method: 'PUT', body: JSON.stringify({ from, to, code }) });
-        Object.assign(r, res.rule, { _orig: res.rule.from });
-        setSaveState(t('saved'), 'ok'); draw();
+        await api('/api/admin/redirects', { method: 'PUT', body: JSON.stringify({ from, to, code }) });
+        setSaveState(t('saved'), 'ok');
+        pager.reset();
+        await pager.load();
       } catch (e) { setSaveState(e.message, 'err'); }
     });
   }
-  draw();
+  box.innerHTML = `<div class="empty">${esc(t('loading'))}</div>`;
+  pager.load();
 }
 
 // ---------------- D1 留言（HouseScenery 联系表单落库）----------------
-async function renderMessages(box, data) {
-  let rows = (data.messages || []).slice();
+async function renderMessages(box) {
+  const KEY = 'msg';
   let status = 'all';
+  let query = '';
+  let timer = null;
+  let caret = null;
   const filters = [['all', 'statusAll'], ['new', 'statusNew'], ['read', 'statusRead'], ['spam', 'statusSpam']];
-
-  async function reload() {
-    rows = (await api('/api/admin/messages?status=' + encodeURIComponent(status))).messages || [];
-  }
-  function draw() {
-    const info = paginate('msg', rows);
+  const fetchPage = async (pg) => {
+    const d = await api(`/api/admin/messages?status=${encodeURIComponent(status)}&` + pageParamsFor(KEY, pg, query.trim()));
+    return pageRows('messages', d);
+  };
+  const pager = remoteListPager(KEY, box, fetchPage, draw);
+  function draw(rows, info) {
     box.innerHTML = `
       <div class="toolbar">
         ${filters.map(([key, label]) => `<button class="chip ${status === key ? 'active' : ''}" data-msg-status="${key}">${t(label)}</button>`).join('')}
+        <input class="search" id="msg-search" placeholder="${t('search')}" value="${esc(query)}" />
         <button class="btn-mini" id="msg-refresh">${t('refresh')}</button><span class="count">${info.count}</span>
       </div>
       <div class="card"><table class="data-table"><thead><tr>
         <th>${t('who')}</th><th>${t('email')}</th><th>${t('message')}</th><th>${t('date')}</th><th>${t('status')}</th><th>${t('actions')}</th>
-      </tr></thead><tbody>${info.slice.length ? info.slice.map((r) => {
-        const i = rows.indexOf(r);
-        return `<tr>
+      </tr></thead><tbody>${rows.length ? rows.map((r) => `
+        <tr>
           <td class="nowrap">${esc(r.name || '-')}</td><td>${esc(r.email)}</td>
           <td>${esc(String(r.content || '').slice(0, 400))}</td>
           <td class="nowrap">${esc(String(r.created || '').slice(0, 16).replace('T', ' '))}</td>
           <td>${esc(r.status)}</td>
           <td class="nowrap">
             ${r.status === 'read'
-              ? `<button class="btn-mini" data-msg-act="new" data-i="${i}">${t('markUnread')}</button>`
-              : `<button class="btn-mini" data-msg-act="read" data-i="${i}">${t('markRead')}</button>`}
-            ${r.status !== 'spam' ? `<button class="btn-mini" data-msg-act="spam" data-i="${i}">${t('spam')}</button>` : ''}
-            <button class="btn-mini danger" data-msg-act="delete" data-i="${i}">${t('delete')}</button>
-          </td></tr>`;
-      }).join('') : `<tr><td colspan="6" class="empty">${t('noMessages')}</td></tr>`}</tbody></table></div>
-      ${pagerHtml('msg', info)}`;
-    box.querySelectorAll('[data-msg-status]').forEach((b) => b.addEventListener('click', async () => {
+              ? `<button class="btn-mini" data-msg-act="new" data-id="${esc(r.id)}">${t('markUnread')}</button>`
+              : `<button class="btn-mini" data-msg-act="read" data-id="${esc(r.id)}">${t('markRead')}</button>`}
+            ${r.status !== 'spam' ? `<button class="btn-mini" data-msg-act="spam" data-id="${esc(r.id)}">${t('spam')}</button>` : ''}
+            <button class="btn-mini danger" data-msg-act="delete" data-id="${esc(r.id)}">${t('delete')}</button>
+          </td></tr>`).join('') : `<tr><td colspan="6" class="empty">${t('noMessages')}</td></tr>`}</tbody></table></div>
+      ${pagerHtml(KEY, info, query ? t('filteredNote', { count: info.count }) : '')}`;
+    box.querySelectorAll('[data-msg-status]').forEach((b) => b.addEventListener('click', () => {
       status = b.dataset.msgStatus;
-      try { await reload(); setSaveState(''); draw(); }
-      catch (e) { setSaveState(e.message, 'err'); }
+      pager.reset();
+      pager.load();
     }));
     box.querySelectorAll('[data-msg-act]').forEach((b) => b.addEventListener('click', async () => {
-      const r = rows[Number(b.dataset.i)];
-      if (!r) return;
       const action = b.dataset.msgAct;
       if (action === 'delete' && !confirm(t('msgDeleteConfirm'))) return;
       try {
-        await api('/api/admin/messages', { method: 'POST', body: JSON.stringify({ id: r.id, action }) });
+        await api('/api/admin/messages', { method: 'POST', body: JSON.stringify({ id: b.dataset.id, action }) });
         setSaveState(t('saved'), 'ok');
-        await reload(); draw();
+        pager.reset();
+        await pager.load();
       } catch (e) { setSaveState(e.message, 'err'); }
     }));
-    box.querySelector('#msg-refresh').addEventListener('click', async () => {
-      try { await reload(); setSaveState(''); draw(); }
-      catch (e) { setSaveState(e.message, 'err'); }
+    box.querySelector('#msg-refresh').addEventListener('click', () => { pager.reset(); pager.load(); });
+    const search = box.querySelector('#msg-search');
+    search.addEventListener('input', () => {
+      query = search.value;
+      caret = search.selectionStart;
+      pager.reset();
+      clearTimeout(timer);
+      timer = setTimeout(() => pager.load(), 200);
     });
-    bindPager(box, 'msg', draw);
+    bindPager(box, KEY, () => pager.load());
+    if (caret !== null) {
+      const s2 = box.querySelector('#msg-search');
+      if (s2) { s2.focus(); s2.setSelectionRange(caret, caret); }
+      caret = null;
+    }
   }
-  draw();
+  box.innerHTML = `<div class="empty">${esc(t('loading'))}</div>`;
+  pager.load();
 }
 
 /** D1 点赞 / 点击：只读统计，直接读 D1，不经 Worker */
-async function renderD1Stats(box, data, kind) {
-  const field = kind === 'likes' ? 'likes' : 'clicks';
+async function renderD1Stats(box, kind) {
+  const KEY = kind;
   // data[field] 是接口返回的数组名；行里的数值字段 likes 用 likes、clicks 用 hits
+  const field = kind === 'likes' ? 'likes' : 'clicks';
   const valueKey = kind === 'likes' ? 'likes' : 'hits';
-  let rows = (data[field] || []).slice();
-  function draw() {
-    const info = paginate(kind, rows);
-    const isLikes = kind === 'likes';
+  const isLikes = kind === 'likes';
+  let query = '';
+  let timer = null;
+  let caret = null;
+  const fetchPage = async (pg) => {
+    const d = await api(`/api/admin/${kind}?` + pageParamsFor(KEY, pg, query.trim()));
+    return pageRows(field, d, fetchPage, pg);
+  };
+  const pager = remoteListPager(KEY, box, fetchPage, draw);
+  function draw(rows, info) {
     box.innerHTML = `
-      <div class="toolbar"><button class="btn-mini" id="${kind}-refresh">${t('refresh')}</button>
+      <div class="toolbar"><input class="search" id="${kind}-search" placeholder="${t('search')}" value="${esc(query)}" />
+        <button class="btn-mini" id="${kind}-refresh">${t('refresh')}</button>
         <span class="count">${info.count}</span></div>
       <div class="hint">${t('statsReadOnlyHint')}</div>
       <div class="card"><table class="data-table"><thead><tr>
         <th>${t('linkSlug')}</th><th>${isLikes ? t('count') : t('hits')}</th>
         ${isLikes ? '' : `<th>${t('last')}</th>`}
-      </tr></thead><tbody>${info.slice.length ? info.slice.map((r) => `<tr>
+      </tr></thead><tbody>${rows.length ? rows.map((r) => `<tr>
         <td>${esc(r.slug)}</td><td>${Number(r[valueKey]) || 0}</td>
         ${isLikes ? '' : `<td class="nowrap">${esc(String(r.updated || '').slice(0, 16).replace('T', ' '))}</td>`}
       </tr>`).join('') : `<tr><td colspan="${isLikes ? 2 : 3}" class="empty">${t('noStats')}</td></tr>`}</tbody></table></div>
-      ${pagerHtml(kind, info)}`;
-    box.querySelector(`#${kind}-refresh`).addEventListener('click', async () => {
-      try { rows = (await api('/api/admin/' + kind))[field] || []; setSaveState(''); draw(); }
-      catch (e) { setSaveState(e.message, 'err'); }
+      ${pagerHtml(KEY, info, query ? t('filteredNote', { count: info.count }) : '')}`;
+    box.querySelector(`#${kind}-refresh`).addEventListener('click', () => { pager.reset(); pager.load(); });
+    const search = box.querySelector(`#${kind}-search`);
+    search.addEventListener('input', () => {
+      query = search.value;
+      caret = search.selectionStart;
+      pager.reset();
+      clearTimeout(timer);
+      timer = setTimeout(() => pager.load(), 200);
     });
-    bindPager(box, kind, draw);
+    bindPager(box, KEY, () => pager.load());
+    if (caret !== null) {
+      const s2 = box.querySelector(`#${kind}-search`);
+      if (s2) { s2.focus(); s2.setSelectionRange(caret, caret); }
+      caret = null;
+    }
   }
-  draw();
+  box.innerHTML = `<div class="empty">${esc(t('loading'))}</div>`;
+  pager.load();
 }
 
 // ---------------- 404 记录 ----------------
 
-async function renderNotFounds(box, data) {
-  let items = data.notfounds.slice();
-  function draw() {
-    const info = paginate('nf', items);
+async function renderNotFounds(box) {
+  const KEY = 'nf';
+  let query = '';
+  let timer = null;
+  let caret = null;
+  const fetchPage = async (pg) => {
+    const d = await api('/api/admin/notfounds?' + pageParamsFor(KEY, pg, query.trim()));
+    return pageRows('notfounds', d);
+  };
+  const pager = remoteListPager(KEY, box, fetchPage, draw);
+  function draw(rows, info) {
     box.innerHTML = `
-      <div class="toolbar"><button class="btn-mini" id="nf-clear">${t('clearOld')}</button>
+      <div class="toolbar">
+        <input class="search" id="nf-search" placeholder="${t('search')}" value="${esc(query)}" />
+        <button class="btn-mini" id="nf-clear">${t('clearOld')}</button>
         <button class="btn-mini" id="nf-refresh">${t('refresh')}</button><span class="count">${info.count}</span></div>
       <div class="card"><table class="data-table"><thead><tr>
         <th>${t('path')}</th><th>${t('count')}</th><th>${t('last')}</th><th>${t('actions')}</th>
-      </tr></thead><tbody>${info.slice.map((r) => {
-        const idx = items.indexOf(r);
-        return `<tr><td><a href="${esc(r.path)}" target="_blank" rel="noopener">${esc(r.path)}</a></td>
+      </tr></thead><tbody>${rows.map((r) => `
+        <tr data-path="${esc(r.path)}"><td><a href="${esc(r.path)}" target="_blank" rel="noopener">${esc(r.path)}</a></td>
           <td>${r.count}</td><td class="nowrap">${esc(String(r.last || '').slice(0, 16).replace('T', ' '))}</td>
-          <td class="nowrap"><button class="btn-mini" data-rd="${idx}">${t('toRedirect')}</button>
-          <button class="btn-mini danger" data-del="${idx}">${t('delete')}</button></td></tr>`;
-      }).join('')}</tbody></table></div>
-      ${pagerHtml('nf', info)}`;
+          <td class="nowrap"><button class="btn-mini" data-rd="${esc(r.path)}">${t('toRedirect')}</button>
+          <button class="btn-mini danger" data-del="${esc(r.path)}">${t('delete')}</button></td></tr>`).join('')}</tbody></table></div>
+      ${pagerHtml(KEY, info, query ? t('filteredNote', { count: info.count }) : '')}`;
     box.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => {
-      const r = items[Number(b.dataset.del)];
       try {
-        await api('/api/admin/notfounds', { method: 'POST', body: JSON.stringify({ path: r.path }) });
-        items.splice(Number(b.dataset.del), 1);
+        await api('/api/admin/notfounds', { method: 'POST', body: JSON.stringify({ path: b.dataset.del }) });
         setSaveState(t('saved'), 'ok');
-        draw();
+        pager.reset();
+        await pager.load();
       } catch (e) { setSaveState(e.message, 'err'); }
     }));
     box.querySelectorAll('[data-rd]').forEach((b) => b.addEventListener('click', async () => {
-      const r = items[Number(b.dataset.rd)];
-      const to = prompt(t('redirectPrompt', { path: r.path }));
+      const from = b.dataset.rd;
+      const to = prompt(t('redirectPrompt', { path: from }));
       if (!to) return;
       try {
-        await api('/api/admin/redirects', { method: 'PUT', body: JSON.stringify({ from: r.path, to, code: 301 }) });
-        await api('/api/admin/notfounds', { method: 'POST', body: JSON.stringify({ path: r.path }) });
-        items.splice(Number(b.dataset.rd), 1);
+        await api('/api/admin/redirects', { method: 'PUT', body: JSON.stringify({ from, to, code: 301 }) });
+        await api('/api/admin/notfounds', { method: 'POST', body: JSON.stringify({ path: from }) });
         setSaveState(t('saved'), 'ok');
-        draw();
+        pager.reset();
+        await pager.load();
       } catch (e) { setSaveState(e.message, 'err'); }
     }));
-    box.querySelector('#nf-refresh').addEventListener('click', async () => {
-      try { items = (await api('/api/admin/notfounds')).notfounds; setSaveState(''); draw(); }
-      catch (e) { setSaveState(e.message, 'err'); }
-    });
+    box.querySelector('#nf-refresh').addEventListener('click', () => { pager.reset(); pager.load(); });
     box.querySelector('#nf-clear').addEventListener('click', async () => {
-      const cutoff = Date.now() - 180 * 86400000;
-      const oldCount = items.filter((n) => {
-        const ts = new Date(n.last).getTime();
-        return Number.isFinite(ts) && ts < cutoff;
-      }).length;
-      if (!oldCount) { setSaveState(t('noOldRecords'), 'ok'); return; }
-      if (!confirm(t('clearOldCountConfirm', { count: oldCount }))) return;
+      // 清「180 天以前的记录」是全量动作，别拿当前页的条数当预期值，直接确认后让服务端报删除数
+      if (!confirm(t('clearOldConfirm'))) return;
       try {
         const res = await api('/api/admin/notfounds', { method: 'POST', body: JSON.stringify({ action: 'clear-old', days: 180 }) });
-        setSaveState(t('saved') + ' · -' + res.removed, 'ok');
-        items = (await api('/api/admin/notfounds')).notfounds;
-        draw();
+        if (res.removed) { setSaveState(t('saved') + ' · -' + res.removed, 'ok'); pager.reset(); await pager.load(); }
+        else setSaveState(t('noOldRecords'), 'ok');
       } catch (e) { setSaveState(e.message, 'err'); }
     });
-    bindPager(box, 'nf', draw);
+    const search = box.querySelector('#nf-search');
+    search.addEventListener('input', () => {
+      query = search.value;
+      caret = search.selectionStart;
+      pager.reset();
+      clearTimeout(timer);
+      timer = setTimeout(() => pager.load(), 200);
+    });
+    bindPager(box, KEY, () => pager.load());
+    if (caret !== null) {
+      const s2 = box.querySelector('#nf-search');
+      if (s2) { s2.focus(); s2.setSelectionRange(caret, caret); }
+      caret = null;
+    }
   }
-  draw();
+  box.innerHTML = `<div class="empty">${esc(t('loading'))}</div>`;
+  pager.load();
 }
 
 /** 代码统计：统计脚本 / 头部代码 / 底部脚本，按 Tab 编辑 data/code.json */

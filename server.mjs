@@ -141,6 +141,8 @@ const COOKIE_NAME = 'intence_session';
 // 非 HttpOnly（前端 JS 也能读），Path=/ 让同域站点请求都能带上；退出时一并清掉。
 const NOCOUNT_COOKIE = 'intence_nocount';
 const SESSION_DAYS = 30;
+// 前台「留言板」页的 slug：评论列表按来源筛选时用它区分留言与文章评论（与前端 GUESTBOOK_SLUG 一致）
+const GUESTBOOK_SLUG = 'faq-leave-message';
 
 // ---------------- 项目注册表 ----------------
 
@@ -415,6 +417,21 @@ function articlesFor(projectId) {
     }));
   }
   return articleStores.get(p.id);
+}
+/**
+ * 评论列表要显示「这条评论在哪篇文章下」。D1 的 comments 表自带 page_title，
+ * JSON 数据源没有，就得回文章索引里补一次。扫目录不便宜，按项目缓存 30 秒。
+ */
+const commentTitleCache = new Map();
+function articleTitlesFor(projectId) {
+  const hit = commentTitleCache.get(projectId);
+  if (hit && Date.now() - hit.at < 30_000) return hit.map;
+  const map = new Map();
+  try {
+    for (const a of (articlesFor(projectId)?.list() || [])) map.set(a.slug, a.title || '');
+  } catch { /* 没配文章目录就只显示 slug */ }
+  commentTitleCache.set(projectId, { at: Date.now(), map });
+  return map;
 }
 function currentProject(url) {
   const asked = url.searchParams.get('project');
@@ -923,6 +940,32 @@ function pageResult(items, p) {
     count, offset, limit: p.limit, page: Math.floor(offset / p.limit) + 1,
   };
 }
+/** 搜索过滤：必须在切片之前调用，否则「先分页再过滤」会漏掉后面的命中项 */
+function filterByQuery(items, q, matcher) {
+  const needle = String(q || '').trim().toLowerCase();
+  if (!needle) return items;
+  return items.filter((x) => {
+    const hay = matcher(x);
+    return String(Array.isArray(hay) ? hay.join(' ') : hay ?? '').toLowerCase().includes(needle);
+  });
+}
+/** 数组先过滤再分页；没带 limit 时保持全量形状（旧调用方兼容） */
+function listPage(items, p, q, matcher) {
+  const rows = filterByQuery(items, q, matcher);
+  if (!p) return { items: rows, total: rows.length };
+  const r = pageResult(rows, p);
+  return { items: r.items, total: r.count, offset: r.offset, limit: r.limit, page: r.page };
+}
+/**
+ * 列表接口的响应形状：行数组放在各自的字段里（comments / messages / clicks…），
+ * 总数统一叫 total，只有按页返回时才附带 offset / limit / page。
+ */
+function pagedBody(field, page, extra = {}) {
+  const out = { [field]: page.items, total: page.total, ...extra };
+  if (page.offset != null) { out.offset = page.offset; out.limit = page.limit; out.page = page.page; }
+  return out;
+}
+
 /** 产品搜索：与前端原来的 valueText 口径一致 */
 function productSearchText(v) {
   if (Array.isArray(v) && !v.some((x) => x && typeof x === 'object')) return v.join(', ');
@@ -2046,13 +2089,25 @@ async function handleApi(req, res, url) {
   try {
     // ---- GET ----
     if (req.method === 'GET') {
+      // 所有列表面板共用：带上 limit 就按页返回，q 由服务端先过滤再切片
+      const page = pageParams(url);
+      const q = String(url.searchParams.get('q') || '').trim();
       if (sub === 'comments') {
         const ownerName = siteOwnerName();
-        const comments = (await store.listComments(url.searchParams.get('status') || 'all')).map((c) => {
+        const rows = (await store.listComments(url.searchParams.get('status') || 'all')).map((c) => {
           const isAdmin = store.isOwnerComment(c);
           return { ...c, name: isAdmin ? ownerName : store.displayName(c), isAdmin };
         });
-        return json(res, { comments, total: comments.length });
+        // 留言板（留言页）与文章评论在同一张表里，来源筛选要跟着分页走，不能在前端筛
+        const source = url.searchParams.get('source') || 'all';
+        const bySource = rows.filter((c) => source === 'all'
+          || (source === 'guestbook' ? c.slug === GUESTBOOK_SLUG : c.slug !== GUESTBOOK_SLUG));
+        if (bySource.some((c) => !c.page_title)) {
+          const titles = articleTitlesFor(currentProject(url));
+          for (const c of bySource) if (!c.page_title) c.page_title = titles.get(c.slug) || '';
+        }
+        return json(res, pagedBody('comments',
+          listPage(bySource, page, q, (c) => [c.name, c.email, c.content, c.slug, c.page_title]), {}));
       }
       if (sub === 'links') return json(res, await store.getLinkTable());
       if (sub === 'messages') {
@@ -2060,17 +2115,27 @@ async function handleApi(req, res, url) {
         const status = url.searchParams.get('status') || 'all';
         if (!['all', 'new', 'read', 'spam'].includes(status)) return json(res, { error: 'bad status' }, 400);
         const messages = await store.listMessages(status);
-        return json(res, { messages, total: messages.length });
+        return json(res, pagedBody('messages',
+          listPage(messages, page, q, (m) => [m.name, m.email, m.content, m.status]), {}));
       }
       if (sub === 'likes') {
         if (typeof store.listLikes !== 'function') return json(res, { error: '该项目没有 D1 点赞数据' }, 400);
         const likes = await store.listLikes();
-        return json(res, { likes, total: likes.reduce((n, r) => n + (Number(r.likes) || 0), 0) });
+        // sum 是这面墙的总赞数，跟「多少行」分开：面板翻页时计数仍要稳定
+        const sum = likes.reduce((n, r) => n + (Number(r.likes) || 0), 0);
+        return json(res, pagedBody('likes', listPage(likes, page, q, (r) => r.slug || ''), { sum }));
       }
       if (sub === 'clicks') {
         if (typeof store.listLinkHits !== 'function') return json(res, { error: '该项目没有 D1 点击数据' }, 400);
+        // D1 的 link_hits 有几千行（HouseScenery 约 2700），全表拉回来再切是本轮要解决的问题；
+        // 存储层能直接分页就用它的 COUNT + LIMIT，文件数据源才走内存切片。
+        const raw = typeof store.pageLinkHits === 'function' && page
+          ? await store.pageLinkHits({ offset: page.offset, limit: page.limit, q })
+          : null;
+        if (raw) return json(res, pagedBody('clicks', raw, { sum: raw.sum }));
         const clicks = await store.listLinkHits();
-        return json(res, { clicks, total: clicks.reduce((n, r) => n + (Number(r.hits) || 0), 0) });
+        const sum = clicks.reduce((n, r) => n + (Number(r.hits) || 0), 0);
+        return json(res, pagedBody('clicks', listPage(clicks, page, q, (r) => r.slug || ''), { sum }));
       }
       // ---- 通用数据集（清单 kind=dataset）：只读表格，数据集 id 由清单声明 ----
       // 不支持的项目（JSON 数据源 / 没有声明该 id）返回空表，不报 400：
@@ -2081,14 +2146,30 @@ async function handleApi(req, res, url) {
         const data = await store.listDataset(id);
         if (!data) return json(res, { items: [], total: 0 });
         const items = Array.isArray(data.items) ? data.items : [];
-        return json(res, { dataset: data.id, columns: data.columns || [], items, total: items.length });
+        const r = listPage(items, page, q, (x) => [x.id, x.name].join(' '));
+        return json(res, { dataset: data.id, columns: data.columns || [], items: r.items, total: r.total,
+          ...(r.offset != null ? { offset: r.offset, limit: r.limit, page: r.page } : {}) });
       }
       if (sub === 'redirects') {
-        if (redirects) return json(res, { redirects: redirects.read().redirects, file: redirects.file, source: 'file' });
-        if (isD1(currentProject(url))) return json(res, { error: 'D1 数据源没有跳转规则表（/go 走联盟短链）；要管理请配置 redirectsFile' }, 400);
-        return json(res, { redirects: store.listRedirects() });
+        if (!redirects && isD1(currentProject(url))) {
+          return json(res, { error: 'D1 数据源没有跳转规则表（/go 走联盟短链）；要管理请配置 redirectsFile' }, 400);
+        }
+        const list = redirects ? redirects.read().redirects : store.listRedirects();
+        const r = listPage(list, page, q, (x) => [x.from, x.to].join(' '));
+        return json(res, {
+          redirects: r.items, total: r.total,
+          ...(r.offset != null ? { offset: r.offset, limit: r.limit, page: r.page } : {}),
+          ...(redirects ? { file: redirects.file, source: 'file' } : {}),
+        });
       }
-      if (sub === 'notfounds') return json(res, { notfounds: await store.listNotFounds() });
+      if (sub === 'notfounds') {
+        const raw = page && typeof store.pageNotFounds === 'function'
+          ? await store.pageNotFounds({ offset: page.offset, limit: page.limit, q })
+          : null;
+        if (raw) return json(res, pagedBody('notfounds', raw));
+        const all = await store.listNotFounds();
+        return json(res, pagedBody('notfounds', listPage(all, page, q, (x) => x.path || '')));
+      }
       return json(res, { error: 'not found: GET /api/admin/' + sub }, 404);
     }
 
