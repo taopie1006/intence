@@ -34,7 +34,11 @@
 - 只比对同一天：昨天 404、今天上线的地址照常计数。两个查询并行；`not_found` 读不到（老项目没这张表）就退回原口径，概览不会打挂。
 - 实测（HS 线上数据）：浏览量 222 → 184，12-08 49→38、12-09 172→146、12-10 1→0，`/item/*`、`/lego/*`、`/pages/new-product-launch` 从页面榜消失。
 - **未做 1**：JSON 数据源（qingsong）没接同一条规则 —— 它的 `notfounds` 只有 path + 次数 + 最后时间，没有按天明细，只能粗略匹配，且 `/` 这类真页面一旦某天 404 过会误伤，留作独立一步。
-- **未做 2（根因）**：HS 的 404 页仍然自己上报浏览。要彻底不记，得改 `src/pages/404.astro` 去掉埋点并重建部署前台，属站点侧改动，另起一步。
+- **根因已改（2026-12-10，两站前台）**：404 页不再上报页面浏览，从源头不记，不依赖路径规则。
+  - HS：`src/pages/404.astro` 删掉 `/api/track` 那段（`Base.astro` 的保留）；`/api/notfound` 照旧，「系统 → 404」面板数据不变。走 `deploy.yml`：commit + push main → 构建 → 部署 Worker（`pnpm deploy` 只作紧急回滚，本地手动部署会被下一次 CI 覆盖）。
+  - qingsong：`BaseLayout.astro` 新增 `track` 开关（默认 true），`404.astro` 传 `track={false}`；push main → Actions → deploy 分支 → 主机 cron。
+  - GA / GTM 不受影响：删的是自建埋点，GTM 与「代码统计」的 headCode / statsCode 原样保留，GA 后台照旧记 404 页。
+  - 线上验证：两站死链返回的 404 页已无 `/api/track` 调用，正常页照常上报；HS 连打 3 次死链，`visits` 无新行。
 
 ---
 
