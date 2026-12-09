@@ -189,7 +189,7 @@ export const I18N = {
     // 404
     path: '路径', count: '次数', last: '最近', clearOld: '清理 180 天前',
     // 登录
-    password: '密码', login: '登录', loginHint: '输入用户名或邮箱与密码', loginId: '用户名或邮箱', loginError: '密码错误', logout: '退出',
+    password: '密码', login: '登录', loginHint: '输入用户名或邮箱与密码', loginId: '用户名/邮箱', loginError: '密码错误', logout: '退出',
     adminToken: '管理 Token（ADMIN_TOKEN）', loginTokenHint: '使用服务器 .env 里的 ADMIN_TOKEN 登录', enter: '进入',
     useToken: '使用管理 Token 登录', backToPassword: '返回用户名密码登录',
     createAdmin: '创建第一个管理员', bootstrapHint: 'Token 验证通过，设置用户名密码后即可日常登录',

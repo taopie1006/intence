@@ -521,7 +521,7 @@ function applyLoginChrome() {
   if (elTitle) elTitle.textContent = bootstrapMode ? t('createAdmin') : (session.siteName || (tokenMode ? '站点后台' : t('login')));
   if (elHint) elHint.textContent = bootstrapMode ? t('bootstrapHint') : (session.siteTagline || (tokenMode ? t('loginTokenHint') : t('loginHint')));
   if (elToken) { elToken.hidden = !tokenMode; elToken.required = tokenMode; elToken.placeholder = t('adminToken'); }
-  if (elUser) { elUser.hidden = tokenMode; elUser.placeholder = t('loginId'); elUser.value = bootstrapMode ? '' : 'admin'; }
+  if (elUser) { elUser.hidden = tokenMode; elUser.placeholder = t('loginId'); if (bootstrapMode) elUser.value = ''; }
   if (elPass) { elPass.hidden = tokenMode; elPass.required = !tokenMode; elPass.placeholder = t('password'); }
   if (elSubmit) elSubmit.textContent = bootstrapMode ? t('createAdmin') : (tokenMode ? t('enter') : t('login'));
   if (elFoot) elFoot.hidden = !tokenMode;
