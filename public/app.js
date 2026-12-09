@@ -3,7 +3,7 @@ import { renderMarkdown } from './md.js';
 import { lang, setLangValue, t, pick, kindLabel } from './i18n/index.js';
 import { esc, P_WRAP_RE, GUESTBOOK_SLUG, pageState, pageSizeOf, paginate, paginateRemote, pagerHtml, bindPager, slugify, avatarHtml, copyText, downloadText, setSaveState, lineDiff } from './ui/index.js';
 import { GROUP_ORDER, GROUP_ORDER_EN, EDITOR_DENIED, SIDEBAR_KEY } from './core/constants.js';
-import { elNav, elPanel, elPill, elLogout, elOverlay, elProjectCurrent, elProjectCurrentName, elProjectMenu, elProjectList, elProjectMenuClose, elProjectImport, elProjectName, elProjectPath, elSidebarToggle, elSidebarReopen, elViewSite, elSidebarVersion, elBrandFavicon, elBrandMark, elTabFavicon } from './core/dom.js';
+import { elNav, elPanel, elPill, elLogout, elOverlay, elProjectSwitch, elProjectCurrent, elProjectCurrentName, elProjectMenu, elProjectList, elProjectMenuClose, elProjectImport, elProjectName, elProjectPath, elSidebarToggle, elSidebarReopen, elViewSite, elSidebarVersion, elBrandFavicon, elBrandMark, elBrandHome, elBrandHomeName, elTabFavicon } from './core/dom.js';
 import { saveAdminToken, clearAdminToken, loadAdminToken, tokenHeader } from './core/token.js';
 window.renderMarkdown = renderMarkdown;
 
@@ -16,6 +16,8 @@ let authMode = 'none';
 let currentProject = localStorage.getItem('intence-project') || '';
 let currentProjectInfo = null;
 let activeSlug = null;
+// 面板内 tab（如 用户 → 前台会员）当前选中项；切语言 / 重绘时保持住
+let panelTabSlug = '';
 let dirty = false;
 
 // 静态 DOM 引用与 SIDEBAR_KEY 已迁至 ./core/dom.js、./core/constants.js
@@ -94,6 +96,45 @@ function applyBrandFavicon(brand) {
   elBrandFavicon.src = src;
 }
 
+/**
+ * 左上角两种形态，由服务端下发的 session.projectSwitcher 决定，同一份代码两路自动切换：
+ * - 多项目 / 本地可写注册表（true）：图标 + 项目下拉，能切项目、导入、关闭；
+ * - 单项目 / 线上不可写注册表（false）：图标 + 站点名，整块点一下去前台首页。
+ */
+function applyBrandChrome() {
+  const switcher = session?.projectSwitcher !== false;
+  if (elProjectSwitch) {
+    elProjectSwitch.hidden = !switcher;
+    if (!switcher) closeProjectMenu();
+  }
+  if (!elBrandHome || !elBrandHomeName) return;
+  if (switcher) {
+    elBrandHomeName.textContent = '';
+    elBrandHomeName.hidden = true;
+    elBrandHome.removeAttribute('href');
+    elBrandHome.removeAttribute('target');
+    elBrandHome.removeAttribute('title');
+    return;
+  }
+  const name = (lang === 'en' ? (currentProjectInfo?.nameEn || currentProjectInfo?.name) : currentProjectInfo?.name)
+    || session?.siteName || '';
+  elBrandHomeName.textContent = name;
+  elBrandHomeName.hidden = !name;
+  // 站点地址优先取 brand.siteUrl（项目配置），其次站点外观里的 site.url
+  const url = String(currentProjectInfo?.brand?.siteUrl || currentProjectInfo?.siteUrl || '').trim();
+  if (!url) {
+    // 没配站点地址就只当标题，不要指向后台自己
+    elBrandHome.removeAttribute('href');
+    elBrandHome.removeAttribute('target');
+    elBrandHome.removeAttribute('title');
+    return;
+  }
+  elBrandHome.href = url;
+  elBrandHome.target = '_blank';
+  elBrandHome.title = t('viewSite');
+  elBrandHome.setAttribute('aria-label', `${t('viewSite')}: ${name || url}`);
+}
+
 function applySidebarState() {
   const collapsed = localStorage.getItem(SIDEBAR_KEY) === '1';
   document.body.classList.toggle('sidebar-collapsed', collapsed);
@@ -140,6 +181,7 @@ function applyStaticI18n() {
     elProjectPath.textContent = currentProjectInfo.id + ' · ' + t(modeKey);
   }
   applyBrand(currentProjectInfo?.brand || session.brand || null);
+  applyBrandChrome();
   renderVersionBadge();
   applySidebarState();
 }
@@ -531,9 +573,29 @@ async function doLogout() {
 
 // ---------------- 菜单 ----------------
 
+/**
+ * 清单项可以声明 parent：挂到父面板里当一个内页 tab，不单独占侧栏菜单。
+ * 一个数据表（比如前台会员）本来就不该和它所属的面板（用户）平级。
+ */
+function isEmbeddedItem(item) {
+  return Boolean(item?.parent)
+    && (manifest.items || []).some((p) => p.slug === item.parent && p.enabled);
+}
+
+/** 编辑角色不能看的项；挂靠面板的项跟随父面板的限制，别从 tab 绕进去 */
+function editorDenied(item) {
+  if (!item) return false;
+  return EDITOR_DENIED.has(item.slug) || Boolean(item.parent && EDITOR_DENIED.has(item.parent));
+}
+
+function panelChildren(item) {
+  const isEditor = session.user?.role === 'editor';
+  return (manifest.items || []).filter((x) => x.enabled && x.parent === item?.slug && !(isEditor && editorDenied(x)));
+}
+
 function renderNav() {
   const isEditor = session.user?.role === 'editor';
-  const items = manifest.items.filter((x) => x.enabled && !(isEditor && EDITOR_DENIED.has(x.slug)));
+  const items = manifest.items.filter((x) => x.enabled && !isEmbeddedItem(x) && !(isEditor && editorDenied(x)));
   const groups = new Map();
   for (const item of items) {
     const group = lang === 'en' ? (item.groupEn || item.group) : item.group;
@@ -563,19 +625,29 @@ function renderNav() {
 
 function navigate(slug) {
   if (dirty && !confirm(t('discardLeave'))) return;
-  activeSlug = slug;
+  let item = manifest.items.find((x) => x.slug === slug);
+  // 挂靠面板的项（如「前台会员」）不单独开一页：转到父面板并直接切到它的 tab
+  const want = item?.parent ? item.slug : '';
+  if (want) item = manifest.items.find((x) => x.slug === item.parent && x.enabled) || item;
+  const slugNow = item?.slug || slug;
+  activeSlug = slugNow;
   dirty = false;
-  elNav.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.slug === slug));
-  if (location.hash !== `#${slug}`) history.replaceState(null, '', `#${slug}`);
-  const item = manifest.items.find((x) => x.slug === slug);
-  showItem(item);
+  elNav.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.slug === slugNow));
+  if (location.hash !== `#${slugNow}`) history.replaceState(null, '', `#${slugNow}`);
+  showItem(item, want);
 }
 
-function showItem(item) {
+function showItem(item, want) {
   if (!item) return;
   elPanel.classList.remove('is-overview');
   document.getElementById('project-card').classList.remove('is-current');
   const name = lang === 'en' ? (item.nameEn || item.name) : item.name;
+  const children = panelChildren(item);
+  const remembered = panelTabSlug && (panelTabSlug === item.slug || children.some((x) => x.slug === panelTabSlug))
+    ? panelTabSlug : item.slug;
+  const wantSlug = (want && children.some((x) => x.slug === want)) ? want : remembered;
+  panelTabSlug = wantSlug;
+  const target = wantSlug === item.slug ? item : (children.find((x) => x.slug === wantSlug) || item);
   elPanel.innerHTML = `
     <div class="panel-head">
       <h1>${esc(name)}</h1>
@@ -583,9 +655,34 @@ function showItem(item) {
       <span class="kind">${kindLabel(item.kind)}</span>
       <span class="save-state" id="save-state"></span>
     </div>
-    <div class="hint">${esc(t('selectHint'))}<span class="source">${t('target')}: <code>${esc(item.api || item.source || '—')}</code></span></div>
+    ${children.length ? '<div class="toolbar panel-tabs" id="panel-tabs"></div>' : ''}
+    <div class="hint">${esc(t('selectHint'))}<span class="source">${t('target')}: <code id="panel-target">${esc(target.api || target.source || '—')}</code></span></div>
     <div id="editor"><div class="empty">${t('loading')}</div></div>`;
-  loadEditor(item);
+  if (children.length) renderPanelTabs(item, children, wantSlug);
+  loadEditor(target);
+}
+
+/** 面板内 tab：第一个是面板自身，其后是 parent 指向它的清单项 */
+function renderPanelTabs(item, children, wantSlug) {
+  const bar = document.getElementById('panel-tabs');
+  if (!bar) return;
+  const tabs = [item, ...children];
+  const label = (x) => (lang === 'en' ? (x.nameEn || x.name) : x.name) || x.slug;
+  bar.innerHTML = tabs.map((x) =>
+    `<button class="chip${x.slug === wantSlug ? ' active' : ''}" data-panel-tab="${esc(x.slug)}">${esc(label(x))}</button>`).join('');
+  bar.querySelectorAll('[data-panel-tab]').forEach((b) => b.addEventListener('click', async () => {
+    if (b.classList.contains('active')) return;
+    if (dirty && !confirm(t('discardLeave'))) return;
+    dirty = false;
+    bar.querySelectorAll('[data-panel-tab]').forEach((x) => x.classList.toggle('active', x === b));
+    const next = tabs.find((x) => x.slug === b.dataset.panelTab);
+    panelTabSlug = next.slug;
+    const tgt = document.getElementById('panel-target');
+    if (tgt) tgt.textContent = next.api || next.source || '—';
+    const box = document.getElementById('editor');
+    if (box) box.innerHTML = `<div class="empty">${t('loading')}</div>`;
+    await loadEditor(next);
+  }));
 }
 
 const visitSourceLabel = (key) => ({
@@ -925,7 +1022,7 @@ function renderDataset(box, item, data) {
 
 async function loadEditor(item) {
   const box = document.getElementById('editor');
-  if (session.user?.role === 'editor' && EDITOR_DENIED.has(item.slug)) {
+  if (session.user?.role === 'editor' && editorDenied(item)) {
     box.innerHTML = `<div class="hint error">${esc(t('userDenied'))}</div>`;
     return;
   }

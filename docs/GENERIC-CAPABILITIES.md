@@ -31,7 +31,7 @@
 | 系统 | 跳转规则 `system-redirects`、404 记录 `system-notfounds`、代码统计 `system-codes` | 运行时数据落 `store.json` / `code.json` |
 
 配套的代码能力（面板未必有独立菜单，但通用版要具备）：文章草稿 + 定时发布 + 修订回滚、多用户与审计、
-媒体上传与引用统计、发布到前台（`POST /api/admin/publish`）、自升级、概览访客统计与统计排除 IP、项目切换。
+媒体上传与引用统计、发布到前台（`POST /api/admin/publish`）、自升级、概览访客统计与统计排除 IP、项目切换与导入/关闭（见 2.0）、左上角按部署形态分两路（多项目/本地可写→项目下拉，单项目/线上不可写→图标+站点名直连前台首页）。
 
 ### 2.0 项目管理（导入 / 关闭项目）
 
@@ -56,9 +56,13 @@
 
 ```json
 { "slug": "system-members", "name": "前台会员", "nameEn": "Members",
-  "group": "当前项目", "groupEn": "Current project",
-  "kind": "dataset", "dataset": "members", "enabled": true }
+  "kind": "dataset", "dataset": "members", "parent": "system-users", "enabled": true }
 ```
+
+- **`parent`：挂到已有面板里当一个内页 tab**。声明 `parent` 的项不进侧栏菜单，而是出现在父面板标题下方的
+  tab 条里（第一个 tab 是父面板自己）。前台会员属于用户，就不该跟「用户」平级占一条菜单。
+  父面板被禁用时子项一起不显示；父面板对编辑角色受限时，子项跟着受限。
+  不写 `parent` 就是独立菜单项。
 
 - **定义在服务端**：`lib/datasets.mjs` 里每个数据集给出 `id`、`columns`、`list()`；SQL 只写在代码里，
   清单里只有 id，不出现表名 / 字段 / 站点名。

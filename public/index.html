@@ -13,8 +13,12 @@
     <header class="topbar">
       <div class="brand">
         <button class="icon-btn" id="sidebar-reopen" title="展开侧栏" hidden>☰</button>
-        <img class="brand-favicon" id="brand-favicon" alt="" hidden />
-        <span class="brand-mark" id="brand-mark" aria-hidden="true"></span>
+        <!-- 单项目部署（线上）整块就是「图标 + 站点名」，点一下去前台首页；多项目时只留图标，名称让位给下拉 -->
+        <a class="brand-home" id="brand-home">
+          <img class="brand-favicon" id="brand-favicon" alt="" hidden />
+          <span class="brand-mark" id="brand-mark" aria-hidden="true"></span>
+          <span class="brand-home-name" id="brand-home-name" hidden></span>
+        </a>
         <div class="project-switch" id="project-switch">
           <button class="project-current" id="project-current" type="button" aria-haspopup="menu" aria-expanded="false">
             <span id="project-current-name">示例站点</span>

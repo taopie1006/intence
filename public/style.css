@@ -47,6 +47,17 @@ h1, h2, h3, h4, h5, h6 { color: var(--heading); font-family: var(--admin-heading
   border: 2px solid var(--on-accent); border-radius: 2px; opacity: .9;
 }
 .brand-favicon { width: 22px; height: 22px; border-radius: 6px; object-fit: contain; flex: none; }
+/* 单项目部署：图标 + 站点名整块是指向前台的链接；多项目时名称隐藏，让位给下拉 */
+.brand-home {
+  display: inline-flex; align-items: center; gap: 10px;
+  min-width: 0; color: var(--text); text-decoration: none;
+}
+.brand-home[href] { cursor: pointer; }
+.brand-home[href]:hover, .brand-home[href]:focus-visible { color: var(--accent); }
+.brand-home-name {
+  max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.brand-home-name[hidden], .project-switch[hidden] { display: none; }
 .tag {
   font-size: 11px; font-weight: 500; color: var(--accent);
   background: var(--accent-soft); border: 1px solid var(--accent-border);

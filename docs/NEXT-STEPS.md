@@ -297,14 +297,23 @@ data/
   - `lib/datasets.mjs` 声明数据集（`id` / `columns` / `list()`，SQL 只在代码里），`lib/d1store.mjs` 暴露 `listDataset`，`GET /api/admin/dataset/<id>` 不支持时返回 `{ items: [], total: 0 }`。
   - `public/app.js` 新增 `renderDataset`（通用只读表格 + id / name 子串搜索 + 列级 `render` 钩子），在 `switch (item.slug)` 之前接管；i18n 中英补齐；清单默认不带，靠站点 `enabled` 打开。
   - HouseScenery「前台会员」从主机 `shared/` 补丁改为 `members` 数据集（含收藏预览读 `/index-data.json`，1 小时缓存）；两个 members 补丁先在 0.6.5 里随 `scripts/housescenery/` 兜底，上线验证后已从仓库与主机 `shared/` 一起退役（主机副本留在 `shared/backup/*.retired-*`）。
-- [x] 通用能力：项目管理（导入 / 关闭项目，2026-12-09，随下一版）
+  - **修正（2026-12-09 用户指出）**：0.6.5 把「前台会员」做成了和「用户」平级的独立菜单项，方向错了 —— 它本来就该在用户里面。
+    清单项新增 `parent`：声明后不进侧栏，改为父面板标题下的内页 tab（第一个 tab 是父面板自己），
+    父面板禁用 / 对编辑角色受限时子项跟着不显示。HouseScenery 清单改成 `"parent": "system-users"`，运行副本已同步。
+- [x] 通用能力：项目管理（导入 / 关闭项目，2026-12-09，随 v0.6.6）
   - 项目下拉改自绘菜单：切换、每项 `✕` 关闭、底部「导入项目」、面板 `✕` 关闭；`locked: true` 的预览项目不给关闭按钮。
   - 新增 `lib/projects.mjs`：`scanFolder` / `browseFolders` / `loadRegistry` / `addProject` / `removeProject`（纯函数，可单测）；
     扫描把 `data/`（运行时）和 `src/data`、`static/data`（内容 JSON）分开认，内容文件不在 `dataDir` 时写绝对路径。
   - `GET /api/admin/projects/browse|scan`、`POST /api/admin/projects`、`DELETE /api/admin/projects/<id>`（仅 admin）；
     写盘后热加载注册表 + 清该项目缓存，新增不用重启；默认项目被关掉时顺延。
   - 本地 `projects.local.json` 给 `demo` 加 `locked: true`。主机两个实例各只有一个项目且文件归 root，「至少保留一个」与不可写校验都会挡住，这个能力实际只对本地通用版有意义。
-  - 未发版：改动只提交 main，攒到下次正式版。
+  - 随 v0.6.6 发布。
+- [x] 通用能力：左上角按部署形态分两路（2026-12-09，随 v0.6.6）
+  - 多项目 / 注册表可写（本地开发）：保持项目下拉，能切、能导入、能关。
+  - 单项目 / 注册表不可写（线上每个实例只有一个站点）：不显示下拉，直接「图标 + 站点名」，整块点击去前台首页。
+  - 判定在服务端 `session.projectSwitcher`，由 `registry.projects.length > 1 || registryWritable()` 自动得出；
+    注册表顶层写 `projectSwitcher: true/false` 可显式覆盖。同一份代码两路，不开分支、不加环境变量。
+    线上两个实例实测：`shared/` 对 `intence` 不可写、各只有一个项目 → 自动收起下拉，左上角为「图标 + 站点名」。
 - [ ] 第 6 步：抽通用模板（下一步）
   - `examples/minimal-astro/` 已具备模板本体（15 个通用面板、无专用菜单），第 5 步已以此为基准核对；独立仓库 `intence-template`、`intence init` 脚手架、`CONTRACT.md` / `AGENTS.md`、v1.0.0 发版仍未做。
   - 动手前先定 `docs/SITE-SPECIFIC.md` 第 4 节的 `deals-banner` 归属，再按第 5 节清单剥离。

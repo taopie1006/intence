@@ -186,6 +186,25 @@ function reloadRegistry() {
   registry.source = next.source;
   registry.defaultProject = next.defaultProject;
   registry.projects = next.projects;
+  registry.switcher = next.switcher;
+}
+
+/**
+ * 注册表所在目录能不能写。主机 shared/ 归 root，服务账号写不进去 ——
+ * 那台机器上「导入 / 关闭项目」本来就没有意义，左上角也就只该显示站点名。
+ */
+function registryWritable() {
+  try { fs.accessSync(configDir(), fs.constants.W_OK); return true; } catch { return false; }
+}
+
+/**
+ * 左上角要不要显示项目下拉：多项目、或注册表可写（本地开发）才显示。
+ * 单项目部署（线上每个实例只有一个站点）显示「图标 + 站点名」，点一下去前台首页。
+ * 注册表顶层写 projectSwitcher: true/false 可以显式覆盖这个自动判断。
+ */
+function projectSwitcherEnabled() {
+  if (typeof registry.switcher === 'boolean') return registry.switcher;
+  return registry.projects.length > 1 || registryWritable();
 }
 
 /** 项目 id 对应的缓存实例（关掉项目时清掉，避免删了还能读到旧数据） */
@@ -978,6 +997,8 @@ async function handleApi(req, res, url) {
         }),
       })),
       registrySource: registry.source,
+      // 单项目 / 注册表不可写（线上）时前端不显示项目下拉，改用「图标 + 站点名」直达前台
+      projectSwitcher: projectSwitcherEnabled(),
       version: VERSION,
       basePath: BASE_PATH,
       // 没启用登录的本机开发不需要 bootstrap；匿名会话本身就有 admin 权限
