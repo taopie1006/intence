@@ -2,6 +2,12 @@
 
 版本号以 `package.json` 为准，发布时同步打 tag（`v0.2.0`）。0.x 阶段按「一批功能 = 一个次版本」走，修 bug 走修订号。
 
+## v0.6.14 — 2026-12-09（「统计清理」不再跟清单走）
+
+- **问题**：「统计排除 IP」又回到概览了（qingsong 实测）。它上次是从概览搬到「代码统计 → 统计清理」的，但搬家的判断写成了「清单的 `tabs` 里要显式声明 `visitsAdmin`」。站点清单是各自持久化的（`shared/<site>.manifest.json`），qingsong 那份只写了三个 Tab，于是判断失败：代码统计里没有「统计清理」，概览里又冒出一份。
+- **改法**：这一栏是通用能力，不再依赖清单声明。`renderCodes()` 拿到清单的 tabs 后，没有 `visitsAdmin` 就补一个；`adminIpsManagedInPanel()` 改成「只要 `system-codes` 启用且 `kind: "codes"` 就算已接管」，概览不再重复渲染。清单写不写都一致，老站点不用改配置。
+- 版本 0.6.14（改了 `public/*.js`，静态资源按 `?v=` immutable，不升等于没改）。
+
 ## v0.6.13 — 2026-12-09（登录页不再预填 admin）
 
 - **登录框不再预填 `admin`**：`applyLoginChrome()` 每次都会把用户名框写成 `'admin'`，切换 Token / 密码模式时还会盖掉用户已经输入的内容。现在只在 bootstrap（创建首个管理员）时清空，其它情况不写值，输入框初始为空。

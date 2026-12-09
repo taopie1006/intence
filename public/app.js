@@ -845,10 +845,14 @@ async function renderOverview(preloaded) {
   document.getElementById('publish-site')?.addEventListener('click', publishSite);
 }
 
-/** 清单里有没有「代码统计 → 统计清理」这一栏（有就把它从概览挪走，避免两处重复） */
+/**
+ * 「统计清理」是通用能力，不受清单里 tabs 写没写影响：
+ * 只要「代码统计」面板启用，这一栏就一定会挂上去，概览里的同款区块就不再重复渲染。
+ * （0.6.13 及以前这里要求清单显式声明 visitsAdmin，老站点清单没写就退回概览。）
+ */
 function adminIpsManagedInPanel() {
   const item = (manifest?.items || []).find((x) => x.slug === 'system-codes' && x.enabled !== false);
-  return Boolean(item && (item.tabs || []).some((tab) => tab.key === 'visitsAdmin'));
+  return Boolean(item && item.kind === 'codes');
 }
 
 /** 「统计排除 IP」区块：列出规则、增删（登录后 IP 由后台自动记入） */
@@ -5394,16 +5398,18 @@ async function renderNotFounds(box) {
   pager.load();
 }
 
-/** 代码统计：统计脚本 / 头部代码 / 底部脚本，按 Tab 编辑 data/code.json */
+/** 代码统计：统计脚本 / 头部代码 / 底部脚本，按 Tab 编辑 data/code.json；「统计清理」是通用栏，清单没写也补上 */
 function renderCodes(box, item, data) {
   const saved = { ...(data.values || {}) };
   let values = { ...saved };
-  const defs = (item.tabs || []).length ? item.tabs : [
+  const base = (item.tabs || []).length ? item.tabs : [
     { key: 'statsCode', name: '统计脚本', nameEn: 'Tracking scripts' },
     { key: 'headCode', name: '头部代码', nameEn: 'Head code' },
     { key: 'bodyCode', name: '底部脚本', nameEn: 'Body scripts' },
-    { key: 'visitsAdmin', name: '统计清理', nameEn: 'Stats cleanup' },
   ];
+  const defs = base.some((x) => x.key === 'visitsAdmin')
+    ? base
+    : [...base, { key: 'visitsAdmin', name: '统计清理', nameEn: 'Stats cleanup' }];
   let tab = defs[0].key;
   let isDirty = false;
   const hintFor = (key) => ({
