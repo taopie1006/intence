@@ -7,6 +7,11 @@ import { elNav, elPanel, elPill, elLogout, elOverlay, elProjectSwitch, elProject
 import { saveAdminToken, clearAdminToken, loadAdminToken, tokenHeader } from './core/token.js';
 window.renderMarkdown = renderMarkdown;
 
+// 模块图跑通 = 前端程序到位。index.html 里那层「后台正在加载…」可以撤了。
+// 这一步必须尽量早：后面的接口慢，也不该让用户盯着启动遮罩等。
+window.__intenceBooted = true;
+try { window.__intenceBootOk && window.__intenceBootOk(); } catch { /* 老 HTML 没有自检脚本 */ }
+
 // 清单分组/权限常量已迁至 ./core/constants.js
 // 文案字典与语言状态已迁至 ./i18n/index.js（i18n 模块）
 
@@ -887,11 +892,23 @@ function withProject(url) {
 }
 async function api(url, options = {}) {
   // 相对路径：从 /managercenter/ 打开时请求落到 /managercenter/api/*，从 / 打开时落到 /api/*
-  const res = await fetch(withProject(url).replace(/^\//, ''), {
-    credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json', ...tokenHeader(), ...(options.headers || {}) },
-    ...options,
-  });
+  // 超时兜底：跨境链路上连接偶尔会半死不断，没有超时的话页面会一直停在「加载中」
+  const { timeout = 30000, ...rest } = options;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeout);
+  let res;
+  try {
+    res = await fetch(withProject(url).replace(/^\//, ''), {
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', ...tokenHeader(), ...(options.headers || {}) },
+      ...rest,
+      signal: ctrl.signal,
+    });
+  } catch (e) {
+    throw new Error(e?.name === 'AbortError' ? t('requestTimeout') : t('requestFailed'));
+  } finally {
+    clearTimeout(timer);
+  }
   if (res.status === 401) { showLogin(); throw new Error('unauthorized'); }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -5466,6 +5483,23 @@ window.addEventListener('hashchange', () => {
   if (slug && slug !== activeSlug && manifest.items.some((x) => x.slug === slug && x.enabled)) navigate(slug);
 });
 
+/**
+ * 首屏数据拿不到时的兜底界面。
+ * 以前这里只往侧栏塞一行小字，主区还是白的 —— 看起来像「后台坏了」，
+ * 实际只是接口没响应。现在给标题 + 原因 + 重试按钮，一眼能判断是网络问题。
+ */
+function showBootError(message) {
+  const text = (message && message !== 'unauthorized') ? message : t('bootFailedHint');
+  elNav.innerHTML = `<div class="hint error">${esc(text)}</div>`;
+  elPanel.classList.remove('is-overview');
+  elPanel.innerHTML = `
+    <div class="panel-head"><h1>${esc(t('bootFailedTitle'))}</h1></div>
+    <div class="hint error">${esc(text)}</div>
+    <div class="boot-actions"><button class="btn primary" id="boot-reload" type="button">${esc(t('reloadPage'))}</button></div>`;
+  const btn = document.getElementById('boot-reload');
+  if (btn) btn.addEventListener('click', () => location.reload());
+}
+
 async function bootData() {
   // 概览与 manifest/project 并行取数；带 hash 直达其他面板时不预取，避免浪费一次请求
   const overviewP = location.hash ? null : api('/api/admin/overview').catch(() => null);
@@ -5483,7 +5517,8 @@ async function bootData() {
     if (slug && manifest.items.some((x) => x.slug === slug && x.enabled)) navigate(slug);
     else renderOverview(await overviewP);
   } catch (e) {
-    if (e.message !== 'unauthorized') elNav.innerHTML = `<div class="hint error">${esc(e.message)}</div>`;
+    // 401 已由 api() 拉起登录框，这里再画错误页会把登录界面盖掉
+    if (e.message !== 'unauthorized') showBootError(e.message);
   }
 }
 
@@ -5512,6 +5547,6 @@ async function bootData() {
     bootData();
     checkUpdates();
   } catch (e) {
-    elNav.innerHTML = `<div class="hint error">${esc(e.message)}</div>`;
+    if (e.message !== 'unauthorized') showBootError(e.message);
   }
 })();

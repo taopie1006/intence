@@ -907,13 +907,19 @@ function productSearchText(v) {
 
 /**
  * 静态资源（后台 JS/CSS 与上传图片）：带 ETag 的条件缓存。
- * API 继续 no-store；静态资源每次校验，命中回 304，避免每次刷新重下 250KB 的 app.js。
- * max-age=0 保证发布新版本后不会拿到旧界面。
+ * API 继续 no-store；静态资源默认每次校验（max-age=0），命中回 304。
+ *
+ * immutable=true 只给「URL 带 ?v=<当前版本>」的后台资源：发版换版本号即换 URL，
+ * 所以可以放心让浏览器和 CDN 长缓存。线上（Cloudflare 在前）这一条很关键 ——
+ * no-store / max-age=0 会让每次打开后台都回源重下 290KB 的 app.js，
+ * 跨境链路一抖模块就加载失败，页面只剩静态骨架。
  */
-function sendStatic(req, res, data, type) {
+function sendStatic(req, res, data, type, opts = {}) {
   const etag = `"${crypto.createHash('sha1').update(data).digest('base64').slice(0, 27)}"`;
-  const cacheControl = 'public, max-age=0, must-revalidate';
-  if (req.headers['if-none-match'] === etag) {
+  const cacheControl = opts.noStore ? 'no-store'
+    : opts.immutable ? 'public, max-age=31536000, immutable'
+      : 'public, max-age=0, must-revalidate';
+  if (!opts.noStore && req.headers['if-none-match'] === etag) {
     res.writeHead(304, { ETag: etag, 'Cache-Control': cacheControl });
     return res.end();
   }
@@ -924,6 +930,35 @@ function sendStatic(req, res, data, type) {
     'X-Content-Type-Options': 'nosniff',
   });
   res.end(data);
+}
+
+/** 首页里的本地 js/css 引用加上版本号，配合上面的 immutable 缓存 */
+function injectAssetVersion(html) {
+  const v = encodeURIComponent(VERSION);
+  return String(html)
+    .replace(/(\shref=")([^":]+?\.css)(")/g, `$1$2?v=${v}$3`)
+    .replace(/(\ssrc=")([^":]+?\.js)(")/g, `$1$2?v=${v}$3`);
+}
+
+/**
+ * 模块内部的相对 import 也要带版本，否则 app.js 是新的、md.js/i18n 还是旧的缓存。
+ * 只改写 './xxx.js' 这种同目录静态导入，动态参数与绝对地址不碰。
+ */
+const moduleVersionCache = new Map();
+function versionizeModule(full, data, ver) {
+  if (!ver) return data;
+  let stamp = '';
+  try { const st = fs.statSync(full); stamp = `${st.mtimeMs}:${st.size}`; } catch { /* 读不到就当无缓存键 */ }
+  const key = `${full}|${ver}|${stamp}`;
+  const hit = moduleVersionCache.get(key);
+  if (hit) return hit;
+  const text = data.toString('utf8')
+    .replace(/(\bfrom\s*['"])(\.\/[^'"?]+\.js)(['"])/g, `$1$2?v=${ver}$3`)
+    .replace(/(\bimport\s*\(\s*['"])(\.\/[^'"?]+\.js)(['"])/g, `$1$2?v=${ver}$3`);
+  const buf = Buffer.from(text, 'utf8');
+  if (moduleVersionCache.size > 60) moduleVersionCache.clear();
+  moduleVersionCache.set(key, buf);
+  return buf;
 }
 
 /** 首页注入品牌变量与站点图标：登录页在选项目前就要生效，不用等 JS 执行 */
@@ -2065,13 +2100,21 @@ const server = http.createServer(async (req, res) => {
 
   const full = safePath(url.pathname || '/');
   if (!full) return send(res, 403, 'Forbidden');
+  // 后台资源带 ?v=<版本> 时可以长缓存（发版换 URL），没带版本仍走每次校验
+  const assetVer = url.searchParams.get('v') || '';
+  const immutable = assetVer === VERSION;
   fs.readFile(full, (err, data) => {
     if (err) return send(res, 404, 'Not found');
+    const ext = path.extname(full).toLowerCase();
     if (path.basename(full) === 'index.html') {
-      const html = injectBrandCss(data.toString('utf8'));
-      return sendStatic(req, res, Buffer.from(html, 'utf8'), MIME['.html']);
+      // HTML 必须每次拿最新：它决定下面引用的是哪个版本的资源
+      const html = injectAssetVersion(injectBrandCss(data.toString('utf8')));
+      return sendStatic(req, res, Buffer.from(html, 'utf8'), MIME['.html'], { noStore: true });
     }
-    sendStatic(req, res, data, MIME[path.extname(full).toLowerCase()] || 'application/octet-stream');
+    if (immutable && ext === '.js') {
+      return sendStatic(req, res, versionizeModule(full, data, assetVer), MIME['.js'], { immutable: true });
+    }
+    sendStatic(req, res, data, MIME[ext] || 'application/octet-stream', { immutable });
   });
 });
 

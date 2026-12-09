@@ -45,6 +45,8 @@ export const I18N = {
     codeSaved: '代码已保存，发布到前台后生效',
     selectItem: '从左边选一项', selectHint: '已接通的数据类型可以在这里直接增删改，保存写回数据文件。',
     loading: '加载中…', save: '保存', saved: '已保存', saving: '保存中…',
+    bootFailedTitle: '后台没能启动', bootFailedHint: '数据接口没有响应，可能是网络中断或服务刚重启。',
+    reloadPage: '重新加载', requestTimeout: '请求超时：服务器没有响应', requestFailed: '请求失败：网络好像断了',
     add: '新增', delete: '删除', edit: '编辑', cancel: '取消', confirm: '确认',
     target: '来源', fields: '字段', slugTip: '内部标识，用于定位与直达链接',
     // 文章
@@ -296,6 +298,8 @@ export const I18N = {
     codeSaved: 'Code saved — publish to make it live',
     selectItem: 'Pick an item', selectHint: 'Connected data types can be edited here and saved back to the data file.',
     loading: 'Loading…', save: 'Save', saved: 'Saved', saving: 'Saving…',
+    bootFailedTitle: 'Backend failed to start', bootFailedHint: 'The data API did not respond. The network may be down, or the service just restarted.',
+    reloadPage: 'Reload', requestTimeout: 'Request timed out: no response from server', requestFailed: 'Request failed: network seems down',
     add: 'Add', delete: 'Delete', edit: 'Edit', cancel: 'Cancel', confirm: 'Confirm',
     target: 'Source', fields: 'Fields', slugTip: 'Internal id, used for routing and direct links',
     newArticle: 'New article', refresh: 'Refresh', filterTitleSlug: 'Filter by title or slug',

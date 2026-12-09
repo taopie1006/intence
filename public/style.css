@@ -969,3 +969,7 @@ a.row-name:hover { color: var(--accent); text-decoration: underline; text-underl
 .dataset-title { vertical-align: middle; }
 .dataset-badge { display: inline-block; padding: 1px 8px; margin-bottom: 6px; border-radius: 999px; background: var(--accent-soft); color: var(--muted); font-size: 12px; line-height: 18px; }
 
+
+/* 首屏启动失败：主区给一个明确的「重试」入口，而不是留白 */
+.boot-actions { margin-top: 16px; }
+.boot-actions .btn { min-width: 108px; }
