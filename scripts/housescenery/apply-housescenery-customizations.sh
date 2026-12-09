@@ -28,8 +28,10 @@ HS_MANIFEST="${HS_MANIFEST:-$HERE/housescenery.manifest.json}"
 run_patches() {
   local target="$1"
   python3 "$HERE/apply-brand-patch.py" "$target"
-  # D1 访客聚合：listVisits + server.mjs 的 await（原版 D1 store 没有访客接口）
-  python3 "$HERE/apply-visits-patch.py" "$target"
+  # 访客聚合（apply-visits-patch.py）已退役 2026-12-10：listVisits + server.mjs 的
+  # await + lib/visit-filter.mjs 从 v0.6.11 起就是通用能力，补丁再跑只会往
+  # d1store.mjs 顶上多插一行 import，并用自己那份旧 visit-filter.mjs 覆盖版本目录，
+  # 结果是 0.6.15 启动即 SyntaxError 回滚。旧脚本留在 shared/backup/*.retired-*。
   # 快捷入口：分类/用户 -> 优惠活动/联盟
   python3 "$HERE/apply-quick-entry-patch.py" "$target"
   if [ -f "$HS_MANIFEST" ]; then
