@@ -768,6 +768,31 @@ function manifestPathFor(projectId) {
   }
   return path.join(PUBLIC_DIR, 'manifest.json');
 }
+/** 启动自检：清单是否存在、站点名是否对得上、是不是在用公共默认清单。
+ *  只往日志里写提示，不阻断启动、不影响接口——清单不对时界面照样打得开，只是菜单可能不是这个站的。 */
+function manifestHints(p) {
+  const hints = [];
+  if (p.source === 'd1') return hints;
+  const own = p.manifest ? (path.isAbsolute(p.manifest) ? p.manifest : path.resolve(__dirname, p.manifest)) : '';
+  const ownExists = !!(own && fs.existsSync(own));
+  const file = ownExists ? own : path.join(PUBLIC_DIR, 'manifest.json');
+  let m;
+  try { m = JSON.parse(fs.readFileSync(file, 'utf8')); }
+  catch (e) { hints.push(`清单读不到：${file}（${e.code || e.message}）`); return hints; }
+  if (!ownExists) {
+    hints.push(p.manifest
+      ? `配置的清单不存在：${own}，已回退到公共默认清单`
+      : '没绑定独立清单，正在用公共默认清单（换版本后站点菜单可能丢，建议在 projects.local.json 里加 "manifest" 指到 shared/<site>.manifest.json）');
+  }
+  const norm = (s) => String(s || '').replace(/\s+/g, '').toLowerCase();
+  const site = norm(m.siteName);
+  const names = [p.name, p.nameEn].map(norm).filter(Boolean);
+  if (site && names.length && !names.some((n) => n.includes(site) || site.includes(n))) {
+    hints.push(`清单站点名「${m.siteName}」和项目名「${p.name || p.id}」对不上，可能读到了别的站点的清单`);
+  }
+  if (!(m.items || []).some((x) => x.enabled !== false)) hints.push(`清单里没有启用的菜单项：${file}`);
+  return hints;
+}
 function blockDefsFor(projectId) {
   try {
     const manifest = JSON.parse(fs.readFileSync(manifestPathFor(projectId), 'utf8'));
@@ -2344,6 +2369,7 @@ function onListening() {
     }
     const dir = path.isAbsolute(p.dataDir) ? p.dataDir : path.resolve(__dirname, p.dataDir);
     console.log(`  · ${p.id} → ${dir}${fs.existsSync(path.join(dir, 'store.json')) ? '' : '（store.json 不存在，首次写入时创建）'}`);
+    for (const hint of manifestHints(p)) console.log(`    ⚠ ${hint}`);
   }
   const mode = authMode();
   console.log(`登录：${mode === 'none' ? '未启用（仅本机开发）' : mode === 'token' ? '已启用（ADMIN_TOKEN）' : '已启用（用户名密码）'}`);
