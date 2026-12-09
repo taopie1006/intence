@@ -1064,12 +1064,13 @@ function injectLoginUi(html) {
   if (logo) {
     const src = htmlAttr(logo);
     text = text.replace('<img class="brand-favicon" id="brand-favicon" alt="" hidden />',
-      `<img class="brand-favicon" id="brand-favicon" alt="" src="${src}" onerror="this.hidden=true;var m=document.getElementById('brand-mark');if(m)m.hidden=false" />`);
-    // 有 logo 就先藏内联标记，避免两张图叠在一起
+      `<img class="brand-favicon" id="brand-favicon" alt="" src="${src}" onerror="this.hidden=true;var m=document.getElementById('brand-mark');if(m)m.removeAttribute('hidden')" />`);
+    // 有 logo 就先藏内联标记，避免两张图叠在一起。
+    // 注意 #brand-mark 是 <svg>：hidden 只能当属性写，赋值 .hidden 不会落到属性上
     text = text.replace('<svg class="brand-mark" id="brand-mark"',
       '<svg class="brand-mark" id="brand-mark" hidden');
     text = text.replace(/<span class="login-mark" id="login-mark">[\s\S]*?<\/span>/,
-      `<img class="login-logo" id="login-logo" src="${src}" alt="" onerror="this.hidden=true;var m=document.getElementById('login-mark');if(m)m.hidden=false" />\n      <span class="login-mark" id="login-mark" hidden></span>`);
+      `<img class="login-logo" id="login-logo" src="${src}" alt="" onerror="this.hidden=true;var m=document.getElementById('login-mark');if(m)m.removeAttribute('hidden')" />\n      <span class="login-mark" id="login-mark" hidden></span>`);
   }
   if (ui.mode === 'split') {
     text = text.replace('data-login-mode="center"', 'data-login-mode="split"');

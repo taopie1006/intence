@@ -2,6 +2,14 @@
 
 版本号以 `package.json` 为准，发布时同步打 tag（`v0.2.0`）。0.x 阶段按「一批功能 = 一个次版本」走，修 bug 走修订号。
 
+## v0.6.12 — 2026-12-09（修左上角两个图标叠在一起）
+
+- **左上角同时出现两个图标**：v0.6.10 把 `#brand-mark` 从 `<img>` 改成了内联 `<svg>`，而 `hidden` 只是 `HTMLElement` 的属性——给 `<svg>` 赋值 `svg.hidden = true` 只会挂一个 expando，属性写不进去，CSS 的 `[hidden]` 也就永远匹配不到。于是「站点 logo 显示出来了」和「内置标记该藏起来」这两件事只有前一件生效，两个图标并排站着。
+- **改法**：顶栏图标一律用 `setAttribute('hidden', '')` / `removeAttribute('hidden')` 切换；服务端注入的 `onerror` 兜底同样改成 `removeAttribute`。登录卡片的 `#login-mark` 是 `<span>`，不受影响，但一并统一。
+- **相对路径按后台自己的源解析**：logo 是后台资源（媒体库选出来的 `/uploads/…`、站点 `favicon`），以前拿 `brand.siteUrl` 当基址，会被指到前台域名上，跨境时又是几百毫秒的额外请求甚至 404；现在统一 `location.origin`，与 `injectLoginUi` 注入的 `src` 完全一致。
+- **同一个 `src` 不会重复触发 `load`**：服务端已把 logo 写进 HTML 时，前端再赋同样的 `src` 不会来一次 `load` 事件，靠 `onload` 才隐藏标记就永远等不到；现在先看 `complete` + `naturalWidth` 直接定状态。
+- 版本 0.6.12（改了 `public/*.js`，静态资源按 `?v=` immutable，不升等于没改）。
+
 ## v0.6.11 — 2026-12-09（列表分页：后台不再一次拉全量）
 
 - **列表接口统一支持 `offset` / `limit` / `q`**：`comments`（含 `status` / `source` 筛选）、`messages`、`likes`、`clicks`、`redirects`、`notfounds`、`dataset/<id>` 都按页返回，响应里带 `total`（`likes` / `clicks` 另有 `sum` 表示全站总数）。**服务端先过滤再分页**——`q` 在切片之前生效，不会出现「翻到第 2 页才看到第 1 页的命中项」。不带 `limit` 时仍返回全量形状，旧的调用方不受影响。

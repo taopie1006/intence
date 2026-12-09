@@ -95,23 +95,45 @@ function applyTabFavicon(src) {
   };
 }
 
-/** 顶栏品牌图标用后台自己的 logo（外观 → 登录页）；没配就留内联标记。
-    不再退回站点 favicon：那是前台资源，跨域常要 1s，等它反而先闪一个默认方块。 */
+/** 顶栏品牌图标只认后台自己的 logo（外观 → 登录页）；没配就留内联标记。
+    站点 favicon 不参与：那是前台资源，跨域常要 1s，等它反而先闪一个默认方块。
+    #brand-mark 是 <svg>，没有 hidden 这个 IDL 属性（赋值只是挂个 expando，属性写不进去，
+    CSS 的 [hidden] 选择器也匹配不到），所以这里一律 setAttribute / removeAttribute。 */
 function applyBrandFavicon(brand) {
   const raw = brand?.logo || brand?.favicon || '';
-  const base = brand?.siteUrl || currentProjectInfo?.siteUrl || location.origin;
+  // logo 是后台资源（媒体库里选出来的 /uploads/… 之类），一律按后台自身的源解析；
+  // 不能拿 brand.siteUrl 当基址，否则相对路径会被指到前台域名上，404 就打回内置标记
+  const base = location.origin;
   let src = '';
   try { if (raw) src = new URL(raw, base).href; } catch { src = ''; }
   applyTabFavicon(src);
   if (!elBrandFavicon || !elBrandMark) return;
-  if (!src) {
+  const showMark = () => {
+    elBrandMark.removeAttribute('hidden');
     elBrandFavicon.hidden = true;
+  };
+  const showLogo = () => {
+    elBrandMark.setAttribute('hidden', '');
+    elBrandFavicon.hidden = false;
+  };
+  if (!src) {
+    elBrandFavicon.onload = null;
+    elBrandFavicon.onerror = null;
     elBrandFavicon.removeAttribute('src');
-    elBrandMark.hidden = false;
+    showMark();
     return;
   }
-  elBrandFavicon.onload = () => { elBrandMark.hidden = true; elBrandFavicon.hidden = false; };
-  elBrandFavicon.onerror = () => { elBrandMark.hidden = false; elBrandFavicon.hidden = true; };
+  // 服务端可能已把同一个 src 写进 HTML，这时再赋同样的 src 不会再触发 load
+  if (elBrandFavicon.getAttribute('src') === src && elBrandFavicon.complete) {
+    elBrandFavicon.onload = null;
+    elBrandFavicon.onerror = null;
+    if (elBrandFavicon.naturalWidth > 0) showLogo();
+    else showMark();
+    return;
+  }
+  elBrandFavicon.onload = showLogo;
+  elBrandFavicon.onerror = showMark;
+  elBrandFavicon.hidden = true;
   elBrandFavicon.src = src;
 }
 
