@@ -296,7 +296,7 @@ data/
 - [x] 通用能力：清单 `kind: "dataset"` 通用只读数据集（2026-12-09，随 v0.6.5）
   - `lib/datasets.mjs` 声明数据集（`id` / `columns` / `list()`，SQL 只在代码里），`lib/d1store.mjs` 暴露 `listDataset`，`GET /api/admin/dataset/<id>` 不支持时返回 `{ items: [], total: 0 }`。
   - `public/app.js` 新增 `renderDataset`（通用只读表格 + id / name 子串搜索 + 列级 `render` 钩子），在 `switch (item.slug)` 之前接管；i18n 中英补齐；清单默认不带，靠站点 `enabled` 打开。
-  - HouseScenery「前台会员」从主机 `shared/` 补丁改为 `members` 数据集（含收藏预览读 `/index-data.json`，1 小时缓存）；两个 members 补丁暂收进 `scripts/housescenery/` 做 0.6.5 上线前兜底，上线后连调用一起删。
+  - HouseScenery「前台会员」从主机 `shared/` 补丁改为 `members` 数据集（含收藏预览读 `/index-data.json`，1 小时缓存）；两个 members 补丁先在 0.6.5 里随 `scripts/housescenery/` 兜底，上线验证后已从仓库与主机 `shared/` 一起退役（主机副本留在 `shared/backup/*.retired-*`）。
 - [ ] 第 6 步：抽通用模板（下一步）
   - `examples/minimal-astro/` 已具备模板本体（15 个通用面板、无专用菜单），第 5 步已以此为基准核对；独立仓库 `intence-template`、`intence init` 脚手架、`CONTRACT.md` / `AGENTS.md`、v1.0.0 发版仍未做。
   - 动手前先定 `docs/SITE-SPECIFIC.md` 第 4 节的 `deals-banner` 归属，再按第 5 节清单剥离。

@@ -28,3 +28,4 @@ desktop.ini
 # Python 缓存（补丁脚本编译产物）
 __pycache__/
 *.pyc
+.wbapp_*.genie

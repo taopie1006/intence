@@ -14,8 +14,6 @@ FILES=(
   apply-brand-patch.py
   apply-quick-entry-patch.py
   apply-visits-patch.py
-  apply-members-patch.py
-  apply-members-preview-patch.py
 )
 
 ts="$(date +%Y%m%d-%H%M%S)"

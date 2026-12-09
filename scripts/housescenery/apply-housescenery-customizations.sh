@@ -32,12 +32,6 @@ run_patches() {
   python3 "$HERE/apply-visits-patch.py" "$target"
   # 快捷入口：分类/用户 -> 优惠活动/联盟
   python3 "$HERE/apply-quick-entry-patch.py" "$target"
-  # 前台会员 tab：用户页加「前台会员」（D1 users 只读）
-  # 0.6.5 起由通用数据集面板接管，本行与下一个补丁在 0.6.5 上线后删除；
-  # 现阶段保留，避免 install.sh 覆盖 shared/ 后旧版本重打补丁失败。
-  python3 "$HERE/apply-members-patch.py" "$target"
-  # 会员列表微调：首列加注册时间，收藏显示一条带图商品
-  python3 "$HERE/apply-members-preview-patch.py" "$target"
   if [ -f "$HS_MANIFEST" ]; then
     mkdir -p "$target/manifests"
     cp -a "$HS_MANIFEST" "$target/public/manifest.json"
