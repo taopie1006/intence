@@ -15,9 +15,22 @@
         <button class="icon-btn" id="sidebar-reopen" title="展开侧栏" hidden>☰</button>
         <img class="brand-favicon" id="brand-favicon" alt="" hidden />
         <span class="brand-mark" id="brand-mark" aria-hidden="true"></span>
-        <label class="project-switch">
-          <select id="project-select" aria-label="切换项目"></select>
-        </label>
+        <div class="project-switch" id="project-switch">
+          <button class="project-current" id="project-current" type="button" aria-haspopup="menu" aria-expanded="false">
+            <span id="project-current-name">示例站点</span>
+            <span class="project-caret" aria-hidden="true"></span>
+          </button>
+          <div class="project-menu" id="project-menu" role="menu" hidden>
+            <div class="project-menu-head">
+              <span data-i18n="projectsTitle">项目</span>
+              <button class="btn-mini" id="project-menu-close" type="button" aria-label="关闭">✕</button>
+            </div>
+            <div class="project-list" id="project-list"></div>
+            <div class="project-menu-foot">
+              <button class="btn-mini primary" id="project-import" type="button" data-i18n="projectImport">导入项目</button>
+            </div>
+          </div>
+        </div>
       </div>
       <div class="topbar-right">
         <span class="pill" id="conn-pill">已接入数据</span>

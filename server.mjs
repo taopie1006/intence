@@ -40,6 +40,7 @@ import { createRevisions } from './lib/revisions.mjs';
 import { createUsers, EDITOR_DENIED_API } from './lib/users.mjs';
 import { createAudit } from './lib/audit.mjs';
 import { createUpdater, createUpdateSettings, createUpdateChannel } from './lib/updates.mjs';
+import { scanFolder, browseFolders, loadRegistry, registryFileFor, addProject, removeProject } from './lib/projects.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -142,27 +143,8 @@ const SESSION_DAYS = 30;
 
 // ---------------- 项目注册表 ----------------
 
-function loadRegistry() {
-  for (const name of ['projects.local.json', 'projects.json']) {
-    const file = path.join(__dirname, name);
-    if (!fs.existsSync(file)) continue;
-    try {
-      const cfg = JSON.parse(fs.readFileSync(file, 'utf8'));
-      if (Array.isArray(cfg.projects)) {
-        return {
-          source: name,
-          defaultProject: cfg.defaultProject || cfg.projects[0]?.id,
-          projects: cfg.projects.filter((p) => p.id && p.enabled !== false),
-        };
-      }
-    } catch (e) {
-      console.error(`[projects] ${name} 读取失败，跳过:`, e.message);
-    }
-  }
-  return { source: 'builtin', defaultProject: 'default', projects: [{ id: 'default', name: '默认项目', dataDir: 'data' }] };
-}
-
-const registry = loadRegistry();
+// 解析/读写/增删都在 lib/projects.mjs，这里只保留「当前注册表状态」和缓存失效
+const registry = loadRegistry(__dirname);
 
 /** 自动更新设置与注册表放同一目录：本地是项目根，主机是 shared/（current 版本目录里的符号链接指向它），升级不丢 */
 function configDir() {
@@ -170,6 +152,73 @@ function configDir() {
     try { return path.dirname(fs.realpathSync(path.join(__dirname, name))); } catch { /* 下一项 */ }
   }
   return __dirname;
+}
+
+// ---------------- 项目注册表读写（导入 / 关闭项目）----------------
+/**
+ * 项目是**指针**不是副本：导入只往注册表写路径，数据仍在原来的目录里。
+ * 关闭项目 = 从注册表删掉这一条，磁盘上的数据目录、前台源码一律不动。
+ * 具体解析与校验在 lib/projects.mjs，这里只做「写盘 → 重读 → 清缓存」。
+ */
+
+/**
+ * 写哪个文件：优先 projects.local.json（不进仓库）。
+ * 仓库里的 projects.json 是示例注册表，第一次增删时先整体复制一份到 local，
+ * 之后都只动 local —— 免得用户导入项目把仓库文件改脏、拉取时冲突。
+ * 目录不可写（主机 shared/ 归 root）时退回写当前生效的那份，由 lib 给出明确错误。
+ */
+function registryFilePath() {
+  const dir = configDir();
+  const localFile = path.join(dir, 'projects.local.json');
+  if (registry.source === 'projects.json' && !fs.existsSync(localFile)) {
+    try {
+      const cfg = JSON.parse(fs.readFileSync(path.join(dir, 'projects.json'), 'utf8'));
+      fs.writeFileSync(localFile, JSON.stringify(cfg, null, 2) + '\n');
+      return localFile;
+    } catch { /* 复制不出来就退回原文件，让写盘那步报错 */ }
+  }
+  return registryFileFor(dir, registry.source);
+}
+
+/** 写盘后重读注册表；各面板的 store 都是按 id 懒创建，所以新增项目不用重启 */
+function reloadRegistry() {
+  const next = loadRegistry(__dirname);
+  registry.source = next.source;
+  registry.defaultProject = next.defaultProject;
+  registry.projects = next.projects;
+}
+
+/** 项目 id 对应的缓存实例（关掉项目时清掉，避免删了还能读到旧数据） */
+function dropProjectCaches(id) {
+  for (const map of [stores, githubClients, articleStores, dealStores, redirectStores, toolStores, productStores, revisionStores]) {
+    map.delete(id);
+  }
+}
+
+function addProjectToRegistry(input) {
+  const { project } = addProject({
+    file: registryFilePath(),
+    baseDir: __dirname,
+    input,
+    fallbackProjects: registry.projects,
+    fallbackDefault: registry.defaultProject,
+  });
+  reloadRegistry();
+  return project;
+}
+
+function removeProjectFromRegistry(id) {
+  const { removed, defaultChanged } = removeProject({
+    file: registryFilePath(),
+    id,
+    fallbackProjects: registry.projects,
+    fallbackDefault: registry.defaultProject,
+  });
+  reloadRegistry();
+  dropProjectCaches(id);
+  // 默认项目换了，用户表也跟着换（登录态可能失效，属于预期）
+  if (defaultChanged) userStore = makeUserStore();
+  return { ...removed, defaultProject: registry.defaultProject };
 }
 const updater = createUpdater();
 const updateSettings = createUpdateSettings({ file: path.join(configDir(), 'updates.json') });
@@ -430,11 +479,13 @@ function auditFor(projectId) {
   const dataDir = path.isAbsolute(p.dataDir || 'data') ? p.dataDir : path.resolve(__dirname, p.dataDir || 'data');
   return createAudit({ dataDir });
 }
-const userStore = (() => {
+/** 用户表跟默认项目走；默认项目被换掉时要重建（关项目时用） */
+function makeUserStore() {
   const p = registry.projects.find((x) => x.id === registry.defaultProject) || registry.projects[0];
   const dataDir = path.isAbsolute(p.dataDir || 'data') ? p.dataDir : path.resolve(__dirname, p.dataDir || 'data');
   return createUsers({ dataDir });
-})();
+}
+let userStore = makeUserStore();
 
 /** projectId -> 媒体库实例（uploadDir 递归扫描 + 引用检查 + 安全删除） */
 function mediaFor(projectId) {
@@ -919,6 +970,12 @@ async function handleApi(req, res, url) {
       defaultProject: registry.defaultProject,
       projects: registry.projects.map((p) => ({
         id: p.id, name: p.name, nameEn: p.nameEn, note: p.note || '',
+        // locked = 预览用的内置项目，下拉里不给「关闭」
+        locked: p.locked === true,
+        // 绝对路径只在登录后下发，未登录的登录页只要能显示名字
+        ...(needsLogin(req) ? {} : {
+          dir: p.dataDir ? (path.isAbsolute(p.dataDir) ? p.dataDir : path.resolve(__dirname, p.dataDir)) : '',
+        }),
       })),
       registrySource: registry.source,
       version: VERSION,
@@ -1178,6 +1235,47 @@ async function handleApi(req, res, url) {
   if (sub === 'admin-ips/remove' && req.method === 'POST') {
     const body = await readBody(req).catch(() => ({}));
     return json(res, { ok: await storeFor(currentProject(url)).removeAdminIp(body?.rule) });
+  }
+
+  // ---- 项目注册表：导入 / 关闭。项目只是指针，删条目不动磁盘数据 ----
+  if (sub.startsWith('projects') && user.role !== 'admin') return json(res, { error: 'forbidden' }, 403);
+  if (sub === 'projects/browse' && req.method === 'GET') {
+    try { return json(res, browseFolders(url.searchParams.get('dir') || '')); }
+    catch (e) { return json(res, { error: e.message }, 400); }
+  }
+  if (sub === 'projects/scan' && req.method === 'GET') {
+    try { return json(res, scanFolder(url.searchParams.get('dir') || '')); }
+    catch (e) { return json(res, { error: e.message }, 400); }
+  }
+  if (sub === 'projects' && req.method === 'POST') {
+    const body = await readBody(req).catch(() => ({}));
+    try {
+      const project = addProjectToRegistry(body);
+      return json(res, {
+        ok: true,
+        project: { id: project.id, name: project.name, nameEn: project.nameEn, locked: project.locked === true },
+        projects: registry.projects.map((p) => ({ id: p.id, name: p.name, nameEn: p.nameEn, locked: p.locked === true })),
+        defaultProject: registry.defaultProject,
+      });
+    } catch (e) { return json(res, { error: e.message }, e.status || 400); }
+  }
+  if (sub.startsWith('projects/') && req.method === 'DELETE') {
+    const id = decodeURIComponent(sub.slice('projects/'.length));
+    try {
+      const removed = removeProjectFromRegistry(id);
+      auditFor(registry.defaultProject).write({
+        user: user.name || user.username || 'admin',
+        project: registry.defaultProject,
+        action: 'project.remove',
+        detail: `关闭项目 ${removed.id}（${removed.name}），数据目录未动`,
+      });
+      return json(res, {
+        ok: true,
+        removed: { id: removed.id, name: removed.name },
+        projects: registry.projects.map((p) => ({ id: p.id, name: p.name, nameEn: p.nameEn, locked: p.locked === true })),
+        defaultProject: registry.defaultProject,
+      });
+    } catch (e) { return json(res, { error: e.message }, e.status || 400); }
   }
 
   // ---- 概览：一页取齐统计与最近文章（editor 也能看，数据只读） ----

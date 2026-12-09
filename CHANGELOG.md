@@ -2,6 +2,14 @@
 
 版本号以 `package.json` 为准，发布时同步打 tag（`v0.2.0`）。0.x 阶段按「一批功能 = 一个次版本」走，修 bug 走修订号。
 
+## 未发布 — 2026-12-09（项目管理：导入 / 关闭项目）
+
+- **项目下拉换成自绘菜单**：原生 `select` 放不下菜单里的动作，改成按钮 + 菜单：切换项目、每项右侧 `✕` 关闭项目、底部「导入项目」、面板右上角 `✕` 关闭菜单；点外面或按 Esc 也收起。
+- **导入项目 = 注册一个目录指针**：选一个已有站点的文件夹，Intence 扫一遍结构（`data/`、`src/data`、`static/data`、`manifest.json`、文章/页面/上传/产品/优惠目录、`public/_redirects`），把识别结果和「看到了什么、没看到什么」一起摆出来，确认后只往 `projects.local.json` 写路径。数据仍在原目录，不复制、不搬动、不写用户数据。
+- **关闭项目只摘指针**：确认框里显示该项目的绝对数据目录，删的只是注册表里那一条；`locked: true` 的预览项目（`demo`）不给关闭按钮、服务端也拒绝，最后一个项目不许删。默认项目被关掉时顺延到第一个剩余项目，并重建用户表。
+- 新增 `lib/projects.mjs`（`scanFolder` / `browseFolders` / 注册表读写增删，均为纯函数，可脱离 HTTP 单测）；`server.mjs` 新增 `GET /api/admin/projects/browse`、`GET /api/admin/projects/scan`、`POST /api/admin/projects`、`DELETE /api/admin/projects/<id>`，全部仅管理员可用。写盘后热加载注册表并清掉该项目缓存，**新增项目不用重启服务**。
+- 未发版：本次只提交 main，攒到下次正式版一起发布。
+
 ## v0.6.5 — 2026-12-09（通用数据集面板 + 访客统计应用层清洗）
 
 - **通用数据集面板（清单 `kind: "dataset"`）**：以前清单只能声明菜单、名字、api、kind，声明不了「怎么画」，站点特有的只读表格（如 HouseScenery 的前台会员）只能靠主机 `shared/` 补丁实现，升级一次断一次。现在清单项加 `kind: "dataset"` + `dataset`（数据集 id），后台自动用通用只读表格渲染：

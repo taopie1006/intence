@@ -23,7 +23,8 @@
       },
       "uploadDir": "examples/minimal-astro/public/uploads",
       "uploadPrefix": "/uploads/",
-      "note": "空白内容模板：data/ 下是空结构，src/content/articles/ 为空，manifest 只启用通用面板。后台写这些文件，Astro 最小站从同一处读。真实站点请在自己的 projects.local.json 里指向各自仓库，不要把数据复制进 Intence。"
+      "note": "空白内容模板：data/ 下是空结构，src/content/articles/ 为空，manifest 只启用通用面板。后台写这些文件，Astro 最小站从同一处读。真实站点请在自己的 projects.local.json 里指向各自仓库，不要把数据复制进 Intence。",
+      "locked": true
     }
   ]
 }

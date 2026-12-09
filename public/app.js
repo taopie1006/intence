@@ -3,7 +3,7 @@ import { renderMarkdown } from './md.js';
 import { lang, setLangValue, t, pick, kindLabel } from './i18n/index.js';
 import { esc, P_WRAP_RE, GUESTBOOK_SLUG, pageState, pageSizeOf, paginate, paginateRemote, pagerHtml, bindPager, slugify, avatarHtml, copyText, downloadText, setSaveState, lineDiff } from './ui/index.js';
 import { GROUP_ORDER, GROUP_ORDER_EN, EDITOR_DENIED, SIDEBAR_KEY } from './core/constants.js';
-import { elNav, elPanel, elPill, elLogout, elOverlay, elProjectSelect, elProjectName, elProjectPath, elSidebarToggle, elSidebarReopen, elViewSite, elSidebarVersion, elBrandFavicon, elBrandMark, elTabFavicon } from './core/dom.js';
+import { elNav, elPanel, elPill, elLogout, elOverlay, elProjectCurrent, elProjectCurrentName, elProjectMenu, elProjectList, elProjectMenuClose, elProjectImport, elProjectName, elProjectPath, elSidebarToggle, elSidebarReopen, elViewSite, elSidebarVersion, elBrandFavicon, elBrandMark, elTabFavicon } from './core/dom.js';
 import { saveAdminToken, clearAdminToken, loadAdminToken, tokenHeader } from './core/token.js';
 window.renderMarkdown = renderMarkdown;
 
@@ -144,26 +144,275 @@ function applyStaticI18n() {
   applySidebarState();
 }
 
-// ---------------- 项目切换 ----------------
+// ---------------- 项目切换 / 导入 ----------------
+/**
+ * 项目 = 指向外部目录的指针，不是副本。
+ * 下拉里可以切项目、导入新目录、关闭已有项目；「关闭」只从注册表删掉这条指针，
+ * 磁盘上的数据目录和前台源码一律不动。预览用的内置项目（locked）不给关闭按钮。
+ */
+function projectLabel(p) {
+  const label = lang === 'en' ? (p.nameEn || p.name) : p.name;
+  return label || p.id || '';
+}
 
-function renderProjectSelect() {
+function renderProjectMenuList(projects) {
+  elProjectList.innerHTML = projects.map((p) => `
+    <div class="project-item${p.id === currentProject ? ' active' : ''}" data-pid="${esc(p.id)}" role="menuitem" tabindex="0">
+      <span class="project-item-name" title="${esc(p.id)}">${esc(projectLabel(p))}</span>
+      ${p.locked
+        ? `<span class="project-lock" title="${esc(t('projectLockedHint'))}">🔒</span>`
+        : `<button class="project-del" type="button" data-del="${esc(p.id)}" title="${esc(t('projectRemove'))}" aria-label="${esc(t('projectRemove'))}">✕</button>`}
+    </div>`).join('');
+}
+
+function renderProjectMenu() {
   const projects = session.projects || [];
   if (!projects.length) return;
   if (!projects.some((p) => p.id === currentProject)) currentProject = session.defaultProject || projects[0].id;
-  elProjectSelect.innerHTML = projects.map((p) =>
-    `<option value="${esc(p.id)}" ${p.id === currentProject ? 'selected' : ''}>${esc(lang === 'en' ? (p.nameEn || p.name) : p.name)}</option>`
-  ).join('');
+  const cur = projects.find((p) => p.id === currentProject) || projects[0];
+  elProjectCurrentName.textContent = projectLabel(cur);
+  renderProjectMenuList(projects);
 }
-async function switchProject(id) {
-  if (dirty && !confirm(t('discardSwitch'))) {
-    elProjectSelect.value = currentProject;
-    return;
+
+/** 下拉里的错误提示；空字符串隐藏 */
+function setProjectMenuError(msg) {
+  let box = elProjectMenu.querySelector('.project-error');
+  if (!box) {
+    box = document.createElement('div');
+    box.className = 'project-error';
+    elProjectMenu.querySelector('.project-menu-foot').before(box);
   }
+  box.textContent = msg || '';
+  box.hidden = !msg;
+}
+
+function closeProjectMenu() {
+  elProjectMenu.hidden = true;
+  elProjectCurrent.setAttribute('aria-expanded', 'false');
+}
+
+function toggleProjectMenu(force) {
+  if (!force) { closeProjectMenu(); return; }
+  renderProjectMenu();
+  setProjectMenuError('');
+  elProjectMenu.hidden = false;
+  elProjectCurrent.setAttribute('aria-expanded', 'true');
+}
+
+async function switchProject(id) {
+  if (id === currentProject) { closeProjectMenu(); return; }
+  if (dirty && !confirm(t('discardSwitch'))) return;
+  closeProjectMenu();
   currentProject = id;
   localStorage.setItem('intence-project', id);
   dirty = false;
   activeSlug = null;
   await bootData();
+}
+
+/** 关闭项目：只摘掉注册表条目，数据目录留给用户自己处理 */
+async function removeProject(id) {
+  const p = (session.projects || []).find((x) => x.id === id);
+  if (!p || p.locked) return;
+  const where = p.dir ? `\n\n${p.dir}` : '';
+  if (!confirm(t('projectRemoveConfirm', { name: projectLabel(p) }) + where)) return;
+  try {
+    const r = await api('/api/admin/projects/' + encodeURIComponent(id), { method: 'DELETE' });
+    if (Array.isArray(r.projects)) session.projects = r.projects;
+    if (r.defaultProject) session.defaultProject = r.defaultProject;
+    const wasCurrent = r.removed && r.removed.id === currentProject;
+    if (wasCurrent) currentProject = session.defaultProject || session.projects[0]?.id || '';
+    renderProjectMenu();
+    closeProjectMenu();
+    if (wasCurrent) await bootData();
+  } catch (e) {
+    setProjectMenuError(e.message || String(e));
+  }
+}
+
+/**
+ * 导入项目 = 选一个目录，Intence 扫一遍结构，把路径写进注册表。
+ * 数据仍在原目录里，后台只是多了一条能打开它的入口。
+ */
+function openProjectImport() {
+  closeProjectMenu();
+  // 本机没启用登录时没有 user 对象，等于是 admin；有登录就必须是管理员
+  const role = session?.user?.role || (session?.authRequired ? '' : 'admin');
+  if (role !== 'admin') return;
+  const overlay = document.createElement('div');
+  overlay.className = 'modal-overlay';
+  overlay.innerHTML = `<div class="modal project-modal">
+    <div class="modal-head"><strong>${esc(t('projectImport'))}</strong><button class="btn-mini" data-pclose>✕</button></div>
+    <div class="project-modal-body">
+      <div class="project-path-row">
+        <input id="pim-path" type="text" spellcheck="false" placeholder="${esc(t('projectPathPlaceholder'))}">
+        <button class="btn-mini" data-pgoto>${esc(t('projectScan'))}</button>
+      </div>
+      <div class="hint">${esc(t('projectImportHint'))}</div>
+      <div class="project-browse" data-pbrowse></div>
+      <div class="project-scan" data-pscanbox hidden></div>
+    </div>
+    <div class="modal-foot">
+      <span class="hint error" data-perr></span>
+      <button class="btn-mini" data-pcancel>${esc(t('cancel'))}</button>
+      <button class="btn-mini primary" data-padd disabled>${esc(t('projectAdd'))}</button>
+    </div>
+  </div>`;
+  document.body.appendChild(overlay);
+
+  const $ = (sel) => overlay.querySelector(sel);
+  const pathInput = $('#pim-path');
+  const browseBox = $('[data-pbrowse]');
+  const scanBox = $('[data-pscanbox]');
+  const errBox = $('[data-perr]');
+  const addBtn = $('[data-padd]');
+  let draft = null;
+  let busy = false;
+
+  function close() { overlay.remove(); document.removeEventListener('keydown', onKey); }
+  function onKey(e) { if (e.key === 'Escape') close(); }
+  document.addEventListener('keydown', onKey);
+  $('[data-pclose]').addEventListener('click', close);
+  $('[data-pcancel]').addEventListener('click', close);
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+
+  function fail(msg) { errBox.textContent = msg || ''; }
+  function setBusy(on) {
+    busy = on;
+    $('[data-pgoto]').disabled = on;
+    addBtn.disabled = on || !draft;
+  }
+
+  async function browse(dir) {
+    fail('');
+    browseBox.innerHTML = `<div class="empty">${esc(t('loading'))}</div>`;
+    try {
+      const r = await api('/api/admin/projects/browse' + (dir ? '?dir=' + encodeURIComponent(dir) : ''));
+      pathInput.value = r.dir;
+      const roots = (r.roots || []).map((x) =>
+        `<button class="chip" type="button" data-jump="${esc(x.path)}">${esc(x.name)}</button>`).join('');
+      const list = (r.dirs || []).length
+        ? r.dirs.map((d) => `<button class="project-dir${d.project ? ' is-project' : ''}" type="button" data-jump="${esc(d.path)}">
+            <span class="project-dir-name">${esc(d.name)}</span>
+            ${d.project ? `<span class="project-dir-tag">${esc(t('projectLooksLike'))}</span>` : ''}
+          </button>`).join('')
+        : `<div class="empty">${esc(t('projectNoSubdir'))}</div>`;
+      browseBox.innerHTML = `<div class="project-browse-head">
+          <span>${esc(t('projectPickFolder'))}</span>
+          <span class="project-browse-roots">${r.parent ? `<button class="chip" type="button" data-jump="${esc(r.parent)}">${esc(t('projectUp'))}</button>` : ''}${roots}</span>
+        </div>
+        <div class="project-dirs">${list}</div>`;
+    } catch (e) {
+      browseBox.innerHTML = `<div class="hint error">${esc(e.message || String(e))}</div>`;
+    }
+  }
+
+  function scanFields(r) {
+    const d = r.draft || {};
+    const rows = (r.evidence || []).map((ev) =>
+      `<li class="${ev.ok ? 'ok' : 'miss'}"><span>${esc(ev.label)}</span><code>${esc(ev.value)}</code></li>`).join('');
+    const d1Box = `<div class="project-d1" hidden>
+        <label>${esc(t('projectD1Account'))}<input data-f="d1accountId" value=""></label>
+        <label>${esc(t('projectD1Database'))}<input data-f="d1databaseId" value=""></label>
+        <label>${esc(t('projectD1TokenEnv'))}<input data-f="d1tokenEnv" value="CLOUDFLARE_API_TOKEN"></label>
+      </div>`;
+    scanBox.innerHTML = `<div class="project-scan-head">
+        <strong>${esc(t('projectScanResult'))}</strong>
+        <code>${esc(r.dir)}</code>
+      </div>
+      <ul class="project-evidence">${rows}</ul>
+      <div class="project-fields">
+        <label>${esc(t('projectId'))}<input data-f="id" value="${esc(d.id || '')}"></label>
+        <label>${esc(t('projectName'))}<input data-f="name" value="${esc(d.name || '')}"></label>
+        <label>${esc(t('projectNameEn'))}<input data-f="nameEn" value="${esc(d.nameEn || '')}"></label>
+        <label>${esc(t('projectDataDir'))}<input data-f="dataDir" value="${esc(d.dataDir || '')}"></label>
+        <label>${esc(t('projectSource'))}
+          <select data-f="source">
+            <option value="file">${esc(t('projectSourceFile'))}</option>
+            <option value="d1">${esc(t('projectSourceD1'))}</option>
+          </select>
+        </label>
+      </div>${d1Box}`;
+    scanBox.hidden = false;
+    const srcSel = scanBox.querySelector('[data-f="source"]');
+    const d1Wrap = scanBox.querySelector('.project-d1');
+    srcSel.value = d.source === 'd1' ? 'd1' : 'file';
+    const syncD1 = () => { if (d1Wrap) d1Wrap.hidden = srcSel.value !== 'd1'; };
+    syncD1();
+    srcSel.addEventListener('change', syncD1);
+    draft = r;
+    addBtn.disabled = !(d.dataDir || d.source === 'd1');
+  }
+
+  async function scan(dir) {
+    fail('');
+    scanBox.hidden = true;
+    draft = null;
+    addBtn.disabled = true;
+    setBusy(true);
+    try {
+      const r = await api('/api/admin/projects/scan?dir=' + encodeURIComponent(dir));
+      pathInput.value = r.dir;
+      scanFields(r);
+    } catch (e) {
+      fail(e.message || String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  browseBox.addEventListener('click', (e) => {
+    const jump = e.target.closest('[data-jump]');
+    if (jump) { browse(jump.dataset.jump); scan(jump.dataset.jump); }
+  });
+  $('[data-pgoto]').addEventListener('click', () => {
+    const dir = pathInput.value.trim();
+    if (dir) { browse(dir); scan(dir); }
+  });
+  pathInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); const dir = pathInput.value.trim(); if (dir) { browse(dir); scan(dir); } }
+  });
+
+  addBtn.addEventListener('click', async () => {
+    if (busy || !draft) return;
+    const val = (f) => (scanBox.querySelector(`[data-f="${f}"]`)?.value || '').trim();
+    const body = { ...(draft.draft || {}) };
+    body.id = val('id');
+    body.name = val('name');
+    body.nameEn = val('nameEn');
+    body.dataDir = val('dataDir');
+    body.source = val('source') || 'file';
+    if (body.source === 'd1') {
+      body.d1 = {
+        accountId: val('d1accountId'),
+        databaseId: val('d1databaseId'),
+        tokenEnv: val('d1tokenEnv') || 'CLOUDFLARE_API_TOKEN',
+      };
+    } else {
+      delete body.d1;
+    }
+    setBusy(true);
+    fail('');
+    addBtn.textContent = t('projectAdding');
+    try {
+      const r = await api('/api/admin/projects', { method: 'POST', body: JSON.stringify(body) });
+      if (Array.isArray(r.projects)) session.projects = r.projects;
+      if (r.defaultProject) session.defaultProject = r.defaultProject;
+      close();
+      currentProject = r.project?.id || currentProject;
+      localStorage.setItem('intence-project', currentProject);
+      dirty = false;
+      activeSlug = null;
+      await bootData();
+    } catch (e) {
+      fail(e.message || String(e));
+      setBusy(false);
+      addBtn.textContent = t('projectAdd');
+    }
+  });
+
+  // 空参数 = 服务端用主目录兜底，先给用户一个能点的起点
+  browse('');
 }
 
 // ---------------- 登录 ----------------
@@ -5052,7 +5301,7 @@ function setLang(next) {
   setLangValue(next);
   localStorage.setItem('intence-lang', lang);
   applyStaticI18n();
-  renderProjectSelect();
+  renderProjectMenu();
   renderNav();
   refreshPendingCount();
   if (activeSlug) showItem(manifest.items.find((x) => x.slug === activeSlug));
@@ -5067,7 +5316,7 @@ document.getElementById('login-token-toggle').addEventListener('click', () => {
 document.getElementById('overview-btn').addEventListener('click', () => { if (!dirty) renderOverview(); });
 // 「当前项目」整块都可点回概览；里面的「概览」按钮自己已有处理，别重复触发
 document.getElementById('project-card').addEventListener('click', (ev) => {
-  if (ev.target.closest('#overview-btn') || ev.target.closest('select')) return;
+  if (ev.target.closest('#overview-btn')) return;
   if (dirty && !confirm(t('discardLeave'))) return;
   renderOverview();
 });
@@ -5091,7 +5340,24 @@ elViewSite.addEventListener('click', () => {
   const url = currentProjectInfo?.siteUrl || '/';
   window.open(url, '_blank', 'noopener');
 });
-elProjectSelect.addEventListener('change', (e) => switchProject(e.target.value));
+elProjectCurrent.addEventListener('click', () => toggleProjectMenu(elProjectMenu.hidden));
+elProjectMenuClose.addEventListener('click', closeProjectMenu);
+elProjectImport.addEventListener('click', openProjectImport);
+elProjectList.addEventListener('click', (e) => {
+  const del = e.target.closest('[data-del]');
+  if (del) { e.stopPropagation(); removeProject(del.dataset.del); return; }
+  const item = e.target.closest('.project-item');
+  if (item) switchProject(item.dataset.pid);
+});
+// 点外面 / Esc 收起下拉
+document.addEventListener('click', (e) => {
+  if (elProjectMenu.hidden) return;
+  if (e.target.closest('#project-switch')) return;
+  closeProjectMenu();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !elProjectMenu.hidden) closeProjectMenu();
+});
 window.addEventListener('hashchange', () => {
   const slug = decodeURIComponent(location.hash.replace(/^#/, ''));
   if (slug && slug !== activeSlug && manifest.items.some((x) => x.slug === slug && x.enabled)) navigate(slug);
@@ -5106,7 +5372,7 @@ async function bootData() {
       api('/api/project'),
     ]);
     applyBrand(currentProjectInfo?.brand || null);
-    renderProjectSelect();
+    renderProjectMenu();
     applyStaticI18n();
     renderNav();
     refreshPendingCount();

@@ -241,6 +241,18 @@ export const I18N = {
     datasetSearch: '搜索昵称或 ID', datasetEmpty: '还没有数据',
     datasetHint: '只读数据：由站点写入，这里只能查看。', datasetJoined: '注册',
     auditSaved: '已写入操作日志',
+    // 项目下拉：切换 / 导入 / 关闭
+    projectsTitle: '项目', projectImport: '导入项目', projectAdd: '添加项目', projectAdding: '正在添加…',
+    projectRemove: '关闭项目', projectRemoveConfirm: '关闭「{name}」？只从后台移除这条项目，磁盘上的数据目录和前台源码都不会动。',
+    projectLockedHint: '预览用的内置项目，不能关闭',
+    projectImportHint: '选一个已有站点的文件夹，Intence 只读取它的数据目录和清单，不复制、不搬动任何文件。',
+    projectPathPlaceholder: '文件夹绝对路径，例如 D:/www/my-site',
+    projectScan: '扫描', projectPickFolder: '选择一个文件夹', projectUp: '上一级',
+    projectNoSubdir: '这个目录下没有子文件夹', projectLooksLike: '像站点',
+    projectScanResult: '识别结果',
+    projectId: '项目 ID', projectName: '名称', projectNameEn: '英文名', projectDataDir: '数据目录',
+    projectSource: '数据源', projectSourceFile: '本地文件', projectSourceD1: 'Cloudflare D1',
+    projectD1Account: 'D1 账号 ID', projectD1Database: 'D1 数据库 ID', projectD1TokenEnv: '令牌环境变量名',
   },
   en: {
     brand: 'Intence', project: 'Project', currentProject: 'Demo Site',
@@ -471,6 +483,18 @@ export const I18N = {
     datasetHint: 'Read-only: the site writes this data; the admin only displays it.',
     datasetJoined: 'Joined',
     auditSaved: 'Written to the audit log',
+    // Project switcher: switch / import / close
+    projectsTitle: 'Projects', projectImport: 'Import project', projectAdd: 'Add project', projectAdding: 'Adding…',
+    projectRemove: 'Close project', projectRemoveConfirm: 'Close "{name}"? This only removes the project from the admin; the data directory and front-end source stay untouched.',
+    projectLockedHint: 'Built-in project for previews — cannot be closed',
+    projectImportHint: 'Pick an existing site folder. Intence only reads its data directory and manifest — nothing is copied or moved.',
+    projectPathPlaceholder: 'Absolute folder path, e.g. D:/www/my-site',
+    projectScan: 'Scan', projectPickFolder: 'Pick a folder', projectUp: 'Up',
+    projectNoSubdir: 'No subfolders here', projectLooksLike: 'site',
+    projectScanResult: 'Detected',
+    projectId: 'Project ID', projectName: 'Name', projectNameEn: 'English name', projectDataDir: 'Data directory',
+    projectSource: 'Data source', projectSourceFile: 'Local files', projectSourceD1: 'Cloudflare D1',
+    projectD1Account: 'D1 account ID', projectD1Database: 'D1 database ID', projectD1TokenEnv: 'Token env var',
   },
 };
 
