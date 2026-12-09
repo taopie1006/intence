@@ -20,10 +20,17 @@ let session = { authRequired: false, authMode: 'none', authenticated: true, proj
 let authMode = 'none';
 let currentProject = localStorage.getItem('intence-project') || '';
 let currentProjectInfo = null;
+// 项目信息缓存：首屏注入或 bootData 已取过就不再重复请求（文章面板要用到）
+let projectCache = null;
 let activeSlug = null;
 // 面板内 tab（如 用户 → 前台会员）当前选中项；切语言 / 重绘时保持住
 let panelTabSlug = '';
 let dirty = false;
+
+// 服务端把会话 / 清单 / 项目信息直接注进 HTML（首屏直出）：
+// 命中时这三样不必各发一次请求，侧栏、项目卡、顶栏图标第一帧就是最终样子。
+let bootState = null;
+try { bootState = JSON.parse(document.getElementById('intence-boot')?.textContent || 'null'); } catch { bootState = null; }
 
 // 静态 DOM 引用与 SIDEBAR_KEY 已迁至 ./core/dom.js、./core/constants.js
 let updateInfo = null;
@@ -1060,7 +1067,7 @@ async function loadEditor(item) {
         // 只取第一页；列表与项目信息并行取，编辑器要用的类目/作者不在这里等
         const [list, project] = await Promise.all([
           api('/api/admin/articles?' + listParams('articles')),
-          api('/api/project').catch(() => null),
+          projectInfoFor(),
         ]);
         return renderArticles(box, list, project);
       }
@@ -5500,7 +5507,29 @@ function showBootError(message) {
   if (btn) btn.addEventListener('click', () => location.reload());
 }
 
+/** 首屏能拿到的项目信息：注入过的直接用，避免文章面板再等一次 /api/project */
+function projectInfoFor() {
+  if (projectCache) return Promise.resolve(projectCache);
+  return api('/api/project').then((x) => (projectCache = x)).catch(() => null);
+}
+
 async function bootData() {
+  // 单项目部署（线上）时服务端已把清单与项目信息注进 HTML：直接画，不再往返三次。
+  // 多项目本机切换时注入的是默认项目，project.id 对不上就走下面正常流程。
+  if (bootState?.manifest && bootState?.project && bootState.project.id === currentProject) {
+    document.documentElement.dataset.boot = 'inline';
+    manifest = bootState.manifest;
+    currentProjectInfo = projectCache = bootState.project;
+    applyBrand(currentProjectInfo?.brand || null);
+    renderProjectMenu();
+    applyStaticI18n();
+    renderNav();
+    refreshPendingCount();
+    const slug = decodeURIComponent(location.hash.replace(/^#/, ''));
+    if (slug && manifest.items.some((x) => x.slug === slug && x.enabled)) navigate(slug);
+    else renderOverview();
+    return;
+  }
   // 概览与 manifest/project 并行取数；带 hash 直达其他面板时不预取，避免浪费一次请求
   const overviewP = location.hash ? null : api('/api/admin/overview').catch(() => null);
   try {
@@ -5508,6 +5537,7 @@ async function bootData() {
       api('/api/manifest'),
       api('/api/project'),
     ]);
+    projectCache = currentProjectInfo;
     applyBrand(currentProjectInfo?.brand || null);
     renderProjectMenu();
     applyStaticI18n();
@@ -5524,7 +5554,8 @@ async function bootData() {
 
 (async function main() {
   try {
-    session = await api('/api/session');
+    // 首屏直出命中时省掉 /api/session 这一次往返
+    session = bootState?.session || await api('/api/session');
     authMode = session.authMode || (session.authRequired ? 'password' : 'none');
     // 有用户表默认用户名密码；只有 bootstrap 阶段先走 token
     loginMode = session.bootstrapRequired ? 'token' : 'password';

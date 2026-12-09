@@ -966,17 +966,58 @@ function injectBrandCss(html) {
   const brand = loginBrand();
   let text = String(html);
   // 图标 link 只接受 http(s) 绝对地址，避免配置里的字符串拼进 HTML 造成注入
+  let icon = '';
   try {
     if (brand?.favicon) {
       const href = new URL(brand.favicon, brand.siteUrl || 'http://localhost').href;
-      if (/^https?:\/\//i.test(href)) {
-        text = text.replace(/<link rel="icon" id="tab-favicon" href="[^"]*"\s*\/>/,
-          `<link rel="icon" id="tab-favicon" href="${href.replace(/"/g, '%22').replace(/</g, '%3C')}" />`);
-      }
+      if (/^https?:\/\//i.test(href)) icon = href;
     }
   } catch { /* favicon 配得不合法就保留空白图标 */ }
+  if (icon) {
+    const safe = icon.replace(/"/g, '%22').replace(/</g, '%3C');
+    text = text.replace(/<link rel="icon" id="tab-favicon" href="[^"]*"\s*\/>/,
+      `<link rel="icon" id="tab-favicon" href="${safe}" />`);
+    // 顶栏图标同样写进 HTML：浏览器解析到这里就开始下载，
+    // 不用先显示默认方块、等 JS 拿到项目信息后再换图（跨域图标常要 1s）。
+    // 只在单项目部署时注入——多项目本机切换时，默认项目未必是用户选中的那个。
+    if (registry.projects.length === 1) {
+      text = text.replace('<img class="brand-favicon" id="brand-favicon" alt="" hidden />',
+        `<img class="brand-favicon" id="brand-favicon" alt="" src="${safe}" onerror="this.hidden=true" />`);
+      text = text.replace('<span class="brand-mark" id="brand-mark" aria-hidden="true"></span>',
+        '<span class="brand-mark" id="brand-mark" aria-hidden="true" hidden></span>');
+    }
+  }
   const tag = brandStyleTag(brand);
   return tag && text.includes('</head>') ? text.replace('</head>', `${tag}</head>`) : text;
+}
+
+/**
+ * 首屏直出：把会话 / 清单 / 项目信息直接写进 HTML（`#intence-boot`）。
+ * 以前这三样各要一次请求，跨境链路上串起来就是一两秒，用户先看到的是
+ * 空壳侧栏 + 「加载中…」+ 默认方块图标。注进去后前端解析完就能画出最终样子。
+ * 只注入 JSON 数据，菜单文案仍由前端按语言渲染，不做服务端 HTML 拼装。
+ */
+function injectBootState(html, req) {
+  let url;
+  try { url = new URL(req.url || '/', 'http://localhost'); }
+  catch { url = new URL('/', 'http://localhost'); }
+  const state = { session: sessionPayload(req) };
+  if (!needsLogin(req)) {
+    const pid = currentProject(url);
+    // 单项目部署时清单/项目信息与 localStorage 无关，直接注入；
+    // 多项目本机开发前端会核对 project.id，不一致就照旧请求。
+    try { state.manifest = JSON.parse(fs.readFileSync(manifestPathFor(pid), 'utf8')); } catch { /* 读不到就让前端自己取 */ }
+    try { state.project = projectPayload(pid); } catch { /* 同上 */ }
+  }
+  const json = JSON.stringify(state)
+    .replace(/</g, '\\u003c')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+  const tag = `<script id="intence-boot" type="application/json">${json}</script>\n  `;
+  const text = String(html);
+  return text.includes('<script type="module"')
+    ? text.replace('<script type="module"', `${tag}<script type="module"`)
+    : text;
 }
 
 function safePath(urlPath) {
@@ -1002,6 +1043,76 @@ async function readBody(req) {
 
 // ---------------- API ----------------
 
+/**
+ * 会话载荷：/api/session 与首屏注入共用同一份结构。
+ * 抽出来是为了两处永远一致——登录页靠它决定显示密码框还是 Token 框，
+ * 首屏注入若漏字段，前端就会误判成「需要登录」。
+ */
+function sessionPayload(req) {
+  const needLogin = needsLogin(req);
+  return {
+    authRequired: authRequired(),
+    authMode: authMode(),
+    authenticated: !needLogin,
+    siteName: SITE_NAME,
+    siteTagline: SITE_TAGLINE,
+    siteLogo: SITE_LOGO,
+    brand: loginBrand(),
+    defaultProject: registry.defaultProject,
+    projects: registry.projects.map((p) => ({
+      id: p.id, name: p.name, nameEn: p.nameEn, note: p.note || '',
+      // locked = 预览用的内置项目，下拉里不给「关闭」
+      locked: p.locked === true,
+      // 绝对路径只在登录后下发，未登录的登录页只要能显示名字
+      ...(needLogin ? {} : {
+        dir: p.dataDir ? (path.isAbsolute(p.dataDir) ? p.dataDir : path.resolve(__dirname, p.dataDir)) : '',
+      }),
+    })),
+    registrySource: registry.source,
+    // 单项目 / 注册表不可写（线上）时前端不显示项目下拉，改用「图标 + 站点名」直达前台
+    projectSwitcher: projectSwitcherEnabled(),
+    version: VERSION,
+    basePath: BASE_PATH,
+    // 没启用登录的本机开发不需要 bootstrap；匿名会话本身就有 admin 权限
+    bootstrapRequired: authRequired() && !userStore.exists(),
+    user: !needLogin ? currentUser(req) : null,
+  };
+}
+
+/** 项目信息（含数据目录、品牌、外观主题、数据源说明）：/api/project 与首屏注入共用 */
+function projectPayload(projectId) {
+  const p = registry.projects.find((x) => x.id === projectId) || registry.projects[0];
+  const arts = articlesFor(p.id);
+  let siteUrl = '';
+  let siteFavicon = '';
+  let theme = { colors: {}, fontBody: '', fontHeading: '', googleFont: '' };
+  let themeColor = '';
+  let themeFont = '';
+  try {
+    const data = appearanceFor(p.id).read() || {};
+    const site = data.site || {};
+    theme = data.theme || theme;
+    siteUrl = String(site.url || '');
+    siteFavicon = String(site.favicon || '');
+    themeColor = cleanThemeColor(theme.colors?.primary || site.themeColor);
+    themeFont = cleanThemeFont(theme.fontBody || site.themeFont);
+  } catch { /* 项目没配站点文件 */ }
+  return {
+    ...p,
+    brand: brandFor(p.id),
+    siteUrl,
+    siteFavicon,
+    theme,
+    themeColor,
+    themeFont,
+    dataDirResolved: path.isAbsolute(p.dataDir) ? p.dataDir : path.resolve(__dirname, p.dataDir),
+    articlesDirResolved: p.articlesDir ? (path.isAbsolute(p.articlesDir) ? p.articlesDir : path.resolve(__dirname, p.articlesDir)) : null,
+    publishConfigured: Boolean(githubFor(p.id)?.token()),
+    store: storeFor(p.id).describe(),
+    articles: arts ? arts.describe() : null,
+  };
+}
+
 async function handleApi(req, res, url) {
   const route = url.pathname.replace(/^\/api\//, '').replace(/\/$/, '');
 
@@ -1013,33 +1124,7 @@ async function handleApi(req, res, url) {
 
   // 登录相关：不需鉴权
   if (route === 'session') {
-    return json(res, {
-      authRequired: authRequired(),
-      authMode: authMode(),
-      authenticated: !needsLogin(req),
-      siteName: SITE_NAME,
-      siteTagline: SITE_TAGLINE,
-      siteLogo: SITE_LOGO,
-      brand: loginBrand(),
-      defaultProject: registry.defaultProject,
-      projects: registry.projects.map((p) => ({
-        id: p.id, name: p.name, nameEn: p.nameEn, note: p.note || '',
-        // locked = 预览用的内置项目，下拉里不给「关闭」
-        locked: p.locked === true,
-        // 绝对路径只在登录后下发，未登录的登录页只要能显示名字
-        ...(needsLogin(req) ? {} : {
-          dir: p.dataDir ? (path.isAbsolute(p.dataDir) ? p.dataDir : path.resolve(__dirname, p.dataDir)) : '',
-        }),
-      })),
-      registrySource: registry.source,
-      // 单项目 / 注册表不可写（线上）时前端不显示项目下拉，改用「图标 + 站点名」直达前台
-      projectSwitcher: projectSwitcherEnabled(),
-      version: VERSION,
-      basePath: BASE_PATH,
-      // 没启用登录的本机开发不需要 bootstrap；匿名会话本身就有 admin 权限
-      bootstrapRequired: authRequired() && !userStore.exists(),
-      user: !needsLogin(req) ? currentUser(req) : null,
-    }, 200, ensureNoCountHeaders());
+    return json(res, sessionPayload(req), 200, ensureNoCountHeaders());
   }
   const secureSuffix = HOST !== '127.0.0.1' ? '; Secure' : '';
   /**
@@ -1215,36 +1300,7 @@ async function handleApi(req, res, url) {
 
   // 项目信息（含数据目录，供界面显示"写到哪"）
   if (route === 'project') {
-    const p = registry.projects.find((x) => x.id === currentProject(url));
-    const arts = articlesFor(p.id);
-    let siteUrl = '';
-    let siteFavicon = '';
-    let theme = { colors: {}, fontBody: '', fontHeading: '', googleFont: '' };
-    let themeColor = '';
-    let themeFont = '';
-    try {
-      const data = appearanceFor(p.id).read() || {};
-      const site = data.site || {};
-      theme = data.theme || theme;
-      siteUrl = String(site.url || '');
-      siteFavicon = String(site.favicon || '');
-      themeColor = cleanThemeColor(theme.colors?.primary || site.themeColor);
-      themeFont = cleanThemeFont(theme.fontBody || site.themeFont);
-    } catch { /* 项目没配站点文件 */ }
-    return json(res, {
-      ...p,
-      brand: brandFor(p.id),
-      siteUrl,
-      siteFavicon,
-      theme,
-      themeColor,
-      themeFont,
-      dataDirResolved: path.isAbsolute(p.dataDir) ? p.dataDir : path.resolve(__dirname, p.dataDir),
-      articlesDirResolved: p.articlesDir ? (path.isAbsolute(p.articlesDir) ? p.articlesDir : path.resolve(__dirname, p.articlesDir)) : null,
-      publishConfigured: Boolean(githubFor(p.id)?.token()),
-      store: storeFor(p.id).describe(),
-      articles: arts ? arts.describe() : null,
-    });
+    return json(res, projectPayload(currentProject(url)));
   }
 
   // 清单：优先项目自己的 manifest，否则公共的
@@ -2108,7 +2164,7 @@ const server = http.createServer(async (req, res) => {
     const ext = path.extname(full).toLowerCase();
     if (path.basename(full) === 'index.html') {
       // HTML 必须每次拿最新：它决定下面引用的是哪个版本的资源
-      const html = injectAssetVersion(injectBrandCss(data.toString('utf8')));
+      const html = injectBootState(injectAssetVersion(injectBrandCss(data.toString('utf8'))), req);
       return sendStatic(req, res, Buffer.from(html, 'utf8'), MIME['.html'], { noStore: true });
     }
     if (immutable && ext === '.js') {
