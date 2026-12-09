@@ -272,14 +272,32 @@ function brandStyleTag(brand) {
 
 /** projectId -> store 实例（懒创建）。source=d1 的项目走 Cloudflare D1，其余读本地 store.json */
 const stores = new Map();
+/**
+ * 项目级访客清洗配置：站点域名从通用字段 siteUrl / brand.siteUrl 读，
+ * 规则代码里不出现任何站点名。没配就只启用通用规则（路径 / 技术性来源）。
+ */
+function visitOptionsFor(p) {
+  const hosts = [];
+  for (const value of [p?.siteUrl, p?.brand?.siteUrl]) {
+    try {
+      const u = new URL(String(value || ''));
+      if (/^https?:$/.test(u.protocol) && u.hostname) hosts.push(u.hostname);
+    } catch { /* 配错当没配，不影响统计 */ }
+  }
+  return {
+    ownHosts: [...new Set(hosts)],
+    blockedReferrers: Array.isArray(p?.blockedReferrers) ? p.blockedReferrers : [],
+  };
+}
 function storeFor(projectId) {
   const p = registry.projects.find((x) => x.id === projectId) || registry.projects[0];
   if (!stores.has(p.id)) {
+    const options = visitOptionsFor(p);
     if (p.source === 'd1') {
-      stores.set(p.id, createD1Store(createD1(p.d1)));
+      stores.set(p.id, createD1Store(createD1(p.d1), options));
     } else {
       const dir = path.isAbsolute(p.dataDir) ? p.dataDir : path.resolve(__dirname, p.dataDir);
-      stores.set(p.id, createStore(dir));
+      stores.set(p.id, createStore(dir, options));
     }
   }
   return stores.get(p.id);
@@ -1178,7 +1196,7 @@ async function handleApi(req, res, url) {
     }
     // 访客数据并入概览，不单独多一次请求；editor 仍不可见
     let visits = null;
-    try { if (user.role === 'admin') visits = storeFor(pid).listVisits(url.searchParams.get('period') || 'today'); } catch { /* 没数据就留空 */ }
+    try { if (user.role === 'admin') visits = await storeFor(pid).listVisits(url.searchParams.get('period') || 'today'); } catch { /* 没数据就留空 */ }
     return json(res, {
       counts: { articles: articles.length, published: articles.filter((a) => a.source === 'repo').length, scheduled },
       visits,
@@ -1774,6 +1792,17 @@ async function handleApi(req, res, url) {
         if (typeof store.listLinkHits !== 'function') return json(res, { error: '该项目没有 D1 点击数据' }, 400);
         const clicks = await store.listLinkHits();
         return json(res, { clicks, total: clicks.reduce((n, r) => n + (Number(r.hits) || 0), 0) });
+      }
+      // ---- 通用数据集（清单 kind=dataset）：只读表格，数据集 id 由清单声明 ----
+      // 不支持的项目（JSON 数据源 / 没有声明该 id）返回空表，不报 400：
+      // 面板本身是按清单开关的，切换项目时不该把界面变成错误页。
+      if (sub.startsWith('dataset/')) {
+        const id = sub.slice('dataset/'.length);
+        if (typeof store.listDataset !== 'function') return json(res, { items: [], total: 0 });
+        const data = await store.listDataset(id);
+        if (!data) return json(res, { items: [], total: 0 });
+        const items = Array.isArray(data.items) ? data.items : [];
+        return json(res, { dataset: data.id, columns: data.columns || [], items, total: items.length });
       }
       if (sub === 'redirects') {
         if (redirects) return json(res, { redirects: redirects.read().redirects, file: redirects.file, source: 'file' });

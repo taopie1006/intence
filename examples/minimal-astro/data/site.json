@@ -1,17 +1,14 @@
 {
   "SITE": {
-    "name": "示例站点",
-    "author": "站长",
-    "tagline": "Intence 通用后台的最小 Astro 示例",
-    "description": "这个文件由 Intence 后台的「站点信息」面板读写，后台与 Astro 构建共用同一份数据。",
-    "url": "https://example.com",
+    "name": "",
+    "author": "",
+    "tagline": "",
+    "description": "",
+    "url": "",
     "logo": "",
     "favicon": ""
   },
-  "NAV": [
-    { "label": "首页", "href": "/" },
-    { "label": "关于", "href": "/about/" }
-  ],
+  "NAV": [],
   "FOOTER_COLUMNS": [],
   "SOCIALS": []
 }

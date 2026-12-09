@@ -21,6 +21,12 @@
 - 回滚演练通过（0.4.2 → 0.4.1 → 0.4.2 全绿）
 - 备份：`shared/backup/`，回滚旧目录 `/var/www/Intence` 保留
 
+## 已完成：访客统计应用层清洗（2026-12-09，不单独发版）
+
+- 概览的「来源 / 页面浏览量」新增统一清洗规则（`lib/visit-filter.mjs`）：维护路径、接口路径、feed、后台与跳转路径不算页面浏览；本站域名 / 登录回调 / IP / localhost 不算来源站点，「其他网站」等量回归「直接访问」。
+- **通用能力，不是某站补丁**：站点域名从项目配置 `siteUrl` / `brand.siteUrl` 注入，额外垃圾来源从 `blockedReferrers` 注入；规则代码不出现站点名。JSON 数据源写入时拦截 + 读取时按明细重算；D1 数据源的 `listVisits` 已移入通用 `lib/d1store.mjs`，令牌只读、旧数据不删表，只在读取端重算。两实例同一份代码，已同步重启，线上异常条目即时消失。
+- 边界：这是**应用层兜底**，不替代写入端的 bot / IP 过滤；CF Worker 里的 `/api/track` 仍未做路径与本站来源判断，属于独立一步（本地 HS 源码还有未提交改动，未动）。
+
 ---
 
 ## 第 0 步：两个站点数据剥离，Intence 只留通用代码（2026-12-06 新增，初始步骤）
@@ -188,6 +194,9 @@ data/
    - **4b** deals 面板改走通用渲染（保留 CSV 导入 / 只读提示）
    - **4c** tools + products 接入
    - **4d** links 接入（`clicks` 仍留 `store.json`）+ 删 `lib/deals.mjs` / `lib/tools.mjs` / `lib/products.mjs` 与专用渲染
+   - **2026-12-09 用户定：4b / 4c / 4d 取消，不做**。原因：4a-2 已把通用 `public/manifest.json` 里 `content-deals` / `content-tools` / `content-affiliate` 菜单移除，"面板改走通用渲染"已无对象；强做只会把站点类型名塞回通用代码。改为下面两条口径：
+     - **本仓库保留专用能力**（`lib/deals.mjs` / `tools.mjs` / `products.mjs`、`renderDeals` / `renderTools`、对应路由与 i18n 都留着）：本仓库 = 青松自己的后台 + 通用引擎，两站现有面板继续可用，不因抽通用版先自断。
+     - **通用版靠第 6 步抽 `intence-template` 时按清单剥离**：第 5 步产出的 `docs/SITE-SPECIFIC.md` 就是这份清单，模板里默认不含这四类。这样"能力留在本仓库、模板干净、线上不动"三件事同时成立。
 
 ### 4a 实施状态（2026-12-08）
 
@@ -196,6 +205,28 @@ data/
 - 三处按真实数据修正：单 JSON 写回要剥掉 `_file` 等界面临时键；多文件读要按 `dates` 归一化（`2026/11/3` → `2026-11-03`）；链接读取按 `store.mjs` 口径补 `title` 兜底并丢弃无 url 条目。
 - 一个必须记住的坑：`saveType` 只在**默认存储**时初始化空记录文件；绑定了站点已有文件的类型，创建时绝不能落盘，否则先写空数组把原数据清空。
 - 验收：两站真实数据 13/13 通过（青松 9 优惠 / 2 产品 / 90 工具 / 375 链接；HS 77 优惠 / 2565 产品），写回字节一致，链接写回保留 `clicks` / `comments` / `redirects`。
+
+### 4a-2 内容类型面板补内置类型（2026-12-09 用户定，已完成）
+
+- **内置类型也要显示，但只有文章、页面**：它们是默认内容类型，通常不出现在自定义类型列表里；为了管理汇总，在「内容类型」面板以只读项列出，让用户知道这两类也是内容类型。数据仍由文章 / 页面专用面板管理，这里不放记录编辑，字段表完整后再开放可更改。
+- **不属于内容类型，不放这里**：媒体库（资源）、分类 / 标签（分类法）、评论（互动）、用户（账号）。
+- **新建不预填**：新建类型不默认塞 `title` 字段；一个类型都没有时显示空态 + 新建按钮，不自动进入新建表单。
+- **字段类型只加必要的，不照搬别家清单**（2026-12-09 用户定）：保留现有 `text / textarea / number / checkbox / date / url / list`，本步新增 **`select`** 和 **`image`** 两种类型（`select` 带 `options`，多选用 `multiple: true` 表达，不单开 `multiSelect`）。`number` 用 `integer: true` 表示整数，`date` 用 `withTime: true` 表示带时间，都不单开类型。顺带补一个已知缺口：`list` 后端已支持，但前端字段类型下拉里没有，要加回去。
+- **「图片」是独立字段类型 `image`，不是字段上的开关**（2026-12-09 用户最终定，中途反复过）：图片本来就是字段类型之一，和 select 并列出现在类型下拉里；**不要做成「任意字段勾一个图片选项」的开关**。值仍是媒体库路径字符串（`/images/xxx.jpg` 这类），和两站现有数据、现有模板字段的 `media:true` 口径一致。选图复用 `GET /api/admin/media?q=` 浏览 + 上传接口，缩略图预览。不采用别家「`{ id, src, alt, width, height }`」的对象形状——那会让绑定站点数据的 `fieldMap` 全部失效。后端为兼容旧配置仍接受 `media:true` / `image:true` 写法，但界面只暴露 `image` 类型。
+- **明确不加**：`multiSelect` / `integer` / `boolean` / `datetime` / `slug` / `json` / `file` / `reference` / `repeater` / `portableText` / `blocks`。理由：前五个都能用「基础类型 + 选项」覆盖；`file` / `reference` / `repeater` / `portableText` / `blocks` 各要一套独立编辑器，等内容真的需要再逐个加，不预先做。
+- **字段形状自己定，不抄别家结构**：继续用 `{ key, label, labelEn, type }`，本步补几个真正用得上的选项 —— `required`（必填）、`defaultValue`（新建记录预填）、`placeholder`（输入提示）、`options`（`select` 用）、`rows`（`textarea` 行数）。不使用其他 CMS 的 `slug` / `validation` / `widget` 那套命名，也不做 `minLength` / `pattern` 这类正则校验面板：轻量版靠必填 + 类型本身约束就够了。「类型 → 字段 → 条目」是 WP、Drupal、Strapi 等都有的通用模型，只借鉴思路，代码与结构自己设计。
+- **存储不变**：本步只动内容类型定义与渲染，仍走 JSON 适配器；本地 SQLite 适配器按 `docs/DECISIONS.md` 6.2 排在后面，不混进来。
+- **通用 fallback 清单已清理**（2026-12-09 完成）：`public/manifest.json` 移除 `content-tools` / `content-affiliate` / `content-deals`，回到 15 个通用面板；站点自定义类型以后在「内容类型」里建。
+
+### 4a-2 实施状态（2026-12-09 完成）
+
+- 「内容类型」固定列出文章、页面两个只读内置类型（可跳到专用面板），后面才是自建类型；媒体库 / 分类 / 标签 / 评论 / 用户不入内。
+- 空数据为「还没有内容类型」+ 新建按钮，不自动进入新建表单；新建类型的字段表为空，不预填 `title`。
+- 字段类型 9 种：`text / textarea / number / checkbox / date / url / list / select / image`。补回前端漏掉的 `list`；`number` 用 `integer:true`、`date` 用 `withTime:true`、`select` 多选 `multiple:true`。**`image` 是独立字段类型**，值存媒体库路径字符串并带缩略图，选图复用 `GET /api/admin/media?q=` 与 `POST /api/admin/media/upload`；界面不提供「图片开关」，后端兼容旧 `media:true` 写法。
+- 字段选项支持 `required / defaultValue / placeholder / options / rows`，只做必填校验，不做正则面板；字段形状仍是 `{ key, label, labelEn, type, ... }`。
+- 后端 `lib/contenttypes.mjs` 白名单与序列化同步扩充，保存已有类型时保留 `storage / sections / dates` 绑定；`required` 在写记录时服务端也校验。中英文案已补 `public/i18n/index.js`。
+- 临时副本验证：空态、不预填、9 种类型、选项持久化、必填拦截、image 类型选图写回路径字符串、多选数组写回均通过；未动两站线上数据，未发版。
+- 已知边界：记录唯一键默认取 `slug` 字段，新建类型若没有该字段，记录区会提示补一个；引擎本身未改。
 
 
 ---
@@ -252,6 +283,20 @@ data/
 - [x] 第 1 步：盘点面板数据可达性 → 产出 `docs/DATA-AVAILABILITY.md`（2026-12-04）
 - [x] 第 2 步：源码数据导出为 JSON（2026-12-04，线上 16 面板全 200；发布按钮留第 3 步）
 - [x] 第 3 步：打通发布链路（2026-12-04，318 篇文章可见；发布按钮与 CI 闭环已验证）
-- [ ] 第 4 步：青松专有四类内容收敛到统一引擎（仍留在「内容」分组，不并入「内容类型」面板）
-- [ ] 第 5 步：标注专有内容，定剥离清单
-- [ ] 第 6 步：抽通用模板
+- [x] 通用能力基线（2026-12-09）：`examples/minimal-astro/` 改为空白内容模板（数据全空、示例文章移除、补 pages/promos/uploads 契约），15 个通用面板本地临时副本逐个 200；新增 `docs/GENERIC-CAPABILITIES.md` 固定通用必备能力、三站对照与功能沉淀优先级。不改任何业务代码、不碰两站数据。
+- [x] 第 4 步：青松专有四类内容收敛到统一引擎（2026-12-09 调整收口）
+  - 4a 引擎 + 三适配器已完成；4a-2 内容类型面板（内置类型 + 9 种字段）已完成。
+  - **4b / 4c / 4d 取消**（2026-12-09 用户定）：通用 manifest 已移除三类面板，改渲染无对象；本仓库保留专用能力，通用版靠第 6 步抽模板时剥离。
+- [x] 第 5 步：标注专有内容，定剥离清单（2026-12-09 完成）
+  - 产出 `docs/SITE-SPECIFIC.md`：四类专有内容（deals / tools / products / affiliate-links）分别列出类型定义、数据文件、后台 `lib/*.mjs`、`app.js` 渲染函数、server 路由、i18n 文案、前台页面，并附第 6 步剥离操作清单。
+  - 站点清单 `.local/housescenery/manifest.json` 给 `content-deals`、`content-tools`、`content-affiliate` 三个菜单及其 `products` / `affiliate` 两个 tab 加 `siteSpecific: true`（覆盖四类）；青松无独立 manifest、走通用清单，通用 `public/manifest.json` 与 `examples/minimal-astro/manifest.json` 均不加回四类。
+  - 反向核对：两份通用清单的 `enabled:true` 面板完全一致，正好 15 个（当前项目 2 + 内容 6 + 外观 4 + 系统 3）。
+  - 待定项：`appearance-blocks` 里的 `deals-banner` 是通用促销区块还是随 deals 剥离，留到第 6 步抽模板前定；本步未改。
+  - 边界：未改业务代码、未删 lib 模块、未动两站线上数据、未发版。
+- [x] 通用能力：清单 `kind: "dataset"` 通用只读数据集（2026-12-09，随 v0.6.5）
+  - `lib/datasets.mjs` 声明数据集（`id` / `columns` / `list()`，SQL 只在代码里），`lib/d1store.mjs` 暴露 `listDataset`，`GET /api/admin/dataset/<id>` 不支持时返回 `{ items: [], total: 0 }`。
+  - `public/app.js` 新增 `renderDataset`（通用只读表格 + id / name 子串搜索 + 列级 `render` 钩子），在 `switch (item.slug)` 之前接管；i18n 中英补齐；清单默认不带，靠站点 `enabled` 打开。
+  - HouseScenery「前台会员」从主机 `shared/` 补丁改为 `members` 数据集（含收藏预览读 `/index-data.json`，1 小时缓存）；两个 members 补丁暂收进 `scripts/housescenery/` 做 0.6.5 上线前兜底，上线后连调用一起删。
+- [ ] 第 6 步：抽通用模板（下一步）
+  - `examples/minimal-astro/` 已具备模板本体（15 个通用面板、无专用菜单），第 5 步已以此为基准核对；独立仓库 `intence-template`、`intence init` 脚手架、`CONTRACT.md` / `AGENTS.md`、v1.0.0 发版仍未做。
+  - 动手前先定 `docs/SITE-SPECIFIC.md` 第 4 节的 `deals-banner` 归属，再按第 5 节清单剥离。

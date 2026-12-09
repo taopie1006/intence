@@ -154,10 +154,19 @@ export const I18N = {
     typeDelete: '删除类型', typeDeleteConfirm: '删除类型「{name}」会同时删除它的 {count} 条记录，确定吗？',
     typeNoRecords: '这个类型还没有记录', typeRecordSaved: '已写回该类型的记录文件',
     typeDataFile: '记录文件', typeLoadFail: '读取类型定义失败：',
-    typeList: '类型列表', typeRecords: '记录', typeNoTypes: '还没有自建类型，点「新建类型」开始',
+    typeList: '类型列表', typeRecords: '记录', typeNoTypes: '还没有内容类型',
     typeAddRow: '加一行', typeSaveRecords: '保存记录', typeRecordsHint: '字段由类型定义决定，保存写回该类型的记录文件',
     typeFieldEn: '英文名称', typeNewHint: '新建类型：填好名称和字段再保存', typeSelectHint: '选一个类型，或新建类型',
+    typeBuiltinHint: '内置类型 · 记录仍由「文章 / 页面」专用面板管理，这里只读展示。', typeOpenPanel: '前往{name}',
+    typeNeedField: '至少加一个字段再保存', typeRequiredMissing: '请先填写必填字段：{names}',
+    typeKeyFieldHint: '记录需要唯一键：字段表里要有 slug 字段（或与类型定义里的 keyField 同名）。',
+    typeFieldOptions: '字段选项', typeOptionsHint: '选项每行一个，值与显示文字相同',
+    typeSelectImage: '从媒体库选图', typeImageHint: '保存媒体库路径，例如 /uploads/cover.jpg',
     fieldText: '单行文本', fieldTextarea: '长文本', fieldNumber: '数字', fieldCheckbox: '勾选', fieldDate: '日期', fieldUrl: '链接',
+    fieldList: '列表', fieldSelect: '下拉选择', fieldImage: '图片',
+    fieldRequired: '必填', fieldDefaultValue: '默认值', fieldPlaceholder: '输入提示',
+    fieldOptions: '选项（每行一个）', fieldRows: '行数', fieldMultiple: '多选',
+    fieldInteger: '整数', fieldWithTime: '带时间',
     // 联盟
     linkSlug: '标识', title: '标题', note: '备注', url: '链接', clicks: '点击',
     search: '搜索', import: '导入', importHint: '粘贴 JSON 或 CSV，合并导入',
@@ -228,6 +237,9 @@ export const I18N = {
     displayName: '展示名（作者署名）', bio: '简介', userEmail: '邮箱', userEmailHint: '选填，用于联系与通知，不参与登录',
     userDenied: '当前角色没有权限', history: '历史', historyEmpty: '还没有历史版本', historyRestore: '恢复此版本',
     historyRestoreConfirm: '确定恢复这个版本？恢复前会先保存当前版本。', historyDiff: '行级对比', historyLoadFail: '读取历史失败：',
+    // 通用数据集（清单 kind=dataset）：只读表格
+    datasetSearch: '搜索昵称或 ID', datasetEmpty: '还没有数据',
+    datasetHint: '只读数据：由站点写入，这里只能查看。', datasetJoined: '注册',
     auditSaved: '已写入操作日志',
   },
   en: {
@@ -376,10 +388,19 @@ export const I18N = {
     typeDelete: 'Delete type', typeDeleteConfirm: 'Deleting "{name}" also deletes its {count} record(s). Continue?',
     typeNoRecords: 'This type has no records yet', typeRecordSaved: 'Written back to this type\'s record file',
     typeDataFile: 'Record file', typeLoadFail: 'Failed to load type definitions: ',
-    typeList: 'Types', typeRecords: 'Records', typeNoTypes: 'No custom types yet. Click "New type" to start.',
+    typeList: 'Types', typeRecords: 'Records', typeNoTypes: 'No content types yet',
     typeAddRow: 'Add row', typeSaveRecords: 'Save records', typeRecordsHint: 'Fields come from the type definition; saving writes back to this type\'s record file',
     typeFieldEn: 'English label', typeNewHint: 'New type: fill in the name and fields, then save', typeSelectHint: 'Pick a type, or create a new one',
+    typeBuiltinHint: 'Built-in · records are still managed in the dedicated Articles / Pages panel; read-only here.', typeOpenPanel: 'Open {name}',
+    typeNeedField: 'Add at least one field before saving', typeRequiredMissing: 'Fill required fields first: {names}',
+    typeKeyFieldHint: 'Records need a unique key: add a slug field (or the field named in the type keyField).',
+    typeFieldOptions: 'Field options', typeOptionsHint: 'One option per line; value equals label',
+    typeSelectImage: 'Pick from media library', typeImageHint: 'Saves a media library path, e.g. /uploads/cover.jpg',
     fieldText: 'Text', fieldTextarea: 'Long text', fieldNumber: 'Number', fieldCheckbox: 'Checkbox', fieldDate: 'Date', fieldUrl: 'URL',
+    fieldList: 'List', fieldSelect: 'Select', fieldImage: 'Image',
+    fieldRequired: 'Required', fieldDefaultValue: 'Default value', fieldPlaceholder: 'Placeholder',
+    fieldOptions: 'Options (one per line)', fieldRows: 'Rows', fieldMultiple: 'Multiple',
+    fieldInteger: 'Integer', fieldWithTime: 'With time',
     linkSlug: 'Slug', title: 'Title', note: 'Note', url: 'URL', clicks: 'Clicks',
     search: 'Search', import: 'Import', importHint: 'Paste JSON or CSV to merge',
     addLink: 'New link', saveAll: 'Save all', unsaved: 'Unsaved changes',
@@ -445,6 +466,10 @@ export const I18N = {
     userHint: 'A user is an author: the display name is the byline and the site "manager". Admin has full access; editors cannot open site info / appearance / tools / affiliate / content types / redirects, and cannot delete media.',
     userDenied: 'Your role has no access to this page', history: 'History', historyEmpty: 'No revisions yet', historyRestore: 'Restore this version',
     historyRestoreConfirm: 'Restore this version? The current version will be saved first.', historyDiff: 'Line diff', historyLoadFail: 'Failed to load history: ',
+    // Generic datasets (manifest kind=dataset): read-only tables
+    datasetSearch: 'Search name or ID', datasetEmpty: 'No data yet',
+    datasetHint: 'Read-only: the site writes this data; the admin only displays it.',
+    datasetJoined: 'Joined',
     auditSaved: 'Written to the audit log',
   },
 };
@@ -463,7 +488,7 @@ export function t(key, vars) {
 export function pick(obj, enKey, zhKey) { return lang === 'en' ? (obj[enKey] || obj[zhKey]) : obj[zhKey]; }
 export function kindLabel(kind) {
   const map = lang === 'en'
-    ? { json: 'JSON', md: 'MD', 'json-list': 'List', 'json-tree': 'Tree', media: 'MEDIA' }
-    : { json: 'JSON', md: 'MD', 'json-list': '列表', 'json-tree': '树', media: '媒体' };
+    ? { json: 'JSON', md: 'MD', 'json-list': 'List', 'json-tree': 'Tree', media: 'MEDIA', dataset: 'DATA' }
+    : { json: 'JSON', md: 'MD', 'json-list': '列表', 'json-tree': '树', media: '媒体', dataset: '数据' };
   return map[kind] || String(kind).toUpperCase();
 }

@@ -24,3 +24,7 @@ desktop.ini
 
 # Agent 工作目录
 .workbuddy/
+
+# Python 缓存（补丁脚本编译产物）
+__pycache__/
+*.pyc

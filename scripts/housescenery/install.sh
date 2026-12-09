@@ -14,6 +14,8 @@ FILES=(
   apply-brand-patch.py
   apply-quick-entry-patch.py
   apply-visits-patch.py
+  apply-members-patch.py
+  apply-members-preview-patch.py
 )
 
 ts="$(date +%Y%m%d-%H%M%S)"
@@ -24,9 +26,15 @@ for f in "${FILES[@]}"; do
   cp -a "$SRC/$f" "$DST/$f"
 done
 
-chown root:nogroup "$DST"/apply-housescenery-customizations.sh "$DST"/apply-*.py
+# 访客统计应用层清洗规则：补丁脚本 import 它，必须和补丁一起进 shared/
+FILTER_SRC="$(cd "$SRC/../../lib" && pwd)/visit-filter.mjs"
+FILTER_DST="$DST/visit-filter.mjs"
+[ -f "$FILTER_SRC" ] || { echo "ERROR: 仓库缺少 lib/visit-filter.mjs" >&2; exit 1; }
+if [ -f "$FILTER_DST" ]; then cp -a "$FILTER_DST" "$DST/backup/visit-filter.mjs.bak-$ts"; fi
+cp -a "$FILTER_SRC" "$FILTER_DST"
+chown root:nogroup "$DST"/apply-housescenery-customizations.sh "$DST"/apply-*.py "$FILTER_DST"
 chmod 755 "$DST"/apply-housescenery-customizations.sh
-chmod 644 "$DST"/apply-*.py
+chmod 644 "$DST"/apply-*.py "$FILTER_DST"
 
 echo "[hs-install] 已同步到 $DST"
 echo "[hs-install] 旧版备份: $DST/backup/*.bak-$ts"

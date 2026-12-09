@@ -212,6 +212,9 @@ h1, h2, h3, h4, h5, h6 { color: var(--heading); font-family: var(--admin-heading
   background: var(--surface); border: 1px solid var(--border);
   border-radius: var(--radius); overflow: hidden;
 }
+/* 代码统计面板：卡片内直接放字段，补内边距避免输入框与说明贴边 */
+.card.codes-card { padding: 16px 18px; }
+.card.codes-card .field-hint { margin-top: 8px; }
 .card-head {
   padding: 14px 18px; border-bottom: 1px solid var(--border-soft);
   font-size: 12px; font-weight: 500; color: var(--muted);
@@ -516,6 +519,12 @@ td { color: var(--muted-2); }
   color: inherit; opacity: .6; padding: 0 2px;
 }
 .chip-selected button:hover { opacity: 1; }
+
+/* 内容类型：字段选项 + 图片字段缩略图 */
+.type-field-opts { display: flex; flex-wrap: wrap; gap: 6px 12px; max-width: 560px; }
+.type-field-opts label { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.type-field-opts textarea { width: 100%; min-width: 240px; resize: vertical; }
+.type-thumb { width: 40px; height: 40px; object-fit: cover; border: 1px solid var(--border); border-radius: 5px; flex: none; }
 
 /* 文章编辑器：图片上传 / 导入 */
 .image-row { display: flex; gap: 6px; align-items: center; }
@@ -870,4 +879,10 @@ a.row-name:hover { color: var(--accent); text-decoration: underline; text-underl
 .codes-visits h3 { margin: 0 0 12px; font-size: 14px; font-weight: 600; color: var(--text); }
 .codes-visits #codes-ips { border-top: 1px solid var(--border-soft); padding-top: 18px; }
 .codes-visits #codes-ips h3 { font-size: 14px; color: var(--text); margin: 0 0 10px; }
+
+/* 通用数据集（kind=dataset）：只读表格里的头像 / 缩略图 / 计数徽标 */
+.dataset-avatar { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; vertical-align: middle; margin-right: 8px; }
+.dataset-thumb { width: 28px; height: 28px; border-radius: 4px; object-fit: cover; vertical-align: middle; margin-right: 8px; }
+.dataset-title { vertical-align: middle; }
+.dataset-badge { display: inline-block; padding: 1px 8px; margin-bottom: 6px; border-radius: 999px; background: var(--accent-soft); color: var(--muted); font-size: 12px; line-height: 18px; }
 

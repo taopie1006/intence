@@ -96,50 +96,6 @@
       "enabled": true
     },
     {
-      "slug": "content-tools",
-      "name": "工具",
-      "nameEn": "Tools",
-      "group": "内容",
-      "groupEn": "Content",
-      "kind": "json",
-      "api": "/api/admin/tools",
-      "source": "data/tools.json",
-      "enabled": true
-    },
-    {
-      "slug": "content-affiliate",
-      "name": "联盟",
-      "nameEn": "Affiliate",
-      "group": "内容",
-      "groupEn": "Content",
-      "kind": "tabs",
-      "source": "联盟只管联盟产品 + 联盟链接",
-      "enabled": true,
-      "tabs": [
-        { "slug": "products", "name": "联盟产品", "nameEn": "Affiliate products", "api": "/api/admin/products", "source": "data/products.json · PRODUCTS", "fields": [
-          { "key": "slug", "label": "slug", "labelEn": "Slug" },
-          { "key": "name", "label": "产品名", "labelEn": "Name" },
-          { "key": "platform", "label": "平台", "labelEn": "Platform" },
-          { "key": "price", "label": "价格", "labelEn": "Price" },
-          { "key": "officialUrl", "label": "官网链接", "labelEn": "Official URL" },
-          { "key": "image", "label": "图片", "labelEn": "Image" },
-          { "key": "short", "label": "简介", "labelEn": "Short" }
-        ] },
-        { "slug": "affiliate", "name": "联盟链接", "nameEn": "Affiliate links", "api": "/api/admin/links", "source": "data/store.json · links" }
-      ]
-    },
-    {
-      "slug": "content-deals",
-      "name": "优惠活动",
-      "nameEn": "Deals",
-      "group": "内容",
-      "groupEn": "Content",
-      "kind": "csv",
-      "api": "/api/admin/deals",
-      "source": "data/deals.json",
-      "enabled": true
-    },
-    {
       "slug": "content-types",
       "name": "内容类型",
       "nameEn": "Content types",

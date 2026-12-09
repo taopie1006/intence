@@ -601,6 +601,79 @@ function createPagePrefetch(fetchPage, isAlive = () => true) {
   return { reset, setTotal, schedule, get: (page) => cache.get(page), put: (page, data) => cache.set(page, data) };
 }
 
+/**
+ * 通用数据集面板（清单 kind = "dataset"）。
+ *
+ * 只读表格：列由服务端数据集声明（key / label / labelEn / render），
+ * render 是下面 DATASET_CELLS 里的渲染器名，认不出就按纯文本画。
+ * 站点相关的读法都在服务端，这里不认识任何表名或站点名。
+ */
+const DATASET_CELLS = {
+  text: (v) => esc(v == null ? '' : String(v)),
+  number: (v) => String(Number(v) || 0),
+  date: (v) => (v ? esc(String(v).slice(0, 10)) : '—'),
+  // 头像是直连站点 CDN 的图片；加载失败不影响其它列
+  member: (v, row) => {
+    const avatar = row.avatar
+      ? `<img class="dataset-avatar" src="${esc(row.avatar)}" alt="" loading="lazy" onerror="this.remove()" />` : '';
+    const name = `<span class="row-name" style="display:inline">${esc(row.name || '—')}</span>`;
+    const id = row.id ? `<br><span class="sub">#${esc(String(row.id).slice(0, 8))}</span>` : '';
+    const joined = row.created_at
+      ? `<br><span class="sub">${esc(t('datasetJoined'))} ${esc(String(row.created_at).slice(0, 10))}</span>` : '';
+    return `${avatar}${name}${id}${joined}`;
+  },
+  // 收藏：计数徽标 + 第一条「缩略图 + 标题」，没有预览数据就只显示 slug
+  favorites: (v, row) => {
+    const count = Number(row.saved) || 0;
+    const fav = (row.favorites || [])[0];
+    const badge = `<span class="dataset-badge">${count}</span>`;
+    if (!fav) return `${badge}<div class="sub">—</div>`;
+    const thumb = fav.image
+      ? `<img class="dataset-thumb" src="${esc(fav.image)}" alt="" loading="lazy" onerror="this.remove()" />` : '';
+    return `${badge}<div>${thumb}<span class="dataset-title">${esc(fav.name || fav.slug)}</span></div>`;
+  },
+};
+
+function renderDataset(box, item, data) {
+  const columns = Array.isArray(data?.columns) ? data.columns : [];
+  const all = Array.isArray(data?.items) ? data.items : [];
+  let q = '';
+  const label = (c) => (lang === 'en' ? (c.labelEn || c.label) : (c.label || c.labelEn)) || c.key;
+  const cell = (c, row) => (DATASET_CELLS[c.render] || DATASET_CELLS.text)(row[c.key], row);
+  function draw() {
+    const text = q.trim().toLowerCase();
+    const rows = text
+      ? all.filter((r) => String(r.id || '').toLowerCase().includes(text)
+        || String(r.name || '').toLowerCase().includes(text))
+      : all;
+    box.innerHTML = `
+      <div class="toolbar">
+        <input class="search" id="dataset-search" placeholder="${esc(t('datasetSearch'))}" value="${esc(q)}" />
+        <span class="count">${rows.length}</span>
+      </div>
+      <div class="hint">${esc(t('datasetHint'))}</div>
+      <div class="card"><table class="data-table"><thead><tr>
+        ${columns.map((c) => `<th>${esc(label(c))}</th>`).join('')}
+      </tr></thead><tbody>${rows.length
+        ? rows.map((r) => `<tr>${columns.map((c) => `<td>${cell(c, r)}</td>`).join('')}</tr>`).join('')
+        : `<tr><td colspan="${Math.max(1, columns.length)}" class="empty">${esc(t('datasetEmpty'))}</td></tr>`}</tbody></table></div>`;
+    const input = box.querySelector('#dataset-search');
+    input.addEventListener('input', () => {
+      q = input.value;
+      const pos = input.selectionStart;
+      draw();
+      const next = box.querySelector('#dataset-search');
+      next.focus();
+      next.setSelectionRange(pos, pos);
+    });
+  }
+  if (!columns.length) {
+    box.innerHTML = `<div class="empty">${esc(t('datasetEmpty'))}</div>`;
+    return;
+  }
+  draw();
+}
+
 async function loadEditor(item) {
   const box = document.getElementById('editor');
   if (session.user?.role === 'editor' && EDITOR_DENIED.has(item.slug)) {
@@ -608,6 +681,11 @@ async function loadEditor(item) {
     return;
   }
   try {
+    // 通用数据集：清单只声明 dataset id，列定义与 SQL 都在服务端，这里只负责画表
+    if (item.kind === 'dataset') {
+      const id = item.dataset || item.slug;
+      return renderDataset(box, item, await api('/api/admin/dataset/' + encodeURIComponent(id)));
+    }
     switch (item.slug) {
       case 'content-articles': {
         // 只取第一页；列表与项目信息并行取，编辑器要用的类目/作者不在这里等
@@ -815,12 +893,14 @@ function openMediaDetail(url, onChange) {
 }
 
 /** 弹窗选图：搜索 + 分页 + 缩略图，选中回填 URL */
-function openMediaPicker(onPick) {
+function openMediaPicker(onPick, { upload = false } = {}) {
   const overlay = document.createElement('div');
   overlay.className = 'modal-overlay';
   overlay.innerHTML = `<div class="modal media-modal">
     <div class="modal-head"><strong>${t('mediaPickTitle')}</strong><button class="btn-mini" data-mclose>✕</button></div>
-    <div class="toolbar"><input class="search" data-mq placeholder="${t('mediaSearch')}" /><span class="count" data-mcount></span></div>
+    <div class="toolbar"><input class="search" data-mq placeholder="${t('mediaSearch')}" /><span class="count" data-mcount></span>
+      ${upload ? `<button class="btn-mini" data-mupload>+ ${t('mediaUpload')}</button><input type="file" data-mfile accept="image/*" multiple style="display:none" />` : ''}
+    </div>
     <div class="media-modal-body" data-mbody><div class="empty">${t('loading')}</div></div>
     <div class="pager" data-mpager></div>
   </div>`;
@@ -853,6 +933,29 @@ function openMediaPicker(onPick) {
     clearTimeout(timer);
     timer = setTimeout(() => { q = input.value; page = 1; draw(); }, 200);
   });
+  if (upload) {
+    const upBtn = overlay.querySelector('[data-mupload]');
+    const upFile = overlay.querySelector('[data-mfile]');
+    upBtn.addEventListener('click', () => upFile.click());
+    upFile.addEventListener('change', async (e) => {
+      const files = [...(e.target.files || [])].filter((f) => f.type.startsWith('image/'));
+      e.target.value = '';
+      if (!files.length) return;
+      const prepared = [];
+      for (const f of files) {
+        try { prepared.push({ name: f.name, data: await artCompress(f) }); }
+        catch (err) { setSaveState(t('compressFail', { name: f.name, msg: err.message }), 'err'); return; }
+      }
+      try {
+        setSaveState(t('saving'), '');
+        const res = await api('/api/admin/media/upload', { method: 'POST', body: JSON.stringify({ images: prepared }) });
+        setSaveState(t('saved'), 'ok');
+        const url = res?.urls?.[0] || res?.url || '';
+        if (url) { onPick(url); close(); return; }
+        await draw();
+      } catch (err) { setSaveState(err.message, 'err'); }
+    });
+  }
   function close() { overlay.remove(); document.removeEventListener('keydown', onKey); }
   function onKey(e) { if (e.key === 'Escape') close(); }
   overlay.querySelector('[data-mclose]').addEventListener('click', close);
@@ -1755,11 +1858,19 @@ async function renderTabs(box, item) {
   await draw();
 }
 
-// ---------------- 内容类型（CPT）：类型定义 + 记录表 ----------------
+// ---------------- 内容类型（CPT）：内置类型（文章 / 页面）+ 用户自建类型 ----------------
+
+// 内置类型只做汇总展示：记录仍在文章 / 页面专用面板里编辑，这里不提供记录表。
+const BUILTIN_TYPES = [
+  { slug: '@articles', label: () => t('articles'), panel: 'content-articles' },
+  { slug: '@pages', label: () => t('pages'), panel: 'content-pages' },
+];
+const CONTENT_FIELD_TYPES = ['text', 'textarea', 'number', 'checkbox', 'date', 'url', 'list', 'select', 'image'];
 
 async function renderContentTypes(box) {
   let types = [];
-  let active = '';
+  let active = '';      // 自建类型 slug；'' 表示新建
+  let builtin = '';     // '@articles' / '@pages' / ''
   let isNew = false;
   let draft = null;
   let items = [];
@@ -1767,9 +1878,13 @@ async function renderContentTypes(box) {
   let typeDirty = false;
   let recordDirty = false;
 
-  const blankDraft = () => ({ slug: '', name: '', nameEn: '', fields: [{ key: 'title', label: '标题', labelEn: 'Title', type: 'text' }] });
-  const copyType = (x) => ({ slug: x.slug, name: x.name, nameEn: x.nameEn || '', fields: (x.fields || []).map((f) => ({ ...f })) });
+  // 新建就是空白：不替用户预填 title 或任何字段
+  const blankDraft = () => ({ slug: '', name: '', nameEn: '', fields: [] });
+  // 保存已有类型要保留 storage / sections / dates 等绑定，不能只拷四个字段
+  const copyType = (x) => ({ ...x, fields: (x.fields || []).map((f) => ({ ...f })) });
   const savedType = () => types.find((x) => x.slug === active);
+  const fieldLabel = (f) => lang === 'en' ? (f.labelEn || f.label) : f.label;
+  const optionsText = (f) => (f.options || []).map((o) => (typeof o === 'string' ? o : String(o.value ?? ''))).join('\n');
   function markDirty(which) {
     if (which === 'type') typeDirty = true; else recordDirty = true;
     dirty = true; setSaveState(t('unsaved'), 'warn');
@@ -1779,8 +1894,9 @@ async function renderContentTypes(box) {
   async function loadTypes(keep = '') {
     const data = await api('/api/admin/types');
     types = data.types || [];
+    builtin = '';
     active = keep && types.some((x) => x.slug === keep) ? keep : (types[0]?.slug || '');
-    isNew = !active;
+    isNew = false;
     draft = active ? copyType(savedType()) : blankDraft();
     await loadRecords();
   }
@@ -1791,80 +1907,147 @@ async function renderContentTypes(box) {
     recordFile = data.file || '';
   }
 
+  function fieldOptionsHtml(f) {
+    const check = (key, label, on) => `<label><input type="checkbox" data-fo="${key}" ${on ? 'checked' : ''} /> ${t(label)}</label>`;
+    const text = (key, label, val, ph = '') => `<label>${t(label)}<input data-fo="${key}" class="wide" value="${esc(val ?? '')}" placeholder="${esc(ph)}" /></label>`;
+    return `<div class="type-field-opts">
+      ${check('required', 'fieldRequired', f.required === true)}
+      ${text('placeholder', 'fieldPlaceholder', f.placeholder)}
+      ${text('defaultValue', 'fieldDefaultValue', f.defaultValue)}
+      ${f.type === 'textarea' ? text('rows', 'fieldRows', f.rows, '2') : ''}
+      ${f.type === 'number' ? check('integer', 'fieldInteger', f.integer === true) : ''}
+      ${f.type === 'date' ? check('withTime', 'fieldWithTime', f.withTime === true) : ''}
+      ${f.type === 'select' ? check('multiple', 'fieldMultiple', f.multiple === true) : ''}
+      ${f.type === 'select' ? `<label>${t('fieldOptions')}<textarea data-fo="options" rows="2" placeholder="${esc(t('typeOptionsHint'))}">${esc(optionsText(f))}</textarea></label>` : ''}
+    </div>`;
+  }
+
   function cellInput(f, val, idx) {
     const v = val ?? '';
     if (f.type === 'checkbox') return `<input type="checkbox" data-r="${idx}" data-f="${esc(f.key)}" ${v ? 'checked' : ''} />`;
-    if (f.type === 'textarea') return `<textarea data-r="${idx}" data-f="${esc(f.key)}" rows="2">${esc(v)}</textarea>`;
-    const inputType = f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : f.type === 'url' ? 'url' : 'text';
-    return `<input type="${inputType}" data-r="${idx}" data-f="${esc(f.key)}" value="${esc(v)}" class="wide" />`;
+    if (f.type === 'textarea') return `<textarea data-r="${idx}" data-f="${esc(f.key)}" rows="${Number(f.rows) > 0 ? Number(f.rows) : 2}" ${f.placeholder ? `placeholder="${esc(f.placeholder)}"` : ''}>${esc(v)}</textarea>`;
+    if (f.type === 'select') {
+      const opts = (f.options || []).map((o) => (typeof o === 'string' ? { value: o, label: o } : o));
+      const cur = f.multiple ? (Array.isArray(v) ? v.map(String) : []) : [String(v)];
+      return `<select data-r="${idx}" data-f="${esc(f.key)}" ${f.multiple ? 'multiple size="3" data-multi="1"' : ''}>${opts.map((o) => `<option value="${esc(String(o.value))}" ${cur.includes(String(o.value)) ? 'selected' : ''}>${esc(o.label || String(o.value))}</option>`).join('')}</select>`;
+    }
+    if (f.type === 'image') {
+      // image 是独立字段类型；值必须是媒体库路径字符串，不能存成对象
+      const path = String(v);
+      return `<div class="image-row"><input data-r="${idx}" data-f="${esc(f.key)}" data-image-input value="${esc(path)}" placeholder="${esc(t('typeImageHint'))}" />
+        <button type="button" class="btn-mini" data-image-pick="${idx}" data-f="${esc(f.key)}">${t('typeSelectImage')}</button>
+        ${path ? `<img class="type-thumb" src="${esc(path)}" alt="" />` : ''}</div>`;
+    }
+    let inputType = 'text';
+    if (f.type === 'number') inputType = 'number';
+    else if (f.type === 'date') inputType = f.withTime ? 'datetime-local' : 'date';
+    else if (f.type === 'url') inputType = 'url';
+    const shown = inputType === 'datetime-local' ? String(v).replace(' ', 'T').slice(0, 16) : String(v);
+    return `<input type="${inputType}" ${f.type === 'number' && f.integer ? 'step="1"' : ''} data-r="${idx}" data-f="${esc(f.key)}" value="${esc(shown)}" ${f.placeholder ? `placeholder="${esc(f.placeholder)}"` : ''} class="wide" />`;
+  }
+
+  function settingsCard() {
+    return `<div class="card" style="padding:16px;margin-bottom:16px">
+      <div class="toolbar"><strong>${isNew ? t('typeNew') : t('typeSettings')}</strong>
+        <span class="sub">${isNew ? t('typeNewHint') : t('typeSlug') + ': ' + esc(active)}</span></div>
+      <div class="field-grid">
+        <div class="field"><div class="field-label">${t('typeName')}</div>
+          <input id="type-name" value="${esc(draft.name)}" /></div>
+        <div class="field"><div class="field-label">${t('typeFieldEn')}</div>
+          <input id="type-name-en" value="${esc(draft.nameEn)}" /></div>
+        <div class="field"><div class="field-label">${t('typeSlug')}</div>
+          <input id="type-slug" value="${esc(draft.slug)}" ${isNew ? '' : 'readonly'} title="${esc(t('typeSlugHint'))}" /></div>
+      </div>
+      <div class="toolbar" style="margin-top:14px"><strong>${t('typeFields')}</strong>
+        <button class="btn-mini" id="type-field-add">+ ${t('typeAddField')}</button></div>
+      <table class="data-table editable"><thead><tr><th>${t('typeFieldKey')}</th><th>${t('typeFieldLabel')}</th><th>${t('typeFieldEn')}</th><th>${t('typeFieldType')}</th><th>${t('typeFieldOptions')}</th><th>${t('actions')}</th></tr></thead><tbody>
+        ${draft.fields.map((f, i) => `<tr data-fi="${i}">
+          <td><input data-fk="key" value="${esc(f.key)}" /></td>
+          <td><input data-fk="label" value="${esc(f.label)}" /></td>
+          <td><input data-fk="labelEn" value="${esc(f.labelEn)}" /></td>
+          <td><select data-fk="type">${CONTENT_FIELD_TYPES.map((k) => `<option value="${k}" ${f.type === k ? 'selected' : ''}>${t('field' + k[0].toUpperCase() + k.slice(1))}</option>`).join('')}</select></td>
+          <td>${fieldOptionsHtml(f)}</td>
+          <td><button class="btn-mini danger" data-field-del="${i}">${t('delete')}</button></td>
+        </tr>`).join('')}
+      </tbody></table>
+      <div class="toolbar" style="margin-top:14px">
+        <button class="btn primary" id="type-save" ${typeDirty ? '' : 'disabled'}>${t('save')}</button>
+        ${isNew ? '' : `<button class="btn-mini danger" id="type-delete">${t('typeDelete')}</button>`}
+      </div>
+    </div>`;
+  }
+
+  function recordsCard() {
+    const fields = savedType()?.fields || [];
+    const keyField = savedType()?.keyField || 'slug';
+    const hasKey = fields.some((f) => f.key === keyField);
+    return `${hasKey ? '' : `<div class="hint">${esc(t('typeKeyFieldHint'))}</div>`}
+    <div class="toolbar"><strong>${t('typeRecords')}</strong>
+      <button class="btn-mini" id="type-row-add">+ ${t('typeAddRow')}</button>
+      <button class="btn primary" id="type-records-save" ${recordDirty ? '' : 'disabled'}>${t('typeSaveRecords')}</button>
+      <span class="count">${items.length}</span>
+      <span class="sub">${t('typeRecordsHint')} · ${t('typeDataFile')}: <code>${esc(recordFile)}</code></span>
+    </div>
+    ${items.length ? `<div class="card"><table class="data-table editable"><thead><tr>
+      ${fields.map((f) => `<th>${esc(fieldLabel(f))}${f.required ? ' *' : ''}</th>`).join('')}
+      <th>${t('actions')}</th></tr></thead><tbody>
+      ${items.map((r, idx) => `<tr data-ri="${idx}">
+        ${fields.map((f) => `<td>${cellInput(f, r[f.key], idx)}</td>`).join('')}
+        <td class="nowrap"><button class="btn-mini danger" data-row-del="${idx}">${t('delete')}</button></td>
+      </tr>`).join('')}
+    </tbody></table></div>` : `<div class="empty small">${t('typeNoRecords')}</div>`}`;
   }
 
   function draw() {
-    const fieldTypes = ['text', 'textarea', 'number', 'checkbox', 'date', 'url'];
-    const fields = savedType()?.fields || [];
-    box.innerHTML = `
-      <div class="toolbar">
-        <span class="sub">${t('typeList')}</span>
-        ${types.map((x) => `<button class="chip ${!isNew && x.slug === active ? 'active' : ''}" data-type-pick="${esc(x.slug)}">${esc(lang === 'en' ? (x.nameEn || x.name) : x.name)}</button>`).join('')}
-        <button class="chip ${isNew ? 'active' : ''}" id="type-new">+ ${t('typeNew')}</button>
-      </div>
-      <div class="card" style="padding:16px;margin-bottom:16px">
-        <div class="toolbar"><strong>${isNew ? t('typeNew') : t('typeSettings')}</strong>
-          <span class="sub">${isNew ? t('typeNewHint') : t('typeSlug') + ': ' + esc(active)}</span></div>
-        <div class="field-grid">
-          <div class="field"><div class="field-label">${t('typeName')}</div>
-            <input id="type-name" value="${esc(draft.name)}" /></div>
-          <div class="field"><div class="field-label">${t('typeFieldEn')}</div>
-            <input id="type-name-en" value="${esc(draft.nameEn)}" /></div>
-          <div class="field"><div class="field-label">${t('typeSlug')}</div>
-            <input id="type-slug" value="${esc(draft.slug)}" ${isNew ? '' : 'readonly'} title="${t('typeSlugHint')}" /></div>
-        </div>
-        <div class="toolbar" style="margin-top:14px"><strong>${t('typeFields')}</strong>
-          <button class="btn-mini" id="type-field-add">+ ${t('typeAddField')}</button></div>
-        <table class="data-table editable"><thead><tr><th>${t('typeFieldKey')}</th><th>${t('typeFieldLabel')}</th><th>${t('typeFieldEn')}</th><th>${t('typeFieldType')}</th><th>${t('actions')}</th></tr></thead><tbody>
-          ${draft.fields.map((f, i) => `<tr data-fi="${i}">
-            <td><input data-fk="key" value="${esc(f.key)}" /></td>
-            <td><input data-fk="label" value="${esc(f.label)}" /></td>
-            <td><input data-fk="labelEn" value="${esc(f.labelEn)}" /></td>
-            <td><select data-fk="type">${fieldTypes.map((k) => `<option value="${k}" ${f.type === k ? 'selected' : ''}>${t('field' + k[0].toUpperCase() + k.slice(1))}</option>`).join('')}</select></td>
-            <td><button class="btn-mini danger" data-field-del="${i}">${t('delete')}</button></td>
-          </tr>`).join('')}
-        </tbody></table>
-        <div class="toolbar" style="margin-top:14px">
-          <button class="btn primary" id="type-save" ${typeDirty ? '' : 'disabled'}>${t('save')}</button>
-          ${isNew ? '' : `<button class="btn-mini danger" id="type-delete">${t('typeDelete')}</button>`}
-        </div>
-      </div>
-      ${isNew || !active ? `<div class="hint">${t('typeSelectHint')}</div>` : `
-      <div class="toolbar"><strong>${t('typeRecords')}</strong>
-        <button class="btn-mini" id="type-row-add">+ ${t('typeAddRow')}</button>
-        <button class="btn primary" id="type-records-save" ${recordDirty ? '' : 'disabled'}>${t('typeSaveRecords')}</button>
-        <span class="count">${items.length}</span>
-        <span class="sub">${t('typeRecordsHint')} · ${t('typeDataFile')}: <code>${esc(recordFile)}</code></span>
-      </div>
-      ${items.length ? `<div class="card"><table class="data-table editable"><thead><tr>
-        ${fields.map((f) => `<th>${esc(lang === 'en' ? (f.labelEn || f.label) : f.label)}</th>`).join('')}
-        <th>${t('actions')}</th></tr></thead><tbody>
-        ${items.map((r, idx) => `<tr data-ri="${idx}">
-          ${fields.map((f) => `<td>${cellInput(f, r[f.key], idx)}</td>`).join('')}
-          <td class="nowrap"><button class="btn-mini danger" data-row-del="${idx}">${t('delete')}</button></td>
-        </tr>`).join('')}
-      </tbody></table></div>` : `<div class="empty small">${t('typeNoRecords')}</div>`}`}`;
+    const builtinItem = BUILTIN_TYPES.find((x) => x.slug === builtin);
+    let body;
+    if (builtinItem) {
+      body = `<div class="card" style="padding:16px">
+        <div class="toolbar"><strong>${esc(builtinItem.label())}</strong><span class="badge">${t('typeBuiltin')}</span></div>
+        <div class="hint">${esc(t('typeBuiltinHint'))}</div>
+        <button class="btn-mini" id="type-open-panel">${t('typeOpenPanel', { name: builtinItem.label() })} →</button>
+      </div>`;
+    } else if (!isNew && !active) {
+      // 一个自建类型都没有：空态 + 新建按钮，绝不自动进入新建表单
+      body = `<div class="card empty" style="padding:24px">${t('typeNoTypes')}
+        <div style="margin-top:12px"><button class="btn primary" id="type-empty-new">+ ${t('typeNew')}</button></div></div>`;
+    } else {
+      body = settingsCard() + (isNew ? `<div class="hint">${t('typeSelectHint')}</div>` : recordsCard());
+    }
+    box.innerHTML = `<div class="toolbar">
+      <span class="sub">${t('typeList')}</span>
+      ${BUILTIN_TYPES.map((b) => `<button class="chip ${builtin === b.slug ? 'active' : ''}" data-builtin="${b.slug}">${esc(b.label())} · ${t('typeBuiltin')}</button>`).join('')}
+      ${types.map((x) => `<button class="chip ${!isNew && !builtin && x.slug === active ? 'active' : ''}" data-type-pick="${esc(x.slug)}">${esc(lang === 'en' ? (x.nameEn || x.name) : x.name)}</button>`).join('')}
+      <button class="chip ${isNew ? 'active' : ''}" id="type-new">+ ${t('typeNew')}</button>
+    </div>${body}`;
     bind();
   }
 
+  function startNew() {
+    if (dirty && !confirm(t('discardLeave'))) return;
+    clearDirty(); builtin = ''; isNew = true; active = ''; draft = blankDraft(); items = []; recordFile = '';
+    setSaveState(''); draw();
+  }
+
   function bind() {
+    box.querySelectorAll('[data-builtin]').forEach((b) => b.addEventListener('click', () => {
+      if (dirty && !confirm(t('discardLeave'))) return;
+      clearDirty(); builtin = b.dataset.builtin; active = ''; isNew = false; draft = null; items = []; recordFile = '';
+      setSaveState(''); draw();
+    }));
+    const openBuiltin = document.getElementById('type-open-panel');
+    if (openBuiltin) openBuiltin.addEventListener('click', () => navigate(BUILTIN_TYPES.find((x) => x.slug === builtin).panel));
     box.querySelectorAll('[data-type-pick]').forEach((b) => b.addEventListener('click', () => {
       const slug = b.dataset.typePick;
-      if (!isNew && slug === active) return;
+      if (!isNew && !builtin && slug === active) return;
       if (dirty && !confirm(t('discardLeave'))) return;
-      clearDirty(); active = slug; isNew = false; draft = copyType(savedType());
+      clearDirty(); builtin = ''; active = slug; isNew = false; draft = copyType(savedType());
       loadRecords().then(() => { setSaveState(''); draw(); }).catch((e) => setSaveState(e.message, 'err'));
     }));
-    document.getElementById('type-new').addEventListener('click', () => {
-      if (dirty && !confirm(t('discardLeave'))) return;
-      clearDirty(); isNew = true; active = ''; draft = blankDraft(); items = []; recordFile = '';
-      setSaveState(''); draw();
+    // 工具栏与空态卡片各有一个新建按钮，两个都要绑（用 || 会漏掉空态那个）
+    ['type-new', 'type-empty-new'].forEach((id) => {
+      const b = document.getElementById(id);
+      if (b) b.addEventListener('click', startNew);
     });
     const bindText = (id, key) => {
       const input = document.getElementById(id);
@@ -1881,36 +2064,77 @@ async function renderContentTypes(box) {
       const btn = document.getElementById('type-save'); if (btn) btn.disabled = false;
     }));
     box.querySelectorAll('tr[data-fi] select[data-fk]').forEach((sel) => sel.addEventListener('change', () => {
-      draft.fields[Number(sel.closest('tr').dataset.fi)][sel.dataset.fk] = sel.value;
+      const f = draft.fields[Number(sel.closest('tr').dataset.fi)];
+      f.type = sel.value;
       markDirty('type');
       const btn = document.getElementById('type-save'); if (btn) btn.disabled = false;
+      draw(); // 选项区随字段类型变化重画
     }));
-    document.getElementById('type-field-add').addEventListener('click', () => {
+    box.querySelectorAll('tr[data-fi] [data-fo]').forEach((el) => {
+      const ev = el.type === 'checkbox' || el.tagName === 'TEXTAREA' ? 'change' : 'input';
+      el.addEventListener(ev, () => {
+        const f = draft.fields[Number(el.closest('tr').dataset.fi)];
+        const key = el.dataset.fo;
+        if (el.type === 'checkbox') f[key] = el.checked;
+        else if (key === 'options') f.options = el.value.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+        else f[key] = el.value;
+        markDirty('type');
+        const btn = document.getElementById('type-save'); if (btn) btn.disabled = false;
+      });
+    });
+    const fieldAdd = document.getElementById('type-field-add');
+    if (fieldAdd) fieldAdd.addEventListener('click', () => {
       draft.fields.push({ key: '', label: '', labelEn: '', type: 'text' }); markDirty('type'); draw();
     });
     box.querySelectorAll('[data-field-del]').forEach((b) => b.addEventListener('click', () => {
       draft.fields.splice(Number(b.dataset.fieldDel), 1); markDirty('type'); draw();
     }));
-    document.getElementById('type-save').addEventListener('click', saveType);
+    const saveBtn = document.getElementById('type-save');
+    if (saveBtn) saveBtn.addEventListener('click', saveType);
     const delType = document.getElementById('type-delete');
     if (delType) delType.addEventListener('click', deleteType);
     const rowAdd = document.getElementById('type-row-add');
     if (rowAdd) rowAdd.addEventListener('click', () => {
       const row = {};
-      for (const f of (savedType()?.fields || [])) row[f.key] = f.type === 'checkbox' ? false : '';
+      for (const f of (savedType()?.fields || [])) {
+        const def = f.defaultValue;
+        if (f.type === 'checkbox') row[f.key] = def === true || String(def).toLowerCase() === 'true';
+        else if (f.type === 'select' && f.multiple) row[f.key] = Array.isArray(def) ? def.slice() : String(def || '').split(',').map((x) => x.trim()).filter(Boolean);
+        else row[f.key] = def ?? '';
+      }
       items.push(row); markDirty('records'); draw();
     });
     const recSave = document.getElementById('type-records-save');
     if (recSave) recSave.addEventListener('click', saveRecords);
-    box.querySelectorAll('[data-ri] input, [data-ri] textarea').forEach((inp) => {
-      const ev = inp.type === 'checkbox' ? 'change' : 'input';
+    box.querySelectorAll('[data-ri] input, [data-ri] textarea, [data-ri] select').forEach((inp) => {
+      const ev = inp.dataset.multi === '1' || inp.type === 'checkbox' ? 'change' : 'input';
       inp.addEventListener(ev, () => {
         const idx = Number(inp.closest('tr').dataset.ri);
-        items[idx][inp.dataset.f] = inp.type === 'checkbox' ? inp.checked : inp.value;
+        if (inp.dataset.multi === '1') items[idx][inp.dataset.f] = [...inp.selectedOptions].map((o) => o.value);
+        else if (inp.type === 'checkbox') items[idx][inp.dataset.f] = inp.checked;
+        else items[idx][inp.dataset.f] = inp.value;
         markDirty('records');
         const btn = document.getElementById('type-records-save'); if (btn) btn.disabled = false;
+        if (inp.dataset.imageInput !== undefined) {
+          const td = inp.closest('td');
+          td.querySelector('.type-thumb')?.remove();
+          if (inp.value) {
+            const img = document.createElement('img');
+            img.className = 'type-thumb'; img.src = inp.value; img.alt = '';
+            img.addEventListener('error', () => img.remove());
+            inp.insertAdjacentElement('afterend', img); // 缩略图放在输入框后，选图按钮前
+          }
+        }
       });
     });
+    box.querySelectorAll('[data-image-pick]').forEach((b) => b.addEventListener('click', () => {
+      const idx = Number(b.dataset.imagePick);
+      openMediaPicker((url) => {
+        items[idx][b.dataset.f] = url;
+        markDirty('records'); draw();
+      }, { upload: true });
+    }));
+    box.querySelectorAll('.type-thumb').forEach((img) => img.addEventListener('error', () => img.remove()));
     box.querySelectorAll('[data-row-del]').forEach((b) => b.addEventListener('click', () => {
       items.splice(Number(b.dataset.rowDel), 1); markDirty('records'); draw();
     }));
@@ -1918,6 +2142,7 @@ async function renderContentTypes(box) {
 
   async function saveType() {
     if (recordDirty && !confirm(t('discardLeave'))) return;
+    if (!draft.fields.length) { setSaveState(t('typeNeedField'), 'err'); return; }
     setSaveState(t('saving'), '');
     try {
       const payload = { type: draft };
@@ -1939,6 +2164,9 @@ async function renderContentTypes(box) {
     } catch (e) { setSaveState(e.message, 'err'); }
   }
   async function saveRecords() {
+    const missing = (savedType()?.fields || []).filter((f) => f.required && f.type !== 'checkbox'
+      && items.some((row) => { const v = row[f.key]; return v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length); }));
+    if (missing.length) { setSaveState(t('typeRequiredMissing', { names: missing.map(fieldLabel).join('、') }), 'err'); return; }
     setSaveState(t('saving'), '');
     try {
       await api('/api/admin/type-data', { method: 'PUT', body: JSON.stringify({ type: active, items }) });
@@ -4552,12 +4780,12 @@ function renderCodes(box, item, data) {
     box.innerHTML = `
       <div class="toolbar">${defs.map((x) => `<button class="chip ${x.key === tab ? 'active' : ''}" data-code-tab="${esc(x.key)}">${esc(labelFor(x))}</button>`).join('')}</div>
       ${isVisits
-        ? `<div class="card codes-visits"><h3>${esc(t('visits'))}</h3>
+        ? `<div class="card codes-visits codes-card"><h3>${esc(t('visits'))}</h3>
             <div class="toolbar" style="margin:0 0 8px"><button class="btn" id="visits-clear">${esc(t('visitClear'))}</button></div>
             <div class="field-hint">${esc(t('visitClearHint'))}</div>
             <div id="codes-ips" style="margin-top:18px"></div>
           </div>`
-        : `<div class="card"><div class="art-field">
+        : `<div class="card codes-card"><div class="art-field">
             <label>${esc(labelFor(def))}</label>
             <textarea data-code="${esc(tab)}" rows="16" spellcheck="false">${esc(values[tab] || '')}</textarea>
             <div class="field-hint">${esc(hintFor(tab))}</div>

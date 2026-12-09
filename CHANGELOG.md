@@ -2,6 +2,22 @@
 
 版本号以 `package.json` 为准，发布时同步打 tag（`v0.2.0`）。0.x 阶段按「一批功能 = 一个次版本」走，修 bug 走修订号。
 
+## v0.6.5 — 2026-12-09（通用数据集面板 + 访客统计应用层清洗）
+
+- **通用数据集面板（清单 `kind: "dataset"`）**：以前清单只能声明菜单、名字、api、kind，声明不了「怎么画」，站点特有的只读表格（如 HouseScenery 的前台会员）只能靠主机 `shared/` 补丁实现，升级一次断一次。现在清单项加 `kind: "dataset"` + `dataset`（数据集 id），后台自动用通用只读表格渲染：
+  - 数据集在服务端 `lib/datasets.mjs` 声明（`id` / `columns` / `list()`），SQL 只写在代码里，清单里只有 id，不出现表名与站点名。
+  - 列定义 `{ key, label, labelEn, render? }`，`render` 指向前端 `DATASET_CELLS` 的渲染器（`text` / `number` / `date` / `member` / `favorites`），认不出按纯文本画；界面按 id / name 子串搜索。
+  - `GET /api/admin/dataset/<id>` 沿用现有 admin 鉴权与 `json()` 输出，返回 `{ dataset, columns, items, total }`；项目不支持（文件源）或未声明该 id 时返回 `{ items: [], total: 0 }` 而不是 400，切项目不会出现错误页。
+  - `public/app.js` 的 `renderDataset` 在 `switch (item.slug)` 之前接管，原有 slug 分支一行未动。
+- **HouseScenery 前台会员数据化**：`members` 数据集搬用原补丁的查询（`users` + `favorites` 计数 + 未过期 `sessions`），收藏预览读站点 `/index-data.json`（域名从项目配置 `siteUrl` / `brand.siteUrl` 注入，进程内缓存 1 小时，拉不到就只显示计数）；只读，不写 `users` / `sessions` / `favorites`。
+- **补丁兜底**：`scripts/housescenery/` 收录 `apply-members-patch.py`、`apply-members-preview-patch.py` 并加进 `install.sh` 的 FILES，`shared/` 被 install.sh 覆盖后旧版本仍能重打；0.6.5 上线后这两个补丁与两行调用一起删除。
+- 通用版默认不带数据集面板，站点在自己的清单里用 `enabled` 开启；`public/manifest.json` 与示例模板均未加，不影响 qingsongb2c。
+- **概览访客统计新增应用层过滤**：维护 / 接口 / WordPress 遗留路径（`/__hscleanup/run`、`/wp-json/*`、`/wp-admin/*`、`/go/*`、`/feed` 等）不再计为页面浏览量；本站域名、登录回调域名、IP / localhost 来源不再进「来源站点」榜，原「其他网站」计数等量回归「直接访问」。
+- 规则收敛到通用 `lib/visit-filter.mjs`，不写死任何站点名：站点域名从项目配置 `siteUrl` / `brand.siteUrl` 注入，额外垃圾来源从 `blockedReferrers` 注入。JSON 数据源写入时拦截、读取时按明细重算；D1 数据源的 `listVisits` 移入通用 `lib/d1store.mjs`，读取时按同一套规则重算（D1 令牌只读，旧数据不删表，只清洗展示）。两实例同一份代码，均已同步并重启，线上脏数据即时从概览消失。
+- **代码统计面板补内边距**：`public/app.js` 的两个卡片补 `codes-card` 类、`public/style.css` 给该类加 `padding: 16px 18px` 且说明文字与输入框留 8px；此前 `.art-field` 直接放进无 padding 的 `.card`，导致 label / 输入框 / 说明贴边。两实例已同步（精确 patch，未整文件覆盖以保留 HS 定制与未发布改动）。
+- **内容类型面板的跳转按钮带类型名**：内置类型的「前往专用面板」改为「前往文章 / 前往页面」（英文 `Open Articles / Open Pages`），按 `BUILTIN_TYPES.label()` 自动拼接，以后新增内置类型同样生效。文案走 `t('typeOpenPanel', { name })` 占位符。
+- 上面这些未发布改动（清洗规则、代码统计内边距、跳转按钮）随本版一起发布。
+
 ## v0.6.4 — 2026-12-09（内容类型引擎 + 列表服务端分页 + 一键升级修复）
 
 - **文章 / 产品列表改服务端分页**：打开面板只请求第一页，随后浏览器在空闲时按页序顺序预取并缓存，翻页命中缓存直接显示；搜索、改每页条数、保存 / 删除 / 导入后清缓存重取，离开面板自动停止预取。本地实测产品首屏载荷从 **4.27MB 降到约 50KB**，慢不再来自全量传输和浏览器解析。

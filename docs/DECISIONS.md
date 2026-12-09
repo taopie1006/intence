@@ -146,6 +146,17 @@ public/**_uploads/     图片
 
 安全红线：**任何 secret 都不进 `data/*.json`**。这个目录会 commit 到仓库、也会被前端读到。只放公开型 endpoint；需要 key 就前面挂一个 Cloudflare Worker，key 进 Worker 环境变量。
 
+### 6.2 存储边界：JSON 是真源，SQLite / D1 只作可选适配器（2026-12-09 定）
+
+**事实核对**：qingsong 是 JSON（`data/store.json`、`authors.json`、`revisions/`），没有 `.db` / SQLite 依赖；HouseScenery 是 Cloudflare D1（SQLite 内核、托管、HTTP API），不是服务器上的本地 `.db` 文件。
+
+**口径**：
+
+- 内容真源仍是 `data/*.json` 与 Markdown：静态站构建时直接读，不引入运行时数据库。与第 0 节「不做运行时 CMS」一致。
+- Cloudflare D1 已用于运行时数据（评论 / 留言 / 404 / 点击 / 联盟链接），见 `lib/d1store.mjs`；它不等于本地 SQLite。
+- 本地 SQLite（`node:sqlite` / better-sqlite3）**可以**作为内容类型引擎的第 4 种存储适配器（现有 `json` / `dir` / `links`），但**不是默认、不替换 JSON**。
+- 某站若选择 SQLite 存内容，必须同时定前台消费方式：构建前导出 JSON，或构建环境直连数据库；否则后台写完、前台构建读不到。EmDash 用 SQLite 是因为它本身是动态 CMS，Intence 不做运行时 CMS（见第 0 节）。
+
 ---
 
 ## 7. 自相矛盾勘误
