@@ -314,6 +314,16 @@ data/
   - 判定在服务端 `session.projectSwitcher`，由 `registry.projects.length > 1 || registryWritable()` 自动得出；
     注册表顶层写 `projectSwitcher: true/false` 可显式覆盖。同一份代码两路，不开分支、不加环境变量。
     线上两个实例实测：`shared/` 对 `intence` 不可写、各只有一个项目 → 自动收起下拉，左上角为「图标 + 站点名」。
+- [x] 通用能力：后台自己的外观（登录页两种模式，2026-12-09，随 v0.6.10）
+  - `<dataDir>/admin-ui.json`（`lib/admin-ui.mjs`）按项目一套；面板 `appearance-login`（外观组，editor 前后端都禁）。
+  - 登录页 `center`（居中卡片，默认）/ `split`（左登录框、右一张图，窄屏退回单列）；可配 logo 与右侧图，图片地址只收 http(s)/`/`/`data:image`。
+  - 后台图标不再等 `/api/project`、不再抓前台 favicon：`index.html` 内联 SVG + 标签页 data URI，配了 logo 才由服务端注入 `<img src>`。`SITE_LOGO` 不再作用于后台。
+  - 清单项支持 `hint` / `hintEn`（面板说明），没写回落到通用 `selectHint`。
+- [x] 通用能力：列表按页取数（2026-12-09，随 v0.6.11）
+  - 列表接口统一 `offset / limit / q`，服务端先过滤再分页；不带 `limit` 仍回全量形状。
+  - 前端一个骨架 `remoteListPager`（内部 `createPagePrefetch`）：评论、留言、点赞、点击、404、跳转、数据集全部只取当前页；行操作改按 slug / path / id 定位。
+  - D1 两个重列表落到 SQL：`pageLinkHits`（COUNT + LIMIT/OFFSET + SUM，原 324KB）、`pageNotFounds`（COUNT(DISTINCT path)，原 335KB）。
+  - 例外：联盟链接面板是整表批量编辑器，保留全量；要按页编辑需把保存换成单条 PUT。
 - [ ] 第 6 步：抽通用模板（下一步）
   - `examples/minimal-astro/` 已具备模板本体（15 个通用面板、无专用菜单），第 5 步已以此为基准核对；独立仓库 `intence-template`、`intence init` 脚手架、`CONTRACT.md` / `AGENTS.md`、v1.0.0 发版仍未做。
   - 动手前先定 `docs/SITE-SPECIFIC.md` 第 4 节的 `deals-banner` 归属，再按第 5 节清单剥离。
