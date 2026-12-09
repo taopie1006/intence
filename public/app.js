@@ -655,8 +655,8 @@ function showItem(item, want) {
       <span class="kind">${kindLabel(item.kind)}</span>
       <span class="save-state" id="save-state"></span>
     </div>
+    <div class="hint" id="panel-hint">${esc(t('selectHint'))}<span class="source">${t('target')}: <code id="panel-target">${esc(target.api || target.source || '—')}</code></span></div>
     ${children.length ? '<div class="toolbar panel-tabs" id="panel-tabs"></div>' : ''}
-    <div class="hint">${esc(t('selectHint'))}<span class="source">${t('target')}: <code id="panel-target">${esc(target.api || target.source || '—')}</code></span></div>
     <div id="editor"><div class="empty">${t('loading')}</div></div>`;
   if (children.length) renderPanelTabs(item, children, wantSlug);
   loadEditor(target);
@@ -668,8 +668,14 @@ function renderPanelTabs(item, children, wantSlug) {
   if (!bar) return;
   const tabs = [item, ...children];
   const label = (x) => (lang === 'en' ? (x.nameEn || x.name) : x.name) || x.slug;
+  // 面板自身的 tab 可以另起一个名字（如「用户」在页内叫「后台用户」，跟前台会员区分），
+  // 名字写在清单里，代码不认站点。
+  const tabLabel = (x, self) => {
+    const custom = lang === 'en' ? (x.tabNameEn || x.tabName) : (x.tabName || x.tabNameEn);
+    return (self && custom) ? custom : label(x);
+  };
   bar.innerHTML = tabs.map((x) =>
-    `<button class="chip${x.slug === wantSlug ? ' active' : ''}" data-panel-tab="${esc(x.slug)}">${esc(label(x))}</button>`).join('');
+    `<button class="chip${x.slug === wantSlug ? ' active' : ''}" data-panel-tab="${esc(x.slug)}">${esc(tabLabel(x, x === item))}</button>`).join('');
   bar.querySelectorAll('[data-panel-tab]').forEach((b) => b.addEventListener('click', async () => {
     if (b.classList.contains('active')) return;
     if (dirty && !confirm(t('discardLeave'))) return;
