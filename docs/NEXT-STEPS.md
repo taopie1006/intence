@@ -270,7 +270,8 @@ data/
 1. 建 `intence-template` 仓库：Astro 静态站 + Intence 后台 + JSON 数据 + schema + 一键部署脚本；**内容数据固定放 `src/data/`，仓库根不设数据目录**
 2. 提供 `intence init` 脚手架
 3. 写 `CONTRACT.md` / `AGENTS.md`：给 AI 看的简明数据契约
-4. 发布 v1.0.0
+4. 当前仓库先发布 v0.7.0（2026-12-10 已发，契约草案）；后台评审改动走 v0.7.x；
+   **不发 v1.0.0**，从 v0.9 起做正式独立版并公开
 
 **验收**：别人 clone 模板 → 打开后台 → 改内容 → 点击发布 → 自动构建上线，全程不碰源码。
 
@@ -304,7 +305,7 @@ data/
   - 产出 `docs/SITE-SPECIFIC.md`：四类专有内容（deals / tools / products / affiliate-links）分别列出类型定义、数据文件、后台 `lib/*.mjs`、`app.js` 渲染函数、server 路由、i18n 文案、前台页面，并附第 6 步剥离操作清单。
   - 站点清单 `.local/housescenery/manifest.json` 给 `content-deals`、`content-tools`、`content-affiliate` 三个菜单及其 `products` / `affiliate` 两个 tab 加 `siteSpecific: true`（覆盖四类）；青松无独立 manifest、走通用清单，通用 `public/manifest.json` 与 `examples/minimal-astro/manifest.json` 均不加回四类。
   - 反向核对：两份通用清单的 `enabled:true` 面板完全一致，正好 15 个（当前项目 2 + 内容 6 + 外观 4 + 系统 3）。
-  - 待定项：`appearance-blocks` 里的 `deals-banner` 是通用促销区块还是随 deals 剥离，留到第 6 步抽模板前定；本步未改。
+  - `deals-banner` 归属原留到第 6 步前定，2026-12-10 用户定为**随 deals 剥离**（站点专有，非通用）；本步未改代码。
   - 边界：未改业务代码、未删 lib 模块、未动两站线上数据、未发版。
 - [x] 通用能力：清单 `kind: "dataset"` 通用只读数据集（2026-12-09，随 v0.6.5）
   - `lib/datasets.mjs` 声明数据集（`id` / `columns` / `list()`，SQL 只在代码里），`lib/d1store.mjs` 暴露 `listDataset`，`GET /api/admin/dataset/<id>` 不支持时返回 `{ items: [], total: 0 }`。
@@ -337,6 +338,15 @@ data/
   - 前端一个骨架 `remoteListPager`（内部 `createPagePrefetch`）：评论、留言、点赞、点击、404、跳转、数据集全部只取当前页；行操作改按 slug / path / id 定位。
   - D1 两个重列表落到 SQL：`pageLinkHits`（COUNT + LIMIT/OFFSET + SUM，原 324KB）、`pageNotFounds`（COUNT(DISTINCT path)，原 335KB）。
   - 例外：联盟链接面板是整表批量编辑器，保留全量；要按页编辑需把保存换成单条 PUT。
-- [ ] 第 6 步：抽通用模板（下一步）
-  - `examples/minimal-astro/` 已具备模板本体（15 个通用面板、无专用菜单），第 5 步已以此为基准核对；独立仓库 `intence-template`、`intence init` 脚手架、`CONTRACT.md` / `AGENTS.md`、v1.0.0 发版仍未做。
-  - 动手前先定 `docs/SITE-SPECIFIC.md` 第 4 节的 `deals-banner` 归属，再按第 5 节清单剥离。
+- [ ] 第 6 步：抽通用模板（进行中：契约阶段已完成）
+  - 前置已定：`deals-banner` 随 deals 剥离（2026-12-10 用户定）。空白模板 `examples/minimal-astro/manifest.json` 已删该区块定义，
+    `data/promos.json` 已删 `dealsBannerData`；`block-manager` 机制不动。青松线上清单仍保留它，抽仓库时按 `docs/SITE-SPECIFIC.md` 第 4 节处理。
+  - 已产出 `CONTRACT.md`（内容 / 运行时数据的字段契约、必需页面、`@theme` 规则、三条硬边界）与 `AGENTS.md`（目录职责、禁改项、app.js 拆分顺序、验证命令）。
+    契约阶段按用户 2026-12-10 选择执行：先定契约再抽仓库，两站线上代码与数据未动。
+  - 版本口径（2026-12-10 用户定）：当前仓库已发 **v0.7.0**（契约草案）；后台评审要改走 **v0.7.x 小版本**；
+    **不发 v1.0.0**，等大致可用后从 **v0.9** 起做正式独立版并公开。
+  - 计数勘误：两份通用清单 `enabled:true` 实际是 **16 项**（15 个前台数据面板 + `appearance-login` 后台外观面板）；
+    旧记录写「15 个」是把登录页排除在外，抽模板时按 16 项核对，别误删。
+  - 剩余：`examples/minimal-astro/` 仍是旧布局（内容 JSON 在根 `data/`），迁到 `src/data/` 与抽独立仓库 `intence-template`、
+    `intence init` / `start.mjs` 向导、薄模板页面补齐、`_intence/` 组装脚本、CF Pages 上线路径都未做（归 v0.9 正式独立版）。
+  - 下一步：按 `docs/DECISIONS.md` 第 9 节顺序推进（拆 `public/app.js` 为原生 ESM → 薄模板 → 组装 / 向导 → 上线路径 → 发版），一次一件。

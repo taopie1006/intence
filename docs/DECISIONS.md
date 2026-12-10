@@ -247,7 +247,8 @@ HouseScenery 不受影响——它本来就是 D1 + Worker，评论面板保留�
 4. `start.mjs` 三步向导 → 生成 `.env` + `projects.local.json` + 首篇示例。
 5. 组装脚本（主仓 → 模板 `_intence/`）+ 打包（zip / exe）。
 6. 只打通一条上线路径（CF Pages），VPS 那条写文档。
-7. 打 v1.0.0 + Release。
+7. 当前仓库先打 v0.7.0 + Release（2026-12-10 已发，契约草案）；后台评审改动走 v0.7.x 小版本。
+   > 2026-12-10 用户定：**不发 v1.0.0**；等后台大致可用后从 **v0.9 起做正式独立版并公开**。`CONTRACT.md` / `AGENTS.md` 按草案维护、随 v0.7.x 同步。
 
 `app.js` 拆分顺序（低耦合优先，只搬运不改逻辑）：
 `i18n` → `core/*` → `ui/*` → `codes` → `notfound` → `comments` → `users` → `redirects` → `media` → `contenttypes` → `deals/tools/products` → `links` → `taxonomy` → `appearance` → `pages` → **`articles`（最后）** → `registry` 收尾。

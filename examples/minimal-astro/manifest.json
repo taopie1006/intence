@@ -372,52 +372,6 @@
               "type": "text"
             }
           ]
-        },
-        {
-          "slug": "deals-banner",
-          "name": "活动横幅",
-          "nameEn": "Deals banner",
-          "sourceKey": "promosFile",
-          "varName": "dealsBannerData",
-          "kind": "object",
-          "fields": [
-            {
-              "key": "enabled",
-              "label": "启用",
-              "labelEn": "Enabled",
-              "type": "checkbox"
-            },
-            {
-              "key": "image",
-              "label": "图片路径",
-              "labelEn": "Image path",
-              "type": "text"
-            },
-            {
-              "key": "alt",
-              "label": "替代文字",
-              "labelEn": "Alt",
-              "type": "text"
-            },
-            {
-              "key": "link",
-              "label": "链接（可空）",
-              "labelEn": "Link (optional)",
-              "type": "text"
-            },
-            {
-              "key": "width",
-              "label": "原始宽度",
-              "labelEn": "Width",
-              "type": "number"
-            },
-            {
-              "key": "height",
-              "label": "原始高度",
-              "labelEn": "Height",
-              "type": "number"
-            }
-          ]
         }
       ]
     },

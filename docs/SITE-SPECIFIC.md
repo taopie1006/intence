@@ -116,7 +116,8 @@
 ### 3.2 反向核对：剥离后正好剩 15 个通用面板
 
 `public/manifest.json` 与 `examples/minimal-astro/manifest.json` 的 `enabled:true` 项逐一比对，
-两边 slug 完全一致，共 15 个：
+两边 slug 完全一致。前台数据面板共 15 个（下表）；加上下表外的 `appearance-login`（后台自己的登录页外观），
+清单 `enabled:true` 实际是 **16 项**（2026-12-10 核对勘误，抽模板时按 16 项核对）：
 
 | 分组 | 面板 |
 |---|---|
@@ -126,21 +127,20 @@
 | 系统（3） | `system-redirects`、`system-notfounds`、`system-codes` |
 
 结论：第 6 步抽模板时不需要从通用清单删任何菜单项；只要**不把四类菜单加回去**，
-模板天然就是 15 个通用面板的目标状态。（`appearance-blocks` 里的 `deals-banner` 是区块实例，见第 4 节。）
+模板天然就是 15 个通用面板的目标状态。`appearance-blocks` 里的 `deals-banner` 已按第 4 节决定剥离。
 
-## 4. 待定项：`deals-banner` 区块归属
+## 4. 已定：`deals-banner` 区块随 deals 剥离（2026-12-10，用户定）
 
-- **事实**：`deals-banner` 目前同时存在于通用 `public/manifest.json`（约 195 行）和
-  模板 `examples/minimal-astro/manifest.json`（约 364 行）的 `appearance-blocks.blocks` 里；
-  青松 `src/pages/deals.astro` 顶部横幅读 `src/data/promos.ts` 的 `dealsBannerData`，
-  `data/promos.json` 里已有 `enabled:true` 的实例。
-- **两种口径**：① 它是通用的「对象型促销区块」（与 `sidebar-promos` 同属 `block-manager` 机制），模板保留；
-  ② 名字和消费者都绑定 `/deals/`，应随 deals 一起剥离，模板只留 `sidebar-promos`。
-- **状态**：**待定，本步不改**。第 6 步抽模板前需明确；若选 ②，只需从模板 `appearance-blocks.blocks` 删除该 block 定义，
-  不动 block-manager 代码（机制本身通用）。默认倾向 ①（保留机制与区块定义，具体横幅数据仍由站点自己填），
-  但它不是四类内容之一，不能因此把 deals 菜单加回通用清单。
+- **决定**：选②。`deals-banner` 只是青松 `/deals/` 的横幅，不是通用能力；通用模板只留 `sidebar-promos`。
+  `block-manager` 机制本身通用，不因这个区块实例而改代码。
+- **已改（空白模板）**：`examples/minimal-astro/manifest.json` 的 `appearance-blocks.blocks` 删掉 `deals-banner` 定义；
+  `examples/minimal-astro/data/promos.json` 删掉 `dealsBannerData` 字段，只留 `sidebarBlocks`。
+- **暂不改（两站线上）**：仓库根 `public/manifest.json` 是青松线上后台当前使用的清单，里面还带这个区块定义；
+  青松 `src/pages/deals.astro` 也还在读 `dealsBannerData`。抽 `intence-template` 时以干净的模板清单为准，
+  不为剥离先改青松线上配置；若要让青松继续编辑横幅，抽模板时把该定义迁到青松自己的站点清单，
+  不要把 deals 菜单或横幅区块加回通用模板。
 
-## 5. 第 6 步剥离操作清单（照单执行，本步不动）
+## 5. 第 6 步剥离操作清单（照单执行；只改了空白模板，两站线上未动）
 
 抽 `intence-template` 时按本文删除/不复制：
 
@@ -155,4 +155,8 @@
    `src/components/page-parts/tools-directory.astro`、`src/components/ToolCard.astro`、
    `src/pages/shop/`、`src/components/ProductCard.astro`、`src/pages/goto/`、`src/lib/store.ts` 里的 goto 逻辑；
    不复制 `data/deals.*` / `tools.*` / `products.*`。
-4. **验收**：模板后台只剩第 3.2 节的 15 个面板；四类 API 均不存在；青松 / HS 实例不受影响（本仓库能力保留）。
+4. **清单**：模板清单以 `examples/minimal-astro/manifest.json` 为准，`deals-banner` 已于第 6 步前置阶段删除；
+   不从本仓库根 `public/manifest.json` 复制清单（它仍是青松线上在用的一份，带四个专有名与横幅区），
+   青松若要继续编辑横幅，把该区块搬进青松自己的站点清单。
+5. **验收**：模板后台只剩第 3.2 节的 15 个面板；四类 API 均不存在；模板 `appearance-blocks` 只有 `sidebar-promos`；
+   青松 / HS 实例不受影响（本仓库能力保留）。

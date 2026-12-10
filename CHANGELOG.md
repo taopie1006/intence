@@ -2,6 +2,25 @@
 
 版本号以 `package.json` 为准，发布时打 tag（`v0.2.0`）。0.x 阶段按「一批功能 = 一个次版本」走，修 bug 走修订号。
 
+版本口径（2026-12-10 用户定）：当前仓库 **v0.7.0** 起步（契约草案），后台评审改动走 **v0.7.x**；
+**不发 v1.0.0**，等大致可用后从 **v0.9** 起做正式独立版并公开。
+
+## v0.7.0 — 2026-12-10（通用版契约草案：先定契约，再抽仓库）
+
+- **第 6 步契约阶段落地**：新增 `CONTRACT.md`（通用版数据契约）与 `AGENTS.md`（维护者 / AI 接手说明）。
+  `CONTRACT.md` 写清 `site.json` / `taxonomy.json` / `pages.json` / `promos.json` / `code.json` / `store.json` / `users.json`
+  与文章 frontmatter 的字段形状、图片路径约定、16 个启用面板（15 前台数据面板 + `appearance-login`）、必需页面、
+  `@theme` 规则、三条硬边界与发布链路；目标布局是「内容 JSON 放 `src/data/`，运行时数据放 `data/` 且不进 git」，
+  现有 demo 的迁移留到抽仓库时做。`AGENTS.md` 写清目录职责、禁改位置、`app.js` 拆分顺序、验证命令与第 6 步剩余事项。
+- **`deals-banner` 按决定剥离**：空白模板 `examples/minimal-astro/manifest.json` 删除该区块定义，
+  `data/promos.json` 删除 `dealsBannerData`，只留 `sidebar-promos`；`block-manager` 机制本身不动。
+  仓库根 `public/manifest.json` 是青松线上后台在用的清单，**故意没改**，抽仓库时再把横幅定义迁到青松站点清单。
+- **文档同步**：`docs/SITE-SPECIFIC.md` 记录剥离决定；`docs/NEXT-STEPS.md`、`docs/DECISIONS.md`、`docs/CORE-ROADMAP.md`
+  统一版本口径。顺带勘误：通用清单 `enabled:true` 实际是 **16 项**，旧文档写 15 是排除了登录页。
+- **验收**：改动的 JSON 全部解析通过；临时副本启动后台抽查 9 个接口全 200，`/api/admin/blocks` 只返回 `sidebar-promos`。
+- **本版不改运行时代码**：只动文档与模板示例，两站线上代码与数据未动，线上实例仍可停在 0.6.15，无需升级。
+  版本 0.7.0（未改 `public/*.js` / `style.css`，静态资源缓存不受影响）。
+
 ## v0.6.15 — 2026-12-10（404 页的浏览不再算页面浏览量）
 
 - **问题**：HouseScenery 概览的「页面」里还是混着 `/item/30-fluted-2-drawer-wide-smart-nightstand-set-of-2-50817.html` 这类地址。站点现在的商品页是 `/products/<slug>`，`/item/*.html` 是 WordPress 时代的老地址，**线上返回 404**；而 404 页自己带埋点，爬虫扫一条老地址就记一次浏览。12-08 → 12-10 三天 222 次浏览里 37 次落在 404 页上，`/lego/*`、`/pages/new-product-launch` 同理。
