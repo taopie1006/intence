@@ -21,8 +21,9 @@
 
 ## 部署
 
-- `main` 推送由 `.github/workflows/deploy.yml` 构建并发布 `dist/` 到 Cloudflare Pages；其他静态托管直接用 `dist/`。
+- 模板不预置任何自动部署工作流；`npm run build` 产出 `dist/`，部署到哪、怎么触发由使用者自己决定。
 - 后台「发布到前台」只提交内容文件；运行时 `data/` 永不发布。
+- Cloudflare Pages 等云端一键上线路径属于 v0.9 正式独立版，当前模板不涉及。
 
 ## 验证
 

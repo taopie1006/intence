@@ -32,13 +32,9 @@ intence init my-site
 
 ## 部署
 
-模板自带 `.github/workflows/deploy.yml`：推送 `main` 后构建并把 `dist/` 发布到 Cloudflare Pages。需要在仓库 Secrets 里配置：
+模板不预置自动部署工作流。`npm run build` 产出 `dist/`，部署到哪、怎么触发由使用者自己决定（Cloudflare Pages、GitHub Pages、自有主机均可）。后台「发布到前台」会把内容文件提交到仓库，重新构建后即可上线；运行时 `data/` 永不发布。
 
-- `CF_API_TOKEN`
-- `CF_ACCOUNT_ID`
-- `CF_PAGES_PROJECT`
-
-也可以把 `dist/` 交给任何静态托管服务；后台「发布到前台」会把内容文件提交到仓库，CI 负责重新构建。
+Cloudflare Pages 等云端一键上线路径属于 v0.9 正式独立版，当前模板不提供。
 
 ## 目录
 

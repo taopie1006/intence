@@ -149,7 +149,7 @@ draft: false
 - `projects.json` 的 `dataDir` 指运行时目录，`dataFiles` 指内容 JSON，`articlesDir` 指文章 Markdown，`uploadDir` 指上传目录。
 - 模板显式使用自己的 `manifest.json`；不填才使用后台默认清单。
 - 「发布到前台」用 Git blob sha 比对内容文件，差异一次提交到站点仓库，触发 CI 构建；运行时数据永不发布。令牌只从 `GITHUB_TOKEN` 读取。
-- 部署走云端构建：`main` 推送由 GitHub Actions 构建并把 `dist/` 发布到 Cloudflare Pages；也可把 `dist/` 交给其他静态托管。
+- 模板不预置自动部署工作流；`npm run build` 产出 `dist/`，部署目标与触发方式由使用者决定。云端一键上线路径属 v0.9 正式独立版。
 
 ## 禁止改动
 

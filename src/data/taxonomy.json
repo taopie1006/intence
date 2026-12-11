@@ -1,0 +1,8 @@
+{
+  "categories": [
+    { "slug": "news", "name": "新闻", "aliases": [], "description": "", "children": [] }
+  ],
+  "tags": [
+    { "slug": "astro", "name": "Astro", "count": 0 }
+  ]
+}
