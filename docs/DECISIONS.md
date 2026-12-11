@@ -146,6 +146,13 @@ public/**_uploads/     图片
 
 安全红线：**任何 secret 都不进 `data/*.json`**。这个目录会 commit 到仓库、也会被前端读到。只放公开型 endpoint；需要 key 就前面挂一个 Cloudflare Worker，key 进 Worker 环境变量。
 
+**2026-12-11 补充（v0.7.2）**：用户确认面向真实用户的登录安全模型 ——
+首次建号用**一次性安装密钥**（服务端日志打印、24h、只存哈希、用完即失效），
+加人走**管理员建号 + 一次性邀请码自助注册**（一律用户名 + 密码，无无密码路径），
+二次认证用 **TOTP 验证器 + 一次性恢复码**；**不启用邮箱验证码，也不引入邮件服务**。
+上面的邮箱口子继续保留为未来可选项，当前流程与它无关。
+`ADMIN_TOKEN` 降级为隐藏兼容通道，仅作应急，不再出现在登录页；本地免登录模式保留。
+
 ### 6.2 存储边界：JSON 是真源，SQLite / D1 只作可选适配器（2026-12-09 定）
 
 **事实核对**：qingsong 是 JSON（`data/store.json`、`authors.json`、`revisions/`），没有 `.db` / SQLite 依赖；HouseScenery 是 Cloudflare D1（SQLite 内核、托管、HTTP API），不是服务器上的本地 `.db` 文件。

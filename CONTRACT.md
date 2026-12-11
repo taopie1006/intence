@@ -192,7 +192,11 @@ draft: false
 - 这是运行时唯一写者（后台）的文件；前台只通过自己的接口写评论 / 404 / 点击，不要直接改。
 - `visits.details` 按 UTC+8 日期存逐项明细，概览按时段从它重算；`adminIps` 是统计排除名单。
 - `users.json`：`{ "users": [{ "username", "passwordHash", "role": "admin|editor", "name", "bio", "email", "enabled", "v", "createdAt" }] }`。
-  密码是 `scrypt$salt$hash`，**绝不把明文密码写进这个文件**；文件不存在时回退 `ADMIN_PASSWORD`。
+  密码是 `scrypt$salt$hash`，**绝不把明文密码写进这个文件**；文件不存在且未开 `AUTH_REQUIRED` 时才回退 `ADMIN_PASSWORD`。
+  可选 `totp` 字段：`{ enabled, secret（SESSION_SECRET 加密后的密文）, lastCounter, recovery: [哈希] }`；
+  恢复码只回显一次、落盘只有哈希。用户表至少保留一位启用的 admin。
+- `setup.json`（首次安装，建完即删）只存 `{ hash, createdAt }`，不存安装密钥明文；
+  `invites.json` 存邀请码哈希、角色、有效期与使用记录，不存用户密码。
 - `admin-ui.json`：`{ "login": { "mode": "center|split", "logo": "", "image": "" } }`。这是后台自己的外观，不是前台 `site.json`；不配就用内置 SVG 标记。
 - `content-types.json`：`{ "version": 1, "types": [{ "slug", "name", "keyField", "fields": [], "storage": {} }] }`；
   自建类型的默认记录落在 `data/content-types/<slug>.json`。字段类型只有 9 种：`text / textarea / number / checkbox / date / url / list / select / image`。

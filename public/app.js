@@ -539,38 +539,60 @@ function openProjectImport() {
 // token 模式沿用老后台习惯：只存本机浏览器，15 天免登录。
 // Token 存取已迁至 ./core/token.js
 
-// password = 日常用户名密码；token = 应急/脚本；bootstrap = token 通过后创建首个管理员
+// 登录状态机：
+//   setup    首次安装（一次性密钥 + 自设管理员用户名密码）
+//   password 日常用户名密码
+//   register 凭邀请码自助注册
+//   token    管理 Token 应急通道（隐藏，不默认展示）
+//   mfa      密码已通过，等 6 位动态码 / 恢复码
 let loginMode = 'password';
+let mfaToken = '';
 
 function applyLoginChrome() {
   const tokenMode = loginMode === 'token';
+  const setupMode = loginMode === 'setup';
   const bootstrapMode = loginMode === 'bootstrap';
-  const elTitle = document.getElementById('login-title');
-  const elHint = document.getElementById('login-hint');
-  const elToken = document.getElementById('login-token');
-  const elUser = document.getElementById('login-username');
-  const elPass = document.getElementById('login-password');
-  const elSubmit = document.getElementById('login-submit');
-  const elFoot = document.getElementById('login-foot-hint');
-  const elToggle = document.getElementById('login-token-toggle');
-  if (elTitle) elTitle.textContent = bootstrapMode ? t('createAdmin') : (session.siteName || (tokenMode ? '站点后台' : t('login')));
-  if (elHint) elHint.textContent = bootstrapMode ? t('bootstrapHint') : (session.siteTagline || (tokenMode ? t('loginTokenHint') : t('loginHint')));
-  if (elToken) { elToken.hidden = !tokenMode; elToken.required = tokenMode; elToken.placeholder = t('adminToken'); }
-  if (elUser) { elUser.hidden = tokenMode; elUser.placeholder = t('loginId'); if (bootstrapMode) elUser.value = ''; }
-  if (elPass) { elPass.hidden = tokenMode; elPass.required = !tokenMode; elPass.placeholder = t('password'); }
-  if (elSubmit) elSubmit.textContent = bootstrapMode ? t('createAdmin') : (tokenMode ? t('enter') : t('login'));
-  if (elFoot) elFoot.hidden = !tokenMode;
-  if (elToggle) {
-    elToggle.hidden = Boolean(session.bootstrapRequired) || tokenMode;
-    elToggle.textContent = tokenMode ? t('backToPassword') : t('useToken');
-  }
+  const registerMode = loginMode === 'register';
+  const mfaMode = loginMode === 'mfa';
+  const $ = (id) => document.getElementById(id);
+  const show = (id, on) => { if ($(id)) $(id).hidden = !on; };
+  const elTitle = $('login-title');
+  const elHint = $('login-hint');
+  const elSubmit = $('login-submit');
+  if (elTitle) elTitle.textContent = setupMode || bootstrapMode ? t('createAdmin') : registerMode ? t('registerTitle')
+    : mfaMode ? t('mfaTitle') : (session.siteName || (tokenMode ? '站点后台' : t('login')));
+  if (elHint) elHint.textContent = setupMode ? t('setupHint') : bootstrapMode ? t('bootstrapHint')
+    : registerMode ? t('registerHint') : mfaMode ? t('mfaHint')
+      : (session.siteTagline || (tokenMode ? t('loginTokenHint') : t('loginHint')));
+  show('login-setup-key', setupMode);
+  show('login-invite-code', registerMode);
+  show('login-token', tokenMode);
+  show('login-username', !tokenMode && !mfaMode);
+  show('login-display', setupMode || registerMode);
+  show('login-email', setupMode || registerMode);
+  show('login-password', !tokenMode && !mfaMode);
+  show('login-mfa-code', mfaMode);
+  show('login-mfa-recovery', mfaMode);
+  if ($('login-setup-key')) $('login-setup-key').required = setupMode;
+  if ($('login-invite-code')) $('login-invite-code').required = registerMode;
+  if ($('login-token')) { $('login-token').required = tokenMode; $('login-token').placeholder = t('adminToken'); }
+  if ($('login-username')) $('login-username').placeholder = t('loginId');
+  if ($('login-password')) $('login-password').placeholder = setupMode || bootstrapMode || registerMode ? t('passwordNew') : t('password');
+  if (elSubmit) elSubmit.textContent = setupMode || bootstrapMode ? t('createAdmin') : registerMode ? t('registerSubmit')
+    : mfaMode ? t('mfaSubmit') : (tokenMode ? t('enter') : t('login'));
+  show('login-foot-hint', tokenMode);
+  show('login-invite-toggle', session.inviteOpen && !setupMode && loginMode === 'password');
+  show('login-token-toggle', !session.setupRequired && !setupMode && loginMode === 'password');
+  show('login-mfa-back', mfaMode);
+  const toggle = $('login-token-toggle');
+  if (toggle) toggle.textContent = tokenMode ? t('backToPassword') : t('useToken');
+  const inviteToggle = $('login-invite-toggle');
+  if (inviteToggle) inviteToggle.textContent = registerMode ? t('backToPassword') : t('registerToggle');
 
-  // 站点有 logo 就换成图片：环境变量 SITE_LOGO 优先，其次登录品牌的 brand.logo
-  // 登录卡片图标：只认后台自己的 logo（外观 → 登录页）。
-  // 不再退回 SITE_LOGO / 站点 favicon —— 那是前台资源，要额外请求，拿不到就先闪一个方块。
-  const mark = document.getElementById('login-mark');
+  // 登录卡片图标：只认后台自己的 logo（外观 → 登录页），不回退站点 favicon
+  const mark = $('login-mark');
   if (mark) {
-    let img = document.getElementById('login-logo');
+    let img = $('login-logo');
     const logoUrl = session.brand?.logo || '';
     if (logoUrl) {
       if (!img) {
@@ -596,8 +618,11 @@ function showLogin(msg) {
 function finishLogin(data) {
   session.user = data?.user || null;
   session.authenticated = true;
+  session.setupRequired = false;
   session.bootstrapRequired = false;
+  mfaToken = '';
   elLogout.hidden = false;
+  document.getElementById('security-btn').hidden = false;
   elOverlay.hidden = true;
   applyStaticI18n();
   bootData();
@@ -606,46 +631,101 @@ async function doLogin(e) {
   e.preventDefault();
   const errEl = document.getElementById('login-error');
   errEl.textContent = '';
-  const tokenMode = loginMode === 'token';
-  const bootstrapMode = loginMode === 'bootstrap';
-  let url = 'api/login';
-  let body;
-  if (tokenMode) {
-    body = { token: document.getElementById('login-token').value.trim() };
-    if (!body.token) { errEl.textContent = t('loginError'); return; }
-  } else {
-    body = {
-      username: document.getElementById('login-username')?.value || '',
-      password: document.getElementById('login-password').value,
-    };
-    if (!body.username || !body.password) { errEl.textContent = t('loginError'); return; }
-    if (bootstrapMode) { url = 'api/bootstrap'; body.token = loadAdminToken(); }
+  const $ = (id) => document.getElementById(id);
+  const post = async (url, body) => {
+    const headers = { 'Content-Type': 'application/json', ...(body.token ? { 'x-admin-token': body.token } : {}) };
+    let res;
+    try { res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body) }); }
+    catch { errEl.textContent = t('loginError'); return null; }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { errEl.textContent = data.error || t('loginError'); return null; }
+    return data;
+  };
+
+  // MFA 第二关
+  if (loginMode === 'mfa') {
+    const body = { mfaToken, code: $('login-mfa-code').value.trim(), recovery: $('login-mfa-recovery').value.trim() };
+    if (!body.code && !body.recovery) { errEl.textContent = t('mfaHint'); return; }
+    const data = await post('api/login/mfa', body);
+    if (data) finishLogin(data);
+    return;
   }
-  const headers = { 'Content-Type': 'application/json', ...(body.token ? { 'x-admin-token': body.token } : {}) };
-  let res;
-  try { res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body) }); }
-  catch { errEl.textContent = t('loginError'); return; }
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) { errEl.textContent = data.error || t('loginError'); return; }
-  if (tokenMode) {
-    saveAdminToken(body.token);
-    if (data.bootstrapRequired) {
-      loginMode = 'bootstrap';
-      applyLoginChrome();
-      showLogin();
-      return;
-    }
+
+  // 首次安装
+  if (loginMode === 'setup') {
+    const body = {
+      key: $('login-setup-key').value.trim(), username: $('login-username').value.trim(),
+      password: $('login-password').value, name: $('login-display').value.trim(), email: $('login-email').value.trim(),
+    };
+    if (!body.key || !body.username || !body.password) { errEl.textContent = t('loginError'); return; }
+    const data = await post('api/setup', body);
+    if (data) finishLogin(data);
+    return;
+  }
+
+  // 邀请码注册
+  if (loginMode === 'register') {
+    const body = {
+      code: $('login-invite-code').value.trim(), username: $('login-username').value.trim(),
+      password: $('login-password').value, name: $('login-display').value.trim(), email: $('login-email').value.trim(),
+    };
+    if (!body.code || !body.username || !body.password) { errEl.textContent = t('loginError'); return; }
+    const data = await post('api/register', body);
+    if (data) finishLogin(data);
+    return;
+  }
+
+  // 管理 Token 应急通道
+  if (loginMode === 'token') {
+    const token = $('login-token').value.trim();
+    if (!token) { errEl.textContent = t('loginError'); return; }
+    const data = await post('api/login', { token });
+    if (!data) return;
+    saveAdminToken(token);
+    if (data.bootstrapRequired) { loginMode = 'bootstrap'; applyLoginChrome(); showLogin(); return; }
+    finishLogin(data);
+    return;
+  }
+
+  // 老 bootstrap（token 已验过，保留兼容）
+  if (loginMode === 'bootstrap') {
+    const body = { username: $('login-username').value.trim(), password: $('login-password').value, token: loadAdminToken() };
+    const data = await post('api/bootstrap', body);
+    if (data) finishLogin(data);
+    return;
+  }
+
+  // 日常用户名密码
+  const body = { username: $('login-username').value.trim(), password: $('login-password').value };
+  if (!body.username || !body.password) { errEl.textContent = t('loginError'); return; }
+  const data = await post('api/login', body);
+  if (!data) return;
+  if (data.mfaRequired) {
+    mfaToken = data.mfaToken || '';
+    loginMode = 'mfa';
+    applyLoginChrome();
+    showLogin();
+    return;
   }
   finishLogin(data);
+}
+function toggleLoginMode(mode) {
+  loginMode = mode;
+  document.getElementById('login-error').textContent = '';
+  applyLoginChrome();
+  showLogin();
 }
 async function doLogout() {
   clearAdminToken();
   try { await fetch('api/logout', { method: 'POST' }); } catch { /* 离线也允许退出 */ }
   session.authenticated = false;
   session.user = null;
-  loginMode = session.bootstrapRequired ? 'token' : 'password';
+  mfaToken = '';
+  loginMode = session.setupRequired ? 'setup' : 'password';
+  document.getElementById('security-btn').hidden = true;
   elNav.innerHTML = '';
   elPanel.innerHTML = '';
+  applyLoginChrome();
   showLogin();
 }
 
@@ -1555,6 +1635,165 @@ async function renderUsers(box, data) {
     box.querySelector('#u-save2').addEventListener('click', save);
   }
   drawList();
+}
+
+// ---------------- 账号安全：两步验证 + 邀请码 ----------------
+
+async function openSecurity() {
+  const overlay = document.createElement('div');
+  overlay.className = 'modal-overlay';
+  overlay.innerHTML = `<div class="modal security-modal" style="max-width:560px;width:92vw;max-height:86vh;overflow:auto">
+    <div class="modal-head"><strong>${t('security')}</strong><button class="btn-mini" data-sclose>✕</button></div>
+    <div class="modal-body" data-sbody style="padding:18px">${t('loading')}</div>
+  </div>`;
+  document.body.appendChild(overlay);
+  const body = overlay.querySelector('[data-sbody]');
+  function close() { overlay.remove(); document.removeEventListener('keydown', onKey); }
+  function onKey(e) { if (e.key === 'Escape') close(); }
+  overlay.querySelector('[data-sclose]').addEventListener('click', close);
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+  document.addEventListener('keydown', onKey);
+
+  // 主视图：状态 + 三类操作入口
+  async function renderMain(msg) {
+    let st = {};
+    try { st = await api('/api/admin/2fa'); } catch (e) { body.innerHTML = `<div class="hint error">${esc(e.message)}</div>`; return; }
+    body.innerHTML = `
+      ${msg ? `<div class="hint ${msg.ok ? '' : 'error'}">${esc(msg.text)}</div>` : ''}
+      <div class="section-title">${t('twoFactor')}</div>
+      <div class="hint">${st.enabled
+        ? `${t('twoFactorOn')} · ${t('recoveryLeft').replace('{n}', st.recoveryCount)}`
+        : t('twoFactorOff')}</div>
+      <div class="form-actions" style="flex-wrap:wrap;gap:8px;margin-top:12px">
+        <button class="btn-mini primary" id="sf-setup">${st.enabled ? t('twoFactorRebind') : t('twoFactorSetup')}</button>
+        ${st.enabled ? `<button class="btn-mini" id="sf-recovery">${t('recoveryReset')}</button>
+          <button class="btn-mini danger" id="sf-disable">${t('twoFactorDisable')}</button>` : ''}
+      </div>
+      ${session.user?.role === 'admin' ? `<div class="section-title" style="margin-top:26px">${t('invites')}</div>
+        <div class="hint">${t('invitesHint')}</div>
+        <div class="toolbar" style="margin-top:10px"><button class="btn-mini primary" id="inv-new">+ ${t('inviteNew')}</button></div>
+        <div id="inv-list" style="margin-top:10px">${t('loading')}</div>` : ''}`;
+    body.querySelector('#sf-setup')?.addEventListener('click', renderSetup);
+    body.querySelector('#sf-disable')?.addEventListener('click', () => renderConfirm('disable'));
+    body.querySelector('#sf-recovery')?.addEventListener('click', () => renderConfirm('recovery'));
+    if (session.user?.role === 'admin') {
+      body.querySelector('#inv-new').addEventListener('click', renderInviteNew);
+      loadInvites();
+    }
+  }
+  // 绑定第一步：验当前密码 → 拿密钥
+  function renderSetup() {
+    body.innerHTML = `<div class="detail-head"><button class="btn-mini" id="sf-back">← ${t('backList')}</button><h2>${t('twoFactorSetup')}</h2></div>
+      <div class="art-field" style="margin-top:16px"><label>${t('confirmPassword')}</label>
+        <input type="password" id="sf-pass" autocomplete="current-password" /></div>
+      <div class="form-actions"><button class="btn primary" id="sf-next">${t('next')}</button></div>`;
+    body.querySelector('#sf-back').addEventListener('click', () => renderMain());
+    body.querySelector('#sf-next').addEventListener('click', async () => {
+      const pass = body.querySelector('#sf-pass').value;
+      try {
+        const data = await api('/api/admin/2fa/setup', { method: 'POST', body: JSON.stringify({ password: pass }) });
+        renderVerify(data);
+      } catch (e) { setSaveState(e.message, 'err'); body.querySelector('#sf-pass').value = ''; }
+    });
+  }
+  // 绑定第二步：展示密钥 + otpauth 链接，输入 6 位码确认，拿到恢复码
+  function renderVerify(data) {
+    body.innerHTML = `<div class="detail-head"><button class="btn-mini" id="sf-back">← ${t('backList')}</button><h2>${t('twoFactorVerify')}</h2></div>
+      <ol class="hint" style="line-height:1.9;margin-top:12px">
+        <li>${t('twoFactorStep1')}</li>
+        <li>${esc(data.hint || '')}</li>
+      </ol>
+      <div class="art-field" style="margin-top:12px"><label>${t('secretKey')}</label>
+        <input id="sf-secret" readonly value="${esc(data.secret)}" /></div>
+      <div class="art-field"><label>otpauth URI</label><input id="sf-uri" readonly value="${esc(data.uri)}" /></div>
+      <div class="art-field"><label>${t('confirmPassword')}</label><input type="password" id="sf-pass2" autocomplete="current-password" /></div>
+      <div class="art-field"><label>${t('code6')}</label><input id="sf-code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" /></div>
+      <div class="form-actions"><button class="btn primary" id="sf-enable">${t('twoFactorEnable')}</button></div>`;
+    body.querySelector('#sf-back').addEventListener('click', () => renderMain());
+    body.querySelector('#sf-enable').addEventListener('click', async () => {
+      const code = body.querySelector('#sf-code').value.trim();
+      const password = body.querySelector('#sf-pass2').value;
+      try {
+        const data = await api('/api/admin/2fa/enable', { method: 'POST', body: JSON.stringify({ password, code }) });
+        renderRecoveryCodes(data.recoveryCodes);
+      } catch (e) { setSaveState(e.message, 'err'); }
+    });
+  }
+  function renderRecoveryCodes(codes) {
+    body.innerHTML = `<div class="section-title">${t('recoveryCodes')}</div>
+      <div class="hint error" style="white-space:normal">${t('recoverySaveHint')}</div>
+      <pre class="diff" style="margin-top:12px;white-space:pre-wrap">${esc(codes.join('\n'))}</pre>
+      <div class="form-actions"><button class="btn primary" id="sf-done">${t('done')}</button></div>`;
+    body.querySelector('#sf-done').addEventListener('click', () => renderMain({ ok: true, text: t('twoFactorEnabled') }));
+  }
+  // 关闭 2FA / 重置恢复码：都要验密码 + 动态码或恢复码
+  function renderConfirm(kind) {
+    const isDisable = kind === 'disable';
+    body.innerHTML = `<div class="detail-head"><button class="btn-mini" id="sf-back">← ${t('backList')}</button>
+        <h2>${isDisable ? t('twoFactorDisable') : t('recoveryReset')}</h2></div>
+      <div class="art-field" style="margin-top:16px"><label>${t('confirmPassword')}</label><input type="password" id="cf-pass" /></div>
+      <div class="art-field"><label>${t('code6')} / ${t('recoveryCode')}</label><input id="cf-code" /></div>
+      <div class="form-actions"><button class="btn ${isDisable ? 'danger' : 'primary'}" id="cf-go">${t('confirm')}</button></div>`;
+    body.querySelector('#sf-back').addEventListener('click', () => renderMain());
+    body.querySelector('#cf-go').addEventListener('click', async () => {
+      const password = body.querySelector('#cf-pass').value;
+      const val = body.querySelector('#cf-code').value.trim();
+      const payload = { password };
+      if (/^\d{6}$/.test(val)) payload.code = val; else if (val) payload.recovery = val;
+      const url = isDisable ? '/api/admin/2fa/disable' : '/api/admin/2fa/recovery';
+      try {
+        const data = await api(url, { method: 'POST', body: JSON.stringify(payload) });
+        if (isDisable) renderMain({ ok: true, text: t('twoFactorDisabled') });
+        else renderRecoveryCodes(data.recoveryCodes);
+      } catch (e) { setSaveState(e.message, 'err'); }
+    });
+  }
+  // 邀请码：创建 + 列表 + 撤销
+  async function loadInvites() {
+    const host = body.querySelector('#inv-list');
+    if (!host) return;
+    try {
+      const data = await api('/api/admin/invites');
+      const rows = data.invites || [];
+      host.innerHTML = rows.length ? `<div class="card"><table class="data-table"><thead><tr>
+          <th>${t('inviteId')}</th><th>${t('userRole')}</th><th>${t('date')}</th><th>${t('status')}</th><th>${t('actions')}</th>
+        </tr></thead><tbody>${rows.map((v) => `<tr>
+          <td><code>${esc(v.id)}</code>${v.email ? `<div class="sub">${esc(v.email)}</div>` : ''}</td>
+          <td>${t(v.role === 'admin' ? 'roleAdmin' : 'roleEditor')}</td>
+          <td class="sub">${esc(String(v.expiresAt || '').slice(0, 10))}</td>
+          <td>${esc(v.status)}</td>
+          <td>${v.status === 'active' ? `<button class="btn-mini danger" data-ir="${esc(v.id)}">${t('revoke')}</button>` : '—'}</td>
+        </tr>`).join('')}</tbody></table></div>` : `<div class="empty small">${t('invitesEmpty')}</div>`;
+      host.querySelectorAll('[data-ir]').forEach((b) => b.addEventListener('click', async () => {
+        if (!confirm(t('revoke') + '?')) return;
+        try { await api('/api/admin/invites/revoke', { method: 'POST', body: JSON.stringify({ id: b.dataset.ir }) }); loadInvites(); }
+        catch (e) { setSaveState(e.message, 'err'); }
+      }));
+    } catch (e) { host.innerHTML = `<div class="hint error">${esc(e.message)}</div>`; }
+  }
+  function renderInviteNew() {
+    body.innerHTML = `<div class="detail-head"><button class="btn-mini" id="sf-back">← ${t('backList')}</button><h2>${t('inviteNew')}</h2></div>
+      <div class="art-field" style="margin-top:16px"><label>${t('userRole')}</label><select id="iv-role">
+        <option value="editor">${t('roleEditor')}</option><option value="admin">${t('roleAdmin')}</option></select></div>
+      <div class="art-field"><label>${t('userEmail')}（${t('optional')}）</label><input id="iv-email" type="email" placeholder="留空则任何人可用" /></div>
+      <div class="art-field"><label>${t('validDays')}</label><input id="iv-days" type="number" value="7" min="1" max="30" /></div>
+      <div class="form-actions"><button class="btn primary" id="iv-go">${t('create')}</button></div>`;
+    body.querySelector('#sf-back').addEventListener('click', () => renderMain());
+    body.querySelector('#iv-go').addEventListener('click', async () => {
+      try {
+        const data = await api('/api/admin/invites', { method: 'POST', body: JSON.stringify({
+          role: body.querySelector('#iv-role').value, email: body.querySelector('#iv-email').value.trim(),
+          ttlDays: Number(body.querySelector('#iv-days').value || 7),
+        }) });
+        body.innerHTML = `<div class="section-title">${t('inviteCreated')}</div>
+          <pre class="diff" style="white-space:pre-wrap">${esc(data.invite.code)}</pre>
+          <div class="hint">${t('inviteCopyHint')}</div>
+          <div class="form-actions"><button class="btn primary" id="iv-done">${t('done')}</button></div>`;
+        body.querySelector('#iv-done').addEventListener('click', () => renderMain());
+      } catch (e) { setSaveState(e.message, 'err'); }
+    });
+  }
+  renderMain();
 }
 
 // ---------------- 历史版本：列表 / 行级 diff / 回滚 ----------------
@@ -5899,9 +6138,14 @@ function setLang(next) {
 }
 document.getElementById('login-form').addEventListener('submit', doLogin);
 document.getElementById('login-token-toggle').addEventListener('click', () => {
-  loginMode = loginMode === 'token' ? 'password' : 'token';
-  applyLoginChrome();
-  showLogin();
+  toggleLoginMode(loginMode === 'token' ? 'password' : 'token');
+});
+document.getElementById('login-invite-toggle').addEventListener('click', () => {
+  toggleLoginMode(loginMode === 'register' ? 'password' : 'register');
+});
+document.getElementById('login-mfa-back').addEventListener('click', () => {
+  mfaToken = '';
+  toggleLoginMode('password');
 });
 document.getElementById('overview-btn').addEventListener('click', () => { if (!dirty) renderOverview(); });
 // 「当前项目」整块都可点回概览；里面的「概览」按钮自己已有处理，别重复触发
@@ -5911,6 +6155,7 @@ document.getElementById('project-card').addEventListener('click', (ev) => {
   renderOverview();
 });
 elLogout.addEventListener('click', doLogout);
+document.getElementById('security-btn').addEventListener('click', openSecurity);
 elSidebarToggle.addEventListener('click', () => { localStorage.setItem(SIDEBAR_KEY, '1'); applySidebarState(); });
 elSidebarReopen.addEventListener('click', () => { localStorage.removeItem(SIDEBAR_KEY); applySidebarState(); });
 elSidebarVersion.addEventListener('click', openUpdateModal);
@@ -6021,24 +6266,22 @@ async function bootData() {
     // 首屏直出命中时省掉 /api/session 这一次往返
     session = bootState?.session || await api('/api/session');
     authMode = session.authMode || (session.authRequired ? 'password' : 'none');
-    // 有用户表默认用户名密码；只有 bootstrap 阶段先走 token
-    loginMode = session.bootstrapRequired ? 'token' : 'password';
+    // 有用户表默认用户名密码；首次安装走一次性密钥向导（不再需要 ADMIN_TOKEN）
+    loginMode = session.setupRequired ? 'setup' : 'password';
     if (!currentProject || !session.projects.some((p) => p.id === currentProject)) {
       currentProject = session.defaultProject || session.projects[0]?.id || '';
     }
     applyStaticI18n();
     elLogout.hidden = !session.authRequired;
-    // 首次 token 登录即便已经 authenticated，也必须完成 bootstrap 才能用；
-    // 但本机没启用登录时不必建管理员，匿名会话已经是 admin
-    if (session.authRequired && session.bootstrapRequired) {
-      loginMode = session.authenticated ? 'bootstrap' : 'token';
-      const tk = loadAdminToken();
-      if (tk) document.getElementById('login-token').value = tk;
+    // 账号安全只在启用登录时有意义；本机免登录模式不显示（没有账号可绑）
+    document.getElementById('security-btn').hidden = !session.authRequired;
+    // 本机没启用登录时匿名会话已是 admin；线上首次安装必须建完管理员才能用
+    if (session.authRequired && session.setupRequired) {
       applyLoginChrome();
       showLogin();
       return;
     }
-    if (session.authRequired && !session.authenticated) { showLogin(); return; }
+    if (session.authRequired && !session.authenticated) { applyLoginChrome(); showLogin(); return; }
     bootData();
     checkUpdates();
   } catch (e) {

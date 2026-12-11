@@ -122,6 +122,7 @@
         <div class="sidebar-foot">
           <div class="sidebar-divider"></div>
           <button class="nav-item sidebar-link" id="view-site"><span data-i18n="viewSite">查看网站</span><span class="sidebar-link-arrow" aria-hidden="true">↗</span></button>
+          <button class="nav-item sidebar-link" id="security-btn" hidden><span data-i18n="security">账号安全</span></button>
           <button class="nav-item sidebar-link" id="logout-btn" hidden><span data-i18n="logout">退出</span></button>
           <button class="sidebar-version" id="sidebar-version" title="检查更新"></button>
         </div>
@@ -139,13 +140,21 @@
       <span class="login-mark" id="login-mark"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect class="bm-bg" width="32" height="32" rx="9" fill="#2f6fed"/><rect class="bm-in" x="9.75" y="9.75" width="12.5" height="12.5" rx="3.5" fill="none" stroke="#fff" stroke-width="2.6" opacity=".92"/></svg></span>
       <h1 id="login-title">登录</h1>
       <p id="login-hint">输入后台密码</p>
+      <input type="text" id="login-setup-key" autocomplete="off" placeholder="一次性安装密钥（见服务器日志）" hidden />
+      <input type="text" id="login-invite-code" autocomplete="off" placeholder="邀请码" hidden />
       <input type="password" id="login-token" autocomplete="current-password" placeholder="管理 Token（ADMIN_TOKEN）" hidden />
       <input type="text" id="login-username" autocomplete="username" placeholder="用户名/邮箱" />
-      <input type="password" id="login-password" autocomplete="current-password" placeholder="密码" />
+      <input type="text" id="login-display" autocomplete="name" placeholder="显示名（选填）" hidden />
+      <input type="email" id="login-email" autocomplete="email" placeholder="邮箱（选填）" hidden />
+      <input type="password" id="login-password" autocomplete="current-password" placeholder="密码（至少 10 位，含字母和数字）" />
+      <input type="text" id="login-mfa-code" autocomplete="one-time-code" inputmode="numeric" maxlength="6" placeholder="6 位动态码" hidden />
+      <input type="text" id="login-mfa-recovery" autocomplete="off" placeholder="恢复码（无法接收动态码时用）" hidden />
       <div class="login-error" id="login-error"></div>
       <button type="submit" class="btn primary" id="login-submit">登录</button>
+      <button type="button" class="login-toggle" id="login-invite-toggle" hidden>凭邀请码注册账号</button>
       <button type="button" class="login-toggle" id="login-token-toggle" hidden>使用管理 Token 登录</button>
-      <p class="login-foot-hint" id="login-foot-hint" hidden>Token 就是服务器 .env 里的 ADMIN_TOKEN。只存本机浏览器，15 天内免登录，点「退出」即失效。</p>
+      <button type="button" class="login-toggle" id="login-mfa-back" hidden>返回重新输入密码</button>
+      <p class="login-foot-hint" id="login-foot-hint" hidden>Token 就是服务器 .env 里的 ADMIN_TOKEN。只存本机浏览器，30 天内免登录，点「退出」即失效。</p>
     </form>
     <!-- split 模式：左边登录框、右边一张图（外链图由服务端写进 src；没配图就用内置底色 + 站点名） -->
     <aside class="login-art" id="login-art" hidden></aside>

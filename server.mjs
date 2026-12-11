@@ -38,6 +38,9 @@ import { writeImages } from './lib/upload.mjs';
 import { createMedia } from './lib/media.mjs';
 import { createRevisions } from './lib/revisions.mjs';
 import { createUsers, EDITOR_DENIED_API } from './lib/users.mjs';
+import { createSetup } from './lib/setup.mjs';
+import { createInvites } from './lib/invites.mjs';
+import { newSecret as newTotpSecret, verifyCode as verifyTotpCode, newRecoveryCodes, hashRecovery, provisioningUri } from './lib/totp.mjs';
 import { createAudit } from './lib/audit.mjs';
 import { createUpdater, createUpdateSettings, createUpdateChannel } from './lib/updates.mjs';
 import { scanFolder, browseFolders, loadRegistry, registryFileFor, addProject, removeProject } from './lib/projects.mjs';
@@ -111,8 +114,15 @@ function arg(name, fallback) {
 const PORT = Number(arg('port', process.env.PORT || '43210'));
 const HOST = arg('host', process.env.HOST || '127.0.0.1');
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
-// 与管理中心老后台一致的 token 鉴权：请求头 x-admin-token，常量时间比对
+// 与管理中心老后台一致的 token 鉴权：请求头 x-admin-token，常量时间比对。
+// 现仅作隐藏应急通道（脚本 / 忘密码 / 老部署），新安装不再依赖它、登录页也不展示。
 const ADMIN_TOKEN = process.env.ADMIN_TOKEN || '';
+// 线上模式开关：设了就强制要求登录；首次进入走「一次性安装密钥」建管理员，之后走用户名密码。
+// 不设且无 users.json / ADMIN_PASSWORD 时仍是本机免登录（本地开发）。
+const AUTH_REQUIRED = /^(1|true|yes)$/i.test(process.env.AUTH_REQUIRED || '');
+// 统一认证密钥：会话签名 + TOTP 密钥加密共用。线上务必配 SESSION_SECRET，
+// 否则 token 模式（无 ADMIN_PASSWORD）会退化成固定值，TOTP 密文也可被离线解开。
+const AUTH_SECRET = process.env.SESSION_SECRET || ADMIN_TOKEN || ADMIN_PASSWORD || '';
 // 前台 Astro 通过内部桥接接口把 store 写操作交给本进程（唯一写者），用共享密钥校验。
 // 未配置时桥接接口一律 503，避免把写通道意外暴露出去。
 const STORE_SECRET = process.env.STORE_SECRET || '';
@@ -238,8 +248,12 @@ function removeProjectFromRegistry(id) {
   });
   reloadRegistry();
   dropProjectCaches(id);
-  // 默认项目换了，用户表也跟着换（登录态可能失效，属于预期）
-  if (defaultChanged) userStore = makeUserStore();
+  // 默认项目换了，用户表 / 安装密钥 / 邀请码一起换（登录态可能失效，属于预期）
+  if (defaultChanged) {
+    userStore = makeUserStore();
+    setupStore = createSetup({ dataDir: defaultDataDir() });
+    invitesStore = createInvites({ dataDir: defaultDataDir() });
+  }
   return { ...removed, defaultProject: registry.defaultProject };
 }
 const updater = createUpdater();
@@ -533,13 +547,17 @@ function auditFor(projectId) {
   const dataDir = path.isAbsolute(p.dataDir || 'data') ? p.dataDir : path.resolve(__dirname, p.dataDir || 'data');
   return createAudit({ dataDir });
 }
-/** 用户表跟默认项目走；默认项目被换掉时要重建（关项目时用） */
-function makeUserStore() {
+/** 用户表 / 安装密钥 / 邀请码都跟默认项目走；默认项目被换掉时一起重建（关项目时用） */
+function defaultDataDir() {
   const p = registry.projects.find((x) => x.id === registry.defaultProject) || registry.projects[0];
-  const dataDir = path.isAbsolute(p.dataDir || 'data') ? p.dataDir : path.resolve(__dirname, p.dataDir || 'data');
-  return createUsers({ dataDir });
+  return path.isAbsolute(p.dataDir || 'data') ? p.dataDir : path.resolve(__dirname, p.dataDir || 'data');
+}
+function makeUserStore() {
+  return createUsers({ dataDir: defaultDataDir(), totpSecret: AUTH_SECRET });
 }
 let userStore = makeUserStore();
+let setupStore = createSetup({ dataDir: defaultDataDir() });
+let invitesStore = createInvites({ dataDir: defaultDataDir() });
 
 /** projectId -> 媒体库实例（uploadDir 递归扫描 + 引用检查 + 安全删除） */
 function mediaFor(projectId) {
@@ -819,9 +837,8 @@ function blockDefsFor(projectId) {
 
 // ---------------- 鉴权 ----------------
 
-// 会话签名密钥不能只依赖 ADMIN_PASSWORD：token 模式下它为空，会让签名退化成固定值。
 const sessionSecret = crypto.createHash('sha256')
-  .update(`intence|${process.env.SESSION_SECRET || ADMIN_TOKEN || ADMIN_PASSWORD || 'local'}`)
+  .update(`intence|${AUTH_SECRET || 'local'}`)
   .digest();
 
 function sign(payload) {
@@ -857,6 +874,32 @@ function validToken(token) {
   }
   // 旧版纯时间戳 cookie：只在没有用户表且有 ADMIN_PASSWORD 时兼容
   return !userStore.exists() && ADMIN_PASSWORD ? { username: 'admin', role: 'admin' } : null;
+}
+
+/**
+ * 两步验证 challenge token：密码正确但账号开了 2FA 时，先签发这个短时令牌（5 分钟）。
+ * 它不是会话凭证，过不了 needsLogin，只能用来换 /api/login/mfa 的正式 cookie。
+ * 用独立前缀签名，避免和 30 天的会话 token 混用。
+ */
+const MFA_TTL = 5 * 60 * 1000;
+function makeMfaToken(username) {
+  const payload = Buffer.from(JSON.stringify({ p: 'mfa', iat: Date.now(), u: username })).toString('base64url');
+  return `${payload}.${sign(`mfa|${payload}`)}`;
+}
+function validMfaToken(token) {
+  const [payload, sig] = String(token || '').split('.');
+  if (!payload || !sig) return null;
+  const expected = sign(`mfa|${payload}`);
+  if (sig.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
+  let data;
+  try { data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')); }
+  catch { return null; }
+  if (data?.p !== 'mfa') return null;
+  const age = Date.now() - Number(data.iat || 0);
+  if (!Number.isFinite(age) || age < 0 || age > MFA_TTL) return null;
+  const rec = userStore.exists() ? userStore.get(String(data.u || '')) : null;
+  if (!rec || rec.enabled === false) return null;
+  return rec.username;
 }
 
 /** 密码登录限流：按 IP + 用户名在内存计数，不写 store.json */
@@ -902,10 +945,16 @@ function validAdminToken(req) {
   const want = Buffer.from(ADMIN_TOKEN);
   return got.length === want.length && crypto.timingSafeEqual(got, want);
 }
-/** 登录方式：配了 ADMIN_TOKEN 走 token；否则有密码/用户表走密码；都没有则不需要登录（本机开发） */
+/**
+ * 登录方式：
+ * - ADMIN_TOKEN 存在 → token（隐藏应急通道，登录页默认不展示）
+ * - AUTH_REQUIRED 或 ADMIN_PASSWORD 或已有用户表 → password
+ * - 都没有 → none（本机开发免登录）
+ * 新安装走 AUTH_REQUIRED + 首次安装密钥建管理员，不再依赖 ADMIN_TOKEN。
+ */
 function authMode() {
   if (ADMIN_TOKEN) return 'token';
-  if (ADMIN_PASSWORD || userStore.exists()) return 'password';
+  if (AUTH_REQUIRED || ADMIN_PASSWORD || userStore.exists()) return 'password';
   return 'none';
 }
 function authRequired() {
@@ -1290,8 +1339,13 @@ function sessionPayload(req) {
     projectSwitcher: projectSwitcherEnabled(),
     version: VERSION,
     basePath: BASE_PATH,
-    // 没启用登录的本机开发不需要 bootstrap；匿名会话本身就有 admin 权限
+    // 首次安装：需要登录但还没有任何用户 → 前端显示「一次性安装密钥 + 创建管理员」
+    setupRequired: authRequired() && !userStore.exists(),
+    // 兼容老前端字段：语义与 setupRequired 相同
     bootstrapRequired: authRequired() && !userStore.exists(),
+    // 有可用的邀请码 → 登录页显示「凭邀请码注册」入口
+    inviteOpen: authRequired() && userStore.exists()
+      && invitesStore.list().some((x) => x.status === 'active'),
     user: !needLogin ? currentUser(req) : null,
   };
 }
@@ -1416,16 +1470,29 @@ async function handleApi(req, res, url) {
     } catch { /* 审计失败不能挡登录 */ }
   };
 
+  // 首次安装 / 注册共用的密码强度校验：至少 10 位，含字母和数字
+  const strongPassword = (pw) => {
+    const s = String(pw || '');
+    if (s.length < 10) return '密码至少 10 位';
+    if (!/[A-Za-z]/.test(s) || !/\d/.test(s)) return '密码要同时包含字母和数字';
+    return '';
+  };
+  // users.json 里取出的原始记录（带 v）转公开形状，MFA 登录成功时用
+  const publicUserOf = (u) => ({
+    username: u.username, role: u.role, name: u.name || u.username, bio: u.bio || '',
+    email: u.email || '', enabled: u.enabled !== false, v: Number(u.v || 1),
+    createdAt: u.createdAt || '', twoFactor: Boolean(u.totp?.enabled),
+  });
+
   if (route === 'login' && req.method === 'POST') {
     const body = await readBody(req);
-    // 管理 Token：bootstrap / 忘密码 / 脚本调用，永远保留
+    // 管理 Token：隐藏应急通道（脚本 / 忘密码 / 老部署），登录页默认不展示
     if (body.token || req.headers['x-admin-token']) {
       if (!validAdminTokenValue(body, req)) {
         auditLogin('token-fail', String(body.username || 'token'));
         return json(res, { error: 'Token 校验失败' }, 401);
       }
       if (!userStore.exists()) return json(res, { ok: true, bootstrapRequired: true, user: { username: 'admin', role: 'admin' } });
-      // 签真实管理员：用户表里的用户名才过得了 validToken 的存在性校验
       const admin = tokenLoginUser();
       if (!admin) return json(res, { error: '用户表里没有启用的管理员' }, 403);
       auditLogin('token', admin.username);
@@ -1443,6 +1510,11 @@ async function handleApi(req, res, url) {
         return json(res, { error: '用户名或密码错误' }, 401);
       }
       clearLoginFails(key);
+      // 开了两步验证：密码通过只发 challenge，不发正式会话
+      if (userStore.totpState(user.username)) {
+        auditLogin('mfa-challenge', username);
+        return json(res, { ok: true, mfaRequired: true, mfaToken: makeMfaToken(user.username), user });
+      }
       auditLogin('password', username);
       return json(res, { ok: true, via: 'password', user }, 200, cookieFor(user, user.v));
     }
@@ -1452,7 +1524,77 @@ async function handleApi(req, res, url) {
     return json(res, { ok: true, via: 'password', user }, 200, cookieFor(user, 1));
   }
 
-  // token 通过后强制创建第一个管理员，之后日常走用户名密码
+  // 两步验证第二关：动态码或恢复码，成功才签正式会话 cookie
+  if (route === 'login/mfa' && req.method === 'POST') {
+    const body = await readBody(req);
+    const username = validMfaToken(body.mfaToken);
+    if (!username) return json(res, { error: '验证已过期，请重新登录' }, 401);
+    const key = `${loginKey(req, username)}|mfa`;
+    if (loginBlocked(key)) return json(res, { error: '尝试次数过多，请稍后再试' }, 429);
+    const code = String(body.code || '').trim();
+    let ok = false;
+    if (/^\d{6}$/.test(code)) ok = userStore.totpCheck(username, code, verifyTotpCode);
+    if (!ok && body.recovery) ok = userStore.recoveryUse(username, body.recovery);
+    if (!ok) {
+      noteLoginFail(key);
+      auditLogin('mfa-fail', username);
+      return json(res, { error: '动态码或恢复码不正确' }, 401);
+    }
+    clearLoginFails(key);
+    const user = userStore.get(username);
+    auditLogin('mfa', username);
+    return json(res, { ok: true, via: 'mfa', user: publicUserOf(user) }, 200, cookieFor(user, user.v));
+  }
+
+  // 首次安装：凭一次性安装密钥创建第一个管理员（不需要 ADMIN_TOKEN）
+  if (route === 'setup' && req.method === 'POST') {
+    if (!authRequired()) return json(res, { error: '本机开发模式无需安装' }, 404);
+    if (userStore.exists()) return json(res, { error: '管理员已存在' }, 409);
+    const body = await readBody(req);
+    if (!setupStore.verify(body.key)) return json(res, { error: '安装密钥无效或已过期' }, 401);
+    const err = strongPassword(body.password);
+    if (err) return json(res, { error: err }, 400);
+    try {
+      const user = userStore.save({
+        username: body.username, password: body.password, role: 'admin',
+        name: body.name || body.username, email: body.email || '', bio: '', enabled: true,
+      });
+      setupStore.consume();
+      auditLogin('setup', user.username);
+      return json(res, { ok: true, user }, 200, cookieFor(user, user.v));
+    } catch (e) { return json(res, { error: e.message }, 400); }
+  }
+
+  // 邀请码自助注册：管理员在「系统 → 用户」发码，凭码建 editor / admin
+  if (route === 'register' && req.method === 'POST') {
+    if (!authRequired() || !invitesStore.exists()) return json(res, { error: '邀请码注册未启用' }, 404);
+    if (userStore.exists()) {
+      const body = await readBody(req);
+      const chk = invitesStore.check(body.code, body.email);
+      if (!chk.ok) return json(res, {
+        error: chk.reason === 'used' ? '邀请码已使用'
+          : chk.reason === 'expired' ? '邀请码已过期'
+            : chk.reason === 'email-mismatch' ? '邮箱与邀请码指定的不一致' : '邀请码无效',
+      }, 401);
+      const err = strongPassword(body.password);
+      if (err) return json(res, { error: err }, 400);
+      const key = `${loginKey(req, body.username)}|reg`;
+      if (loginBlocked(key)) return json(res, { error: '操作太频繁，请稍后再试' }, 429);
+      try {
+        const user = userStore.save({
+          username: body.username, password: body.password, role: chk.invite.role,
+          name: body.name || body.username, email: body.email || chk.invite.email || '', bio: '', enabled: true,
+        });
+        invitesStore.consume(body.code, user.username, user.email);
+        clearLoginFails(key);
+        auditLogin('register', user.username);
+        return json(res, { ok: true, user }, 200, cookieFor(user, user.v));
+      } catch (e) { noteLoginFail(key); return json(res, { error: e.message }, 400); }
+    }
+    return json(res, { error: '请先创建管理员' }, 409);
+  }
+
+  // token + 安装密钥的旧 bootstrap 通道：保留给既有部署，登录页不再展示
   if (route === 'bootstrap' && req.method === 'POST') {
     if (!ADMIN_TOKEN) return json(res, { error: 'ADMIN_TOKEN 未配置' }, 404);
     const body = await readBody(req);
@@ -1731,6 +1873,95 @@ async function handleApi(req, res, url) {
       if (req.method === 'DELETE') return json(res, { ok: true, ...userStore.remove(String(body.username || '')) });
       return send(res, 405, 'Method not allowed');
     } catch (e) { return json(res, { error: e.message }, 400); }
+  }
+
+  // ---- 两步验证管理：每个人只能改自己的；所有敏感操作都要重验当前密码 ----
+  if (sub.startsWith('2fa')) {
+    const me = String(user.username || '');
+    // 改密验证：用用户表里的 authenticate，绝不接受 token 会话绕过
+    const confirmPassword = (password) => Boolean(password && userStore.authenticate(me, password));
+    if (sub === '2fa' && req.method === 'GET') {
+      const st = userStore.totpState(me);
+      return json(res, { enabled: Boolean(st), recoveryCount: st?.recoveryCount || 0 });
+    }
+    // 第一步：生成新密钥并回显（此时尚未启用），拿去验证器 App 扫码
+    if (sub === '2fa/setup' && req.method === 'POST') {
+      const body = await readBody(req);
+      if (!confirmPassword(body.password)) return json(res, { error: '当前密码不正确' }, 401);
+      const secret = newTotpSecret();
+      userStore.totpSetup(me, secret);
+      return json(res, {
+        ok: true, secret,
+        uri: provisioningUri(secret, me, SITE_NAME || 'Intence'),
+        hint: '用验证器 App 扫码或手动输入密钥，输入 6 位动态码完成绑定',
+      });
+    }
+    // 第二步：动态码校验通过才真正启用，并一次性回显恢复码
+    if (sub === '2fa/enable' && req.method === 'POST') {
+      const body = await readBody(req);
+      if (!confirmPassword(body.password)) return json(res, { error: '当前密码不正确' }, 401);
+      const code = String(body.code || '').trim();
+      // 绑定阶段 enabled 还是 false，要允许校验待启用的密钥
+      if (!/^\d{6}$/.test(code) || !userStore.totpCheck(me, code, verifyTotpCode, true)) {
+        return json(res, { error: '动态码不正确' }, 401);
+      }
+      const codes = newRecoveryCodes(10);
+      userStore.totpEnable(me, codes.map(hashRecovery));
+      auditLogin('2fa-enable', me);
+      return json(res, { ok: true, recoveryCodes: codes });
+    }
+    // 关闭 2FA：要当前密码 + 动态码（或恢复码），防止会话劫持后一键关掉保护
+    if (sub === '2fa/disable' && req.method === 'POST') {
+      const body = await readBody(req);
+      if (!confirmPassword(body.password)) return json(res, { error: '当前密码不正确' }, 401);
+      const code = String(body.code || '').trim();
+      const byCode = /^\d{6}$/.test(code) && userStore.totpCheck(me, code, verifyTotpCode);
+      const byRecovery = body.recovery && userStore.recoveryUse(me, body.recovery);
+      if (!byCode && !byRecovery) return json(res, { error: '动态码或恢复码不正确' }, 401);
+      userStore.totpDisable(me);
+      auditLogin('2fa-disable', me);
+      return json(res, { ok: true });
+    }
+    // 重置恢复码：旧的一组全部作废，同样要密码
+    if (sub === '2fa/recovery' && req.method === 'POST') {
+      const body = await readBody(req);
+      if (!confirmPassword(body.password)) return json(res, { error: '当前密码不正确' }, 401);
+      const codes = newRecoveryCodes(10);
+      userStore.recoveryReset(me, codes.map(hashRecovery));
+      return json(res, { ok: true, recoveryCodes: codes });
+    }
+    // 管理员强制关闭某用户的 2FA（用户丢密钥 + 恢复码都用光时的兜底）
+    if (sub === '2fa/reset' && req.method === 'POST') {
+      if (user.role !== 'admin') return json(res, { error: 'forbidden' }, 403);
+      const body = await readBody(req);
+      const target = String(body.username || '');
+      if (!userStore.get(target)) return json(res, { error: '用户不存在' }, 404);
+      userStore.totpDisable(target);
+      auditLogin('2fa-reset-by-admin', target);
+      return json(res, { ok: true });
+    }
+    return json(res, { error: 'not found: /api/admin/' + sub }, 404);
+  }
+
+  // ---- 邀请码管理：仅管理员 ----
+  if (sub.startsWith('invites')) {
+    if (user.role !== 'admin') return json(res, { error: 'forbidden' }, 403);
+    if (sub === 'invites' && req.method === 'GET') return json(res, { invites: invitesStore.list() });
+    if (sub === 'invites' && req.method === 'POST') {
+      const body = await readBody(req);
+      const ttlDays = Math.min(30, Math.max(1, Number(body.ttlDays || 7)));
+      try {
+        const inv = invitesStore.create({
+          role: body.role, email: body.email, createdBy: String(user.username || ''), ttlMs: ttlDays * 86400000,
+        });
+        return json(res, { ok: true, invite: inv });
+      } catch (e) { return json(res, { error: e.message }, 400); }
+    }
+    if (sub === 'invites/revoke' && req.method === 'POST') {
+      const body = await readBody(req);
+      return json(res, { ok: invitesStore.revoke(body.id || body.code) });
+    }
+    return json(res, { error: 'not found: /api/admin/' + sub }, 404);
   }
 
   // ---- 修订：保存前快照、历史列表、原文、回滚 ----
@@ -2501,7 +2732,25 @@ function onListening() {
     for (const hint of manifestHints(p)) console.log(`    ⚠ ${hint}`);
   }
   const mode = authMode();
-  console.log(`登录：${mode === 'none' ? '未启用（仅本机开发）' : mode === 'token' ? '已启用（ADMIN_TOKEN）' : '已启用（用户名密码）'}`);
+  console.log(`登录：${mode === 'none' ? '未启用（仅本机开发）' : mode === 'token' ? '已启用（ADMIN_TOKEN 应急通道）' : '已启用（用户名密码 + 可选两步验证）'}`);
+  // 首次安装：需要登录却还没有用户时，生成一条一次性密钥打印到日志（24 小时有效，用完即失效）
+  if (authRequired() && !userStore.exists() && !ADMIN_TOKEN) {
+    const gen = setupStore.ensure();
+    if (gen.key) {
+      console.log('');
+      console.log('  ┌──────────────────────────────────────────────┐');
+      console.log('  │  首次安装密钥（创建第一个管理员，仅此一次）  │');
+      console.log('  │  ' + gen.key.padEnd(42) + '  │');
+      console.log('  └──────────────────────────────────────────────┘');
+      console.log('  打开后台，用这条密钥设置管理员用户名与密码。重启不会换密钥，用完即失效。');
+      console.log('');
+    } else {
+      console.log('  首次安装密钥已生成（见 shared/setup.json），打开后台完成初始化。');
+    }
+  }
+  if (AUTH_REQUIRED && !process.env.SESSION_SECRET && !ADMIN_TOKEN && !ADMIN_PASSWORD) {
+    console.warn('  ⚠ 线上模式建议配 SESSION_SECRET：否则两步验证密钥可被离线解开。');
+  }
   console.log('按 Ctrl+C 停止。');
 }
 

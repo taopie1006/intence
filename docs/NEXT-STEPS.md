@@ -351,4 +351,9 @@ data/
     老清单里的 `appearance-login` 仍指向同一面板，站点清单不用改。demo 加了 `previewDir`，后台 `/preview/` 直接看前台构建产物。
   - 剩余：`examples/minimal-astro/` 仍是旧布局（内容 JSON 在根 `data/`），迁到 `src/data/` 与抽独立仓库 `intence-template`、
     `intence init` / `start.mjs` 向导、薄模板页面补齐、`_intence/` 组装脚本、CF Pages 上线路径都未做（归 v0.9 正式独立版）。
+  - 2026-12-11（随 v0.7.2）：登录体系改成面向真实用户。新增 `AUTH_REQUIRED` + 一次性安装密钥建首个管理员
+    （`lib/setup.mjs`，24h / 只存哈希 / 用完即删）、一次性邀请码自助注册（`lib/invites.mjs`）、
+    TOTP + 恢复码（`lib/totp.mjs`，密钥用 `SESSION_SECRET` 加密）。新接口 `/api/setup`、`/api/login/mfa`、
+    `/api/admin/2fa*`、`/api/admin/invites*`、`/api/register`。`ADMIN_TOKEN` 降级为应急兼容，本地免登录不变。
+    临时副本 E2E 已跑通安装 → 登录 → 绑定 → 两步登录 → 恢复码 → 邀请注册 editor → 权限隔离；两站线上未动。
   - 下一步：按 `docs/DECISIONS.md` 第 9 节顺序推进（拆 `public/app.js` 为原生 ESM → 薄模板 → 组装 / 向导 → 上线路径 → 发版），一次一件。
