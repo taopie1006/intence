@@ -5,6 +5,23 @@
 版本口径（2026-12-10 用户定）：当前仓库 **v0.7.0** 起步（契约草案），后台评审改动走 **v0.7.x**；
 **不发 v1.0.0**，等大致可用后从 **v0.9** 起做正式独立版并公开。
 
+## v0.7.5 — 2026-12-11（app 级基线升级为完整 demo 清单：站点只能加不能减）
+
+- **口径**：demo 清单（`examples/minimal-astro/manifest.json`）就是 Intence 实际拥有的 app 级能力面板；
+  demo 只是查看后台 / 演示前台的通道，与某个具体站点无关。因此站点清单只能在这份基线上「做加法」（站点专有面板），
+  **不能做减法**（删掉或禁用 app 级面板）。v0.7.4 只硬编码了 `system-settings` / `system-smtp` 两项，
+  换用旧清单的站点仍会丢 `content-types` / `appearance-style` 等；本版改为以整份 demo 清单为基线统一注入。
+- **实现**：`server.mjs` 的清单出口（`GET /api/manifest` + 首屏 `intence-boot` 注入）统一经 `withAppPanels()`：
+  基线 17 项缺则补、被 `enabled:false` 禁用的纠正为启用、旧 slug `appearance-login` 就地升级为 `system-settings`；
+  基线从随版本发布的 demo 清单读取（不会被站点的 apply-*-customizations 覆盖），以后 demo 加面板所有站点升级后自动拥有。
+  站点专有的面板（如 `system-members` / `content-messages` / `content-deals` / `content-affiliate`）和实例级内容类型残渣
+  （`content-tools` / `content-likes` / `content-clicks`，不在基线内）原样保留，不覆盖站点自定义的名字/提示。
+- **层级澄清**：`content-types`（内容类型引擎/定义）是 app 级通用能力，必须保留；
+  `content-tools` / `content-likes` / `content-clicks` 是用该引擎创建的**站点内容类型实例**，属另一层，是抽取遗留，保持禁用。
+- **验证**：用真实 HS 清单（`shared/housescenery.manifest.json`）起隔离服务，两个清单出口均为 24 项 / enabled 21：
+  demo 基线 17 项全部到位且启用，`system-settings` / `system-smtp` / `appearance-style` 补入，`content-types` 纠正为启用，
+  旧 slug 清除无重复；站点专有 4 项保留、3 项实例残渣保持禁用。HS 实例上 `theme`/`types`/`admin-ui`/`smtp` 接口均存在（401 需登录，非 404）。两站线上未动。
+
 ## v0.7.4 — 2026-12-11（修复 app 级面板随站点清单丢失 + 模板阶段脚手架）
 
 - **修复：升级后「后台设置」「邮件设置」面板消失**。根因是这两个面板是后台自身能力（app 级），却被当成普通清单项：
