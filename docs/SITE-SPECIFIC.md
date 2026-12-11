@@ -147,8 +147,13 @@
 
 1. **通用源码**：删 `lib/deals.mjs`、`lib/tools.mjs`、`lib/products.mjs`；
    从 `server.mjs` 删 `dealsFor` / `toolsFor` / `productsFor` 懒创建、`/deals` `/tools` `/products` 路由、
-   发布扫描与修订快照中的对应分支；从 `public/app.js` 删 `renderDeals` / `renderTools` / `renderProducts` / 菜单与 tab 分发；
-   从 `public/i18n/index.js` 删上述 zh/en 文案；从 `lib/store.mjs` / `lib/d1store.mjs` 删链接与点击相关方法（保留 store 层其余能力）。
+   发布扫描与修订快照中的对应分支、affiliate 的 links CRUD 路由（`/links` `/links/import` 的 GET/PUT/POST）；
+   从 `public/app.js` 删 `renderDeals` / `renderTools` / `renderProducts` / `renderLinks` / `renderD1Stats`（likes/clicks 独立面板是做两站时的遗留，
+   不在通用基线内）、菜单与 tab 分发；从 `public/core/constants.js` 编辑器名单删 `content-tools` / `content-affiliate`；
+   从 `public/i18n/index.js` 删上述 zh/en 专有文案。
+   **`lib/store.mjs` / `lib/d1store.mjs` 的 links/clicks 数据方法保留**（2026-12-11 勘误，覆盖原文"删链接与点击相关方法"）：
+   这两个模块是通用 store 层，links/clicks 与 redirects/comments/likes 共用同一份 `store.json` 与 D1 连接；
+   删方法会伤到通用能力，且 `getLinkTable` / `listLinkHits` 等是通用只读视图的数据来源。剥离只删**路由与渲染**，数据层方法与通用 `/api/admin/clicks` 路由保留。
    **共用工具 `lib/import.mjs` / `lib/tsdata.mjs` 不删。**
 2. **配置**：不复制 `dataFiles.deals/tools/products`、`dealsDir` / `dealsFieldMap` / `dealsReadOnly`、
    `productsDir` / `productsVar` / `productsMainFile`、`toolsFile` 等绑定；`promosFile` 保留（区块机制通用）。
@@ -159,5 +164,8 @@
 4. **清单**：模板清单以 `examples/minimal-astro/manifest.json` 为准，`deals-banner` 已于第 6 步前置阶段删除；
    不从本仓库根 `public/manifest.json` 复制清单（它仍是青松线上在用的一份，带四个专有名与横幅区），
    青松若要继续编辑横幅，把该区块搬进青松自己的站点清单。
-5. **验收**：模板后台只剩第 3.2 节的 15 个面板；四类 API 均不存在；模板 `appearance-blocks` 只有 `sidebar-promos`；
-   青松 / HS 实例不受影响（本仓库能力保留）。
+5. **验收**（2026-12-11 更新为 17 项基线，覆盖原"15 个面板"旧口径）：
+   模板后台只剩 demo 清单的 **17 项 app 级基线**（第 3.2 节 15 个前台面板 + `system-settings` + `system-smtp`）；
+   四类专有的 deals / tools / products / affiliate(links) API 均 404（通用只读 `/api/admin/clicks` 保留）；
+   模板 `appearance-blocks` 只有 `sidebar-promos`；青松 / HS 实例不受影响（本仓库能力保留）。
+   实现在 `bin/strip-site-specific.mjs`（由 `intence init` 组装 `_intence/` 时调用，只改副本）。

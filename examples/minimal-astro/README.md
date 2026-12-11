@@ -5,23 +5,26 @@
 
 ## 数据剥离口径
 
-- 本模板的数据在 `data/` 与 `src/content/articles/`：只放**一页示例页面、一篇示例文章、示例页头/页脚**用于点选，
-  其余运行时数据（评论、访问、点击等）为空；`public/uploads/` 为空目录。示例内容可随时删除，不影响通用能力。
+- **内容 JSON 在 `src/data/`**（站点 / 分类标签 / 页面 / 区块 / 代码），文章 md 在 `src/content/articles/`；
+  只放**一页示例页面、一篇示例文章、示例页头/页脚**用于点选，示例内容可随时删除，不影响通用能力。
+- **运行时数据在 `data/`**（评论 / 访问 / 点击 / 用户 / 后台设置等，为空）；`public/uploads/` 为空目录。
+  运行时数据不发布、不进前台构建。
 - 真实的 qingsong / HouseScenery 数据**不在仓库里**，各自通过本机 `projects.local.json`（进 `.gitignore`）的 `dataDir` / `articlesDir` / `dataFiles` 指向自己的目录，Intence 启动时读取。仓库根的 `data/` 也是空目录。
-- 本机 `projects.local.json` 存在时优先于仓库的 `projects.json`。两个注册表里都已登记本模板（id = `demo`，名称「基础模板 Demo」）：启动后台后，在左上角项目下拉里选「基础模板 Demo」即可点进来查看通用版真实具备的 15 个面板，全程不碰真实站点数据。
+- 本机 `projects.local.json` 存在时优先于仓库的 `projects.json`。两个注册表里都已登记本模板（id = `demo`，名称「基础模板 Demo」）：启动后台后，在左上角项目下拉里选「基础模板 Demo」即可点进来查看通用版真实具备的 17 个面板，全程不碰真实站点数据。
 
 ## 目录契约（后台读写的位置）
 
-| 面板 | 数据文件 |
-|---|---|
-| 站点信息 / 页头 / 页脚 / 样式 | `data/site.json`（`SITE` / `NAV` / `FOOTER_COLUMNS` / `SOCIALS` / `theme`） |
-| 文章 | `src/content/articles/*.md`；草稿在 `data/articles/` |
-| 页面 | `data/pages.json`（`[{slug, md}]`） |
-| 分类 / 标签 | `data/taxonomy.json`（`categories` / `tags`） |
-| 评论 / 跳转 / 404 / 点击 / 访客 | `data/store.json` |
-| 媒体库 | `public/uploads/` |
-| 代码统计 | `data/code.json` |
-| 区块 | `data/promos.json`（区块名由 `manifest.json` 的 `blocks[].varName` 决定） |
+| 面板 | 数据文件 | 类型 |
+|---|---|---|
+| 站点信息 / 页头 / 页脚 / 样式 | `src/data/site.json`（`SITE` / `NAV` / `FOOTER_COLUMNS` / `SOCIALS` / `theme`） | 内容 |
+| 文章 | `src/content/articles/*.md`；草稿在 `data/articles/` | 内容 / 运行时 |
+| 页面 | `src/data/pages.json`（`[{slug, md}]`） | 内容 |
+| 分类 / 标签 | `src/data/taxonomy.json`（`categories` / `tags`） | 内容 |
+| 代码统计 | `src/data/code.json` | 内容 |
+| 区块 | `src/data/promos.json`（区块名由 `manifest.json` 的 `blocks[].varName` 决定） | 内容 |
+| 评论 / 跳转 / 404 / 点击 / 访客 | `data/store.json` | 运行时 |
+| 媒体库 | `public/uploads/` | 运行时 |
+| 用户 / 后台设置 / 邮件 | `data/users.json` / `data/admin-ui.json` / `data/smtp.json` | 运行时 |
 | 内容类型 | `dataDir/content-types.json` + `dataDir/content-types/`（缺省文件时返回空表） |
 | 用户 | `dataDir/users.json`（缺省时空表） |
 
@@ -30,12 +33,12 @@
 
 ## 本模板固定的通用能力基线
 
-共 16 个面板，按分组：
+共 17 个面板，按分组：
 
 - 当前项目：站点信息、用户
 - 内容：页面、文章、媒体库、分类（类目 + 标签）、评论、内容类型
 - 外观：样式、页头、页脚、区块
-- 系统：后台设置、跳转规则、404 记录、代码统计
+- 系统：后台设置、邮件设置、跳转规则、404 记录、代码统计
 
 能力定义与两站差异对照见 [`docs/GENERIC-CAPABILITIES.md`](../../docs/GENERIC-CAPABILITIES.md)。
 
@@ -57,5 +60,6 @@ cd examples/minimal-astro && npm install && npm run build
 
 想边改边看（热更新）也行：`npm run dev`，那是 Astro 自己的开发服务器，跟后台的 `/preview/` 是两条路。
 
-`src/pages/index.astro` 从 `data/articles.json` 读文章列表，`articles/[slug].astro` 按 slug 渲染。
-这两个 JSON/MD 文件由后台面板写入；要发布到前台时按你的站点流程构建即可。
+`src/pages/index.astro` 从 `src/data/site.json` 读站点信息、从 `data/articles.json`（运行时镜像）读文章列表，
+`articles/[slug].astro` 按 slug 渲染。内容 JSON 由后台写进 `src/data/`，运行时数据留在 `data/`；
+要发布到前台时按你的站点流程构建即可。

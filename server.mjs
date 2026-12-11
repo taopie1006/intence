@@ -805,15 +805,27 @@ function codesFor(projectId) {
 // 与任何具体站点的定制无关。所以站点清单只能在这份基线上「做加法」（站点专有面板），
 // 不能「做减法」（删掉或禁用 app 级面板）。以后 demo 清单加任何面板，所有站点升级后自动拥有。
 // 这份文件随版本发布，且不会被站点的 apply-*-customizations 覆盖。
-const APP_BASELINE_FILE = path.join(ROOT, 'examples/minimal-astro/manifest.json');
+// 两种安装形态的基线落点：
+//   1) 主仓 / 两站 release：examples/minimal-astro/manifest.json（随版本发布，站点定制脚本覆盖不到）；
+//   2) 独立站点（intence init 从模板组装）：模板没有 examples/ 目录，基线就是站点根 manifest.json（同样是随版本发布的干净 17 项清单）。
+// 优先读 (1)，读不到回退 (2)；都读不到就不注入，不阻断启动。
+const APP_BASELINE_FILES = [
+  path.join(ROOT, 'examples/minimal-astro/manifest.json'),
+  path.join(ROOT, 'manifest.json'),
+];
 const APP_BASELINE_CACHE = { items: null };
 function appBaseline() {
   if (APP_BASELINE_CACHE.items) return APP_BASELINE_CACHE.items;
   let items = [];
-  try {
-    const m = JSON.parse(fs.readFileSync(APP_BASELINE_FILE, 'utf8'));
-    if (Array.isArray(m.items)) items = m.items.filter((x) => x.slug && x.enabled !== false).map((x) => ({ ...x, enabled: true }));
-  } catch { /* 基线读不到就不注入，不阻断启动 */ }
+  for (const file of APP_BASELINE_FILES) {
+    try {
+      const m = JSON.parse(fs.readFileSync(file, 'utf8'));
+      if (Array.isArray(m.items) && m.items.length) {
+        items = m.items.filter((x) => x.slug && x.enabled !== false).map((x) => ({ ...x, enabled: true }));
+        break;
+      }
+    } catch { /* 读不到就试下一个落点 */ }
+  }
   APP_BASELINE_CACHE.items = items;
   return items;
 }

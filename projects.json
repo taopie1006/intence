@@ -10,20 +10,23 @@
       "articlesDir": "examples/minimal-astro/src/content/articles",
       "manifest": "examples/minimal-astro/manifest.json",
       "dataFiles": {
-        "site": "site.json",
-        "code": "code.json",
-        "categories": "taxonomy.json",
-        "tags": "taxonomy.json",
-        "pages": "pages.json",
-        "promos": "promos.json"
+        "site": "../src/data/site.json",
+        "code": "../src/data/code.json",
+        "categories": "../src/data/taxonomy.json",
+        "tags": "../src/data/taxonomy.json",
+        "pages": "../src/data/pages.json",
+        "promos": "../src/data/promos.json"
       },
+      "publishRepoDir": "src/data",
+      "articleRepoDir": "src/content/articles",
+      "uploadRepoDir": "public/uploads",
       "taxonomy": {
         "treePath": "categories",
         "tagsPath": "tags"
       },
       "uploadDir": "examples/minimal-astro/public/uploads",
       "uploadPrefix": "/uploads/",
-      "note": "通用演示模板：data/ 下有一页示例页面、示例页头/页脚与分类标签，src/content/articles/ 有一篇示例文章，manifest 只启用通用面板。后台写这些文件，Astro 最小站从同一处读。真实站点请在自己的 projects.local.json 里指向各自仓库，不要把数据复制进 Intence。",
+      "note": "通用演示模板：内容 JSON 在 src/data/（站点/分类/页面/区块/代码），运行时数据在 data/，文章 md 在 src/content/articles/。后台写这些文件，Astro 最小站从同一处读。真实站点请在自己的 projects.local.json 里指向各自仓库，不要把数据复制进 Intence。",
       "locked": true,
       "previewDir": "examples/minimal-astro/dist"
     }

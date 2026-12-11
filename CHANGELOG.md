@@ -5,6 +5,24 @@
 版本口径（2026-12-10 用户定）：当前仓库 **v0.7.0** 起步（契约草案），后台评审改动走 **v0.7.x**；
 **不发 v1.0.0**，等大致可用后从 **v0.9** 起做正式独立版并公开。
 
+## v0.7.6 — 2026-12-11（模板组装剥离站点专有后端 + demo 迁契约布局）
+
+- **`intence init` 组装 `_intence/` 时剥离四类站点专有后端**（deals / tools / products / affiliate-links）：
+  新增 `bin/strip-site-specific.mjs`（规则表 + 命中校验 + 括号匹配，锚点失配即抛错、不静默产坏代码），由 `bin/intence.mjs` 的
+  `assembleBackend()` 调用，**只改 `_intence/` 副本，主仓源码与两站线上零改动**。删三个专有 lib 模块、懒创建/路由/渲染函数/
+  菜单与 tab 分发、constants 编辑器名单、i18n 专有文案。组装后逐文件 `node --check`。
+  - 保留边界（勘误 `docs/SITE-SPECIFIC.md` §5）：`lib/store.mjs` / `lib/d1store.mjs` 的 links/clicks 数据方法与通用只读
+    `/api/admin/clicks` 保留——它们是 store 共用数据层，与 redirects/comments/likes 共用同一份 store.json/D1 连接，删方法会伤通用能力。
+  - 补齐漏剥：`content-likes` / `content-clicks` 菜单分发与 `renderD1Stats` 函数（做两站时的独立统计面板遗留，不在基线内）一并剥掉；
+    剥后无死代码、无失效 i18n 引用。
+- **demo 迁到契约布局**：`examples/minimal-astro/` 的 5 个内容 JSON（site/taxonomy/pages/promos/code）从 `data/` `git mv` 到 `src/data/`；
+  运行时数据（store/articles/authors/admin-ui）留 `data/`。`projects.json` 的 demo `dataFiles` 改指 `../src/data/*.json`，
+  补 `publishRepoDir` / `articleRepoDir` / `uploadRepoDir`；manifest `source` 标注与 README 目录契约同步。
+- **`appBaseline()` 兼容独立站点**：读不到 `examples/minimal-astro/manifest.json` 时回退到站点根 `manifest.json`
+  （`intence init` 组装出的站点没有 examples/ 目录，模板清单就是随版本发布的基线）。两站 release 仍读前者。
+- **验证**：组装临时站点——17 项面板全在、deals/tools/products/links 四类 API 404、语法全过；本地 demo 接口读到 `src/data/` 示例值、
+  Astro build 通过；独立站点删清单项后重启仍为删后状态（独立站点清单即自身基线，符合 WP 模式）。两站线上未动。
+
 ## v0.7.5 — 2026-12-11（app 级基线升级为完整 demo 清单：站点只能加不能减）
 
 - **口径**：demo 清单（`examples/minimal-astro/manifest.json`）就是 Intence 实际拥有的 app 级能力面板；

@@ -378,4 +378,13 @@ data/
     `system-settings` / `system-smtp`，缺则补、`enabled:false` 纠正为启用、旧 slug `appearance-login` 就地升级；其余清单内容原样保留。
     **不是给 HS 清单补项**（那是打补丁，换站点仍会丢），是让中心代码兜底。临时副本用 HS 风格旧清单验证通过；tag + Release v0.7.4 已发，两站线上未动（等各自 self-update）。
   - 2026-12-11（随 v0.7.5）：把 app 级基线从「硬编码两项」升级为「整份 demo 清单」。用户口径：demo 清单（`examples/minimal-astro/manifest.json`）就是 Intence 实际拥有的 app 级能力面板，demo 只是查看后台/演示前台的通道，与某站点无关 → 站点清单只能做加法（站点专有面板），不能做减法（删/禁 app 级面板）。`server.mjs` 把 `APP_LEVEL_PANELS` 改成读随版本发布的 demo 清单（`appBaseline()`），`withAppPanels()` 仍统一注入到两处出口：基线 17 项缺则补、禁用纠正、旧 slug 就地升级；站点专有面板与实例级内容类型残渣（`content-tools`/`likes`/`clicks`，不在基线）原样保留。层级澄清：`content-types`（引擎）是 app 级必备，`content-tools`/`likes`/`clicks` 是用它建的站点实例、属抽取遗留，两者不同层。真实 HS 清单起隔离服务验证两出口均 24 项/enabled 21，17 项到位、站点项保留、残渣禁用；接口在 HS 实例均存在（401 非 404）。tag + Release v0.7.5 已发，两站线上未动（等各自 self-update）。
-  - 下一步：按 `docs/DECISIONS.md` 第 9 节顺序推进（拆 `public/app.js` 为原生 ESM → 薄模板 → 组装 / 向导 → 上线路径 → 发版），一次一件。
+  - 2026-12-11（模板仓 `intence-template` main）：剔除 CF Pages 部署工作流。用户收到 `Deploy to Cloudflare Pages` workflow run 邮件后指出过早——CF Pages 上线路径归 v0.9 正式独立版，当前模板不预置。
+    删除 `.github/workflows/deploy.yml`，AGENTS.md / README.md / CONTRACT.md 改为「模板只产出 dist/，部署交给使用者」；提交 `25b802e` 已推送 main，workflow 不再运行。
+    同提交修 `.gitignore`：`data/` → `/data/`，此前 `src/data/*.json` 被误伤从未入库，现已补提交（模板内容 JSON 真正进 git）。
+  - 2026-12-11（主仓，未发版）：`intence init` 组装 `_intence/` 时剥离站点专有后端能力。新增 `bin/strip-site-specific.mjs`（规则表 + 命中校验 + 括号匹配，失配即抛错、不静默产坏代码），
+    由 `bin/intence.mjs` 的 `assembleBackend()` 调用，只改 `_intence/` 副本、主仓源码与两站线上零改动。剥离 deals / tools / products / affiliate-links 的 lib 模块、import、懒创建、路由、渲染函数、菜单分发、constants、i18n 专有文案；
+    保留 store 层 links/clicks 与 `renderD1Stats`（通用只读视图，§3.1/§5.1）。组装后逐文件 `node --check`。临时站点实测：17 项通用面板 API 全 200，deals/tools/products/links 四类 GET/PUT/POST 全 404，前台 7 页 build 通过。
+  - 2026-12-11（主仓，未发版）：`examples/minimal-astro/` 内容 JSON 迁到契约布局。5 个内容文件（site/taxonomy/pages/promos/code）`git mv` 到 `src/data/`；运行时数据（store/articles/authors/admin-ui）留 `data/`。
+    `projects.json` + 本机 `projects.local.json` 的 demo `dataFiles` 改指 `../src/data/*.json`，补 `publishRepoDir: src/data` / `articleRepoDir` / `uploadRepoDir`；manifest `source` 标注、Astro `index.astro` import、README 目录契约与面板计数（17）同步。
+    实测后台接口读到 `src/data/` 示例值、demo build 通过、首页产物含示例站点名。
+  - 下一步：按 `docs/DECISIONS.md` 第 9 节顺序推进（拆 `public/app.js` 为原生 ESM → 薄模板 → 组装 / 向导 → 上线路径 → 发版），一次一件。主仓本轮改动（剥离 + demo 迁移）未发版，可随下次 v0.7.x 一起发。

@@ -11,6 +11,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { stripSiteSpecific } from './strip-site-specific.mjs';
 
 const MAIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TEMPLATE_REPO = 'https://github.com/taopie1006/intence-template.git';
@@ -94,6 +95,21 @@ function assembleBackend(target) {
   // public/manifest.json 是青松线上清单（带站点专有区块），项目清单用的是站点根 manifest.json。
   copyDir(path.join(MAIN_ROOT, 'public'), path.join(dest, 'public'), new Set(['manifest.json']));
   copyFile(path.join(MAIN_ROOT, 'package.json'), path.join(dest, 'package.json'));
+
+  // 通用模板不带站点专有后端能力：deals / tools / products / affiliate-links。
+  // 只改 _intence/ 副本，主仓源码与两站线上零改动；规则失配会直接抛错。
+  const stripped = stripSiteSpecific(dest);
+
+  // 剥完必须语法正确，否则这次组装判失败，不让坏代码流到站点。
+  for (const rel of ['server.mjs', 'public/app.js', 'public/core/constants.js', 'public/i18n/index.js']) {
+    const full = path.join(dest, rel);
+    if (!fs.existsSync(full)) continue;
+    const chk = spawnSync(process.execPath, ['--check', full], { stdio: 'pipe' });
+    if (chk.status !== 0) {
+      throw new Error(`剥离后语法检查失败：${rel}\n${chk.stderr?.toString() || ''}`);
+    }
+  }
+
   const version = JSON.parse(fs.readFileSync(path.join(MAIN_ROOT, 'package.json'), 'utf8')).version;
   fs.writeFileSync(path.join(dest, 'MANAGED'), `Intence 后台组装产物 v${version}，请勿手改。\n`, 'utf8');
   fs.writeFileSync(path.join(dest, 'source.json'), JSON.stringify({
@@ -105,6 +121,9 @@ function assembleBackend(target) {
     '后台由 `intence init` 从 Intence 主仓组装。要改功能请改主仓后重新组装，不要在这里改。',
     '',
     '后台从站点根读 `.env` / `projects.local.json` / `src/data/` / `data/`。',
+    '',
+    '已剥离站点专有后端能力（deals / tools / products / affiliate-links）：',
+    stripped.map((f) => `  - ${f}`).join('\n'),
     '',
   ].join('\n'), 'utf8');
 
