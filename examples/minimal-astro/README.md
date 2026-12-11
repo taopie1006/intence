@@ -9,8 +9,8 @@
   只放**一页示例页面、一篇示例文章、示例页头/页脚**用于点选，示例内容可随时删除，不影响通用能力。
 - **运行时数据在 `data/`**（评论 / 访问 / 点击 / 用户 / 后台设置等，为空）；`public/uploads/` 为空目录。
   运行时数据不发布、不进前台构建。
-- 真实的 qingsong / HouseScenery 数据**不在仓库里**，各自通过本机 `projects.local.json`（进 `.gitignore`）的 `dataDir` / `articlesDir` / `dataFiles` 指向自己的目录，Intence 启动时读取。仓库根的 `data/` 也是空目录。
-- 本机 `projects.local.json` 存在时优先于仓库的 `projects.json`。两个注册表里都已登记本模板（id = `demo`，名称「基础模板 Demo」）：启动后台后，在左上角项目下拉里选「基础模板 Demo」即可点进来查看通用版真实具备的 17 个面板，全程不碰真实站点数据。
+- 本模板自带一份示例数据，只用来点选演示，**不是任何真实站点的数据副本**。接了别的项目时，通过本机 `projects.local.json`（进 `.gitignore`）的 `dataDir` / `articlesDir` / `dataFiles` 指向该项目自己的目录。仓库根的 `data/` 是空目录。
+- 本机 `projects.local.json` 存在时优先于仓库的 `projects.json`。两个注册表里都已登记本模板（id = `demo`，名称「基础模板 Demo」）：启动后台后，在左上角项目下拉里选「基础模板 Demo」即可查看通用版真实具备的 17 个面板，全程不碰其他项目数据。
 
 ## 目录契约（后台读写的位置）
 
@@ -28,8 +28,7 @@
 | 内容类型 | `dataDir/content-types.json` + `dataDir/content-types/`（缺省文件时返回空表） |
 | 用户 | `dataDir/users.json`（缺省时空表） |
 
-`manifest.json` 只启用通用面板，不含优惠 / 工具 / 联盟产品 / 联盟链接等站点自定义栏目；
-这些由使用方在「内容类型」里自建类型、绑自己的数据文件，通用代码里不预置。
+`manifest.json` 只启用通用面板；需要额外栏目时，在「内容类型」里自建类型并绑自己的数据文件，通用代码里不预置。
 
 ## 本模板固定的通用能力基线
 

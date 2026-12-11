@@ -338,7 +338,7 @@ data/
   - 前端一个骨架 `remoteListPager`（内部 `createPagePrefetch`）：评论、留言、点赞、点击、404、跳转、数据集全部只取当前页；行操作改按 slug / path / id 定位。
   - D1 两个重列表落到 SQL：`pageLinkHits`（COUNT + LIMIT/OFFSET + SUM，原 324KB）、`pageNotFounds`（COUNT(DISTINCT path)，原 335KB）。
   - 例外：联盟链接面板是整表批量编辑器，保留全量；要按页编辑需把保存换成单条 PUT。
-- [ ] 第 6 步：抽通用模板（进行中：契约 + 独立仓库 + init + 薄页面已完成）
+- [x] 第 6 步：抽通用模板（2026-12-11 用户确认完成）
   - 前置已定：`deals-banner` 随 deals 剥离（2026-12-10 用户定）。空白模板 `examples/minimal-astro/manifest.json` 已删该区块定义，
     `data/promos.json` 已删 `dealsBannerData`；`block-manager` 机制不动。青松线上清单仍保留它，抽仓库时按 `docs/SITE-SPECIFIC.md` 第 4 节处理。
   - 已产出 `CONTRACT.md`（内容 / 运行时数据的字段契约、必需页面、`@theme` 规则、三条硬边界）与 `AGENTS.md`（目录职责、禁改项、app.js 拆分顺序、验证命令）。
@@ -388,3 +388,47 @@ data/
     `projects.json` + 本机 `projects.local.json` 的 demo `dataFiles` 改指 `../src/data/*.json`，补 `publishRepoDir: src/data` / `articleRepoDir` / `uploadRepoDir`；manifest `source` 标注、Astro `index.astro` import、README 目录契约与面板计数（17）同步。
     实测后台接口读到 `src/data/` 示例值、demo build 通过、首页产物含示例站点名。
   - 下一步：按 `docs/DECISIONS.md` 第 9 节顺序推进（拆 `public/app.js` 为原生 ESM → 薄模板 → 组装 / 向导 → 上线路径 → 发版），一次一件。主仓本轮改动（剥离 + demo 迁移）未发版，可随下次 v0.7.x 一起发。
+
+---
+
+## 第 7 步：去站点痕迹，做成真正独立的项目（2026-12-11 用户定，尚未开工）
+
+> 背景：第 6 步做完后用户发现仓库里仍到处是青松 / HouseScenery 的字样和讨论过程记录，判断标准只有一条——**跟本项目无关的都该清掉**。
+> 本步**一次性列出全部剩余项**，不再临场判断；开工时按 7a → 7b → 7c 顺序，一次一件。
+
+### 7a 文档与样例（只影响文字，不影响运行）
+
+清完后仓库只留：`README.md`、`CONTRACT.md`、`DEPLOY-PER-SITE.md`、`LICENSE`、`CHANGELOG.md`（历史不动）。
+
+- 已删（2026-12-11，用户授权「不是项目独立的都可以清理掉」）：`docs/DATA-AVAILABILITY.md`、`docs/DATA-AVAILABILITY-housescenery.md`、`docs/HOUSESCENERY-CONFIG-DRAFT.md`、`docs/CORE-ROADMAP.md`（已废弃）、`screenshots/deals.png`。
+- 待处理：
+  - `docs/DECISIONS.md`（9 处站点名）、`docs/NEXT-STEPS.md`（23 处）、`docs/SITE-SPECIFIC.md`（21 处）、`docs/GENERIC-CAPABILITIES.md`（5 处）、`docs/ARTICLE-no-plugin-market.md`：要么删，要么改写成只讲本项目通用能力的版本（**删之前先把口径搬进 `CONTRACT.md`**，别丢决策）。
+  - 根目录 `DEVELOPMENT.md`（764 行内部开发指南，含两站对接细节）、`AGENTS.md`（AI 接力说明，含两站 release 路径）。
+  - `docs/DEPLOY-PER-SITE.md` 开头两处站点名（目标站点先做 X，再复用给 Y）改成中性表述。
+  - 样例侧已顺手改完：`.env.example`（`GITHUB_TOKEN` 说明、`SITE_BRAND_PROJECT` 示例）、`projects.local.json.example`（去掉 deals/tools/products 字段）、`examples/minimal-astro/README.md`。`examples/minimal-astro/README.md` 里指向 `docs/GENERIC-CAPABILITIES.md` 的链接要跟着 7a 的结果处理。
+- **注意**：删文档等于删掉接力文档，删前把仍然有效的口径写进 `CONTRACT.md` / `AGENTS.md` 的继任版本。
+
+### 7b 代码层抽象（原 v0.9 内容，做完才允许删模块）
+
+现状：`lib/deals.mjs`、`lib/products.mjs`、`lib/tools.mjs` + `server.mjs` 路由 + `public/app.js` 面板 + `i18n` 文案是按站点写的，通用代码里仍出现这四个名字（另外 `server.mjs` 的 `affiliate` 分支）。
+
+**不能直接删**：青松与 HouseScenery 两个线上站都从本仓发版升级，删了下次升级它们的清单里仍有菜单项、后端却 404（菜单在、点进去空），比整项消失更难查。
+
+要做的是把「站点专有」变成「通用能力」：
+
+1. **TS 字面量写回做成通用存储**：`lib/collections.mjs` 已有 `storage.kind: "text"` + `parse` / `serialize` 的通道（`textAdapter`），但 `lib/contenttypes.mjs` 的 `STORAGE_KINDS` 只放行 `json / dir / links`。把「读 TS 里的 `export const X: T[] = [...]`、只替换数组字面量、保留类型定义与注释」做成内置存储类型（由后台配置项声明文件名与变量名，不靠 JSON 里写函数），联盟产品、工具这类就都能用「建类型」搞定。
+2. **类目树视图通用化**：`tools` 的分类树与 `taxonomy` 的类目树是同一种结构，抽成内容类型的一个可选视图（`sections` / 树形字段），不再由 `tools.mjs` 单独实现。
+3. **点击统计维持通用只读视图**：已在 `store` 层的 links / clicks 与 `renderD1Stats`，不随剥离走。
+4. **多文件目录按组写回**（`products` 的品牌分组）确认 `dirAdapter` + `groupKey` 已覆盖，缺什么补什么。
+
+### 7c 删除与收尾（7b 验收通过后）
+
+- 删 `lib/deals.mjs` / `lib/products.mjs` / `lib/tools.mjs`，以及 `server.mjs` / `public/app.js` / `i18n` / `constants` 里对应分支；`bin/strip-site-specific.mjs` 的规则表随之退役（主仓已经干净，不再需要组装时剥离）。
+- `scripts/housescenery/` 四个部署脚本：属于站点运维，不属本项目。删之前确认两站的补丁链已另有落点。
+- **两站升级路径必须先定**：要么各冻结一份带这些模块的代码分支，要么两站在各自清单里改成自建内容类型（走 7b 的通用能力）。这一步定了才能删。
+
+### 验收
+
+- 仓库全文检索 `青松|HouseScenery|qingsong|housescenery|managercenter|deals|products|affiliate` 只剩 `CHANGELOG.md` 历史条目与 `scripts/housescenery/`（若 7c 未删）。
+- 两个线上站各用 7b 后的通用能力重建那几类面板，点开有数据、能保存；或已切到冻结分支。
+

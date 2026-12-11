@@ -5,16 +5,18 @@
 > 用途：换模型、换会话还能接上。先读本文和 `CONTRACT.md`，再动代码。
 > 口径优先级：`docs/DECISIONS.md` > `CONTRACT.md` > `docs/NEXT-STEPS.md` > `docs/SITE-SPECIFIC.md` > 散落日志。
 
-## 1. 当前进度（第 6 步：抽通用模板）
+## 1. 当前进度（第 6 步已完成，第 7 步待开工）
 
 - 已完成：第 0–5 步；四类站点专有内容（deals / tools / products / affiliate-links）已列剥离清单；
   `deals-banner` 已按用户 2026-12-10 决定归为站点专有（`docs/SITE-SPECIFIC.md` 第 4 节）。
 - 本轮完成：契约阶段并随 **v0.7.0** 发布。`CONTRACT.md` 先出 v0.7 草案，空白模板删掉 `deals-banner` 区块及其数据字段；后台评审后可能继续修订，走 v0.7.x。
 - 2026-12-11 已完成：独立仓库 `intence-template`（私有远端 `taopie1006/intence-template`，本地首提交 `924ee48`）、17 项清单 + Astro 薄页面 7 页、
   `intence init` 脚手架（`bin/intence.mjs`，复制模板并从主仓组装 `_intence/`）、`start.mjs` 向导、后台 `INTENCE_ROOT` 支持。
-- **未完成**：主仓组装的 `_intence/` 仍含旧站点专有后端能力（清单不启用），需按 `docs/SITE-SPECIFIC.md` 剥离；
-  `examples/minimal-astro/` 的 `src/data/` 迁移收尾、CF Pages 上线路径仍归 v0.9 正式独立版。
-- 当前 demo 还在旧布局（内容 JSON 在 `examples/minimal-astro/data/`），迁移按 `CONTRACT.md` 第 1 节执行。
+- **第 6 步（抽通用模板）2026-12-11 用户确认完成**。
+- **第 7 步（去站点痕迹，做成真正独立的项目）2026-12-11 立，尚未开工**，全部条目写在 `docs/NEXT-STEPS.md` 第 7 步：7a 文档与样例、7b 代码层抽象（TS 字面量写回 / 类目树视图）、7c 删除与两站升级路径。
+  **在 7b 完成前不许删 `lib/deals.mjs` / `lib/products.mjs` / `lib/tools.mjs`**：两站仍从本仓发版升级，删了会变成「菜单在、点开 404」。
+- 待处理：主仓组装的 `_intence/` 仍靠 `bin/strip-site-specific.mjs` 组装时剥离；`examples/minimal-astro/` 已迁 `src/data/`；
+  CF Pages 上线路径仍归 v0.9 正式独立版。
 - **两站线上代码与数据本轮未动**；`public/manifest.json` 仍是青松线上清单，带四个专有名与横幅区块，别当成模板清单改。
 
 ## 2. 目录职责
