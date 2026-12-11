@@ -338,7 +338,7 @@ data/
   - 前端一个骨架 `remoteListPager`（内部 `createPagePrefetch`）：评论、留言、点赞、点击、404、跳转、数据集全部只取当前页；行操作改按 slug / path / id 定位。
   - D1 两个重列表落到 SQL：`pageLinkHits`（COUNT + LIMIT/OFFSET + SUM，原 324KB）、`pageNotFounds`（COUNT(DISTINCT path)，原 335KB）。
   - 例外：联盟链接面板是整表批量编辑器，保留全量；要按页编辑需把保存换成单条 PUT。
-- [ ] 第 6 步：抽通用模板（进行中：契约阶段已完成）
+- [ ] 第 6 步：抽通用模板（进行中：契约 + 独立仓库 + init + 薄页面已完成）
   - 前置已定：`deals-banner` 随 deals 剥离（2026-12-10 用户定）。空白模板 `examples/minimal-astro/manifest.json` 已删该区块定义，
     `data/promos.json` 已删 `dealsBannerData`；`block-manager` 机制不动。青松线上清单仍保留它，抽仓库时按 `docs/SITE-SPECIFIC.md` 第 4 节处理。
   - 已产出 `CONTRACT.md`（内容 / 运行时数据的字段契约、必需页面、`@theme` 规则、三条硬边界）与 `AGENTS.md`（目录职责、禁改项、app.js 拆分顺序、验证命令）。
@@ -349,8 +349,13 @@ data/
     v0.7.1 前是 16 项，旧记录写「15 个」是把后台面板排除在外，抽模板时按 17 项核对，别误删。
   - 2026-12-11（随 v0.7.1）：「外观 → 登录页」并进新的「系统 → 后台设置」`system-settings`，同一个面板加了后台语言与后台样式；
     老清单里的 `appearance-login` 仍指向同一面板，站点清单不用改。demo 加了 `previewDir`，后台 `/preview/` 直接看前台构建产物。
-  - 剩余：`examples/minimal-astro/` 仍是旧布局（内容 JSON 在根 `data/`），迁到 `src/data/` 与抽独立仓库 `intence-template`、
-    `intence init` / `start.mjs` 向导、薄模板页面补齐、`_intence/` 组装脚本、CF Pages 上线路径都未做（归 v0.9 正式独立版）。
+  - 2026-12-11：独立仓库 / 脚手架 / 薄页面已落地（本地仓库 `D:/Tao/WorkBuddy/intence-template`，首提交 `924ee48`）。
+    Astro 7 页（首页 / 列表 / 详情 / 页面 / 关于 / 搜索 / 404）、`@theme` 令牌、17 项清单、内容 JSON 在 `src/data/`；
+    `bin/intence.mjs` 提供 `init`（复制模板 + 从主仓组装 `_intence/`，可 clone GitHub 模板），`start.mjs` 三步向导生成 `.env` /
+    `projects.local.json`。后台新增 `INTENCE_ROOT`（放在 `_intence/` 时自动取站点根）。已验证 `npm run build` 7 页、临时站点 10 个接口 200、
+    示例文章可读、向导首次生成配置。
+  - 剩余：`examples/minimal-astro/` 仍是旧布局（内容 JSON 在根 `data/`），主仓组装的 `_intence/` 仍带旧站点专有后端能力（清单不启用），
+    按 `docs/SITE-SPECIFIC.md` 剥离后端、模板 `src/data/` 迁移收尾、CF Pages 上线路径仍归 v0.9 正式独立版。两站线上未动。
   - 2026-12-11（随 v0.7.2）：登录体系改成面向真实用户。新增 `AUTH_REQUIRED` + 一次性安装密钥建首个管理员
     （`lib/setup.mjs`，24h / 只存哈希 / 用完即删）、一次性邀请码自助注册（`lib/invites.mjs`）、
     TOTP + 恢复码（`lib/totp.mjs`，密钥用 `SESSION_SECRET` 加密）。新接口 `/api/setup`、`/api/login/mfa`、

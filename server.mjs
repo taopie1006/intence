@@ -49,12 +49,17 @@ import { scanFolder, browseFolders, loadRegistry, registryFileFor, addProject, r
 import { createAdminUi, DEFAULT_ICON_HREF, DEFAULT_LOGIN, logoSvg } from './lib/admin-ui.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const PUBLIC_DIR = path.join(__dirname, 'public');
+// 后台可以放在站点根的 _intence/ 子目录；INTENCE_ROOT 指向站点根。
+// 没配时保持原行为（后台源码就在站点根）。
+const ROOT = process.env.INTENCE_ROOT
+  ? path.resolve(process.env.INTENCE_ROOT)
+  : (path.basename(__dirname) === '_intence' ? path.dirname(__dirname) : __dirname);
+const PUBLIC_DIR = path.join(ROOT, 'public');
 
 // 版本号只从 package.json 读，代码里不再写第二份
 const VERSION = (() => {
   try {
-    return JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version || '0.0.0';
+    return JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version || '0.0.0';
   } catch {
     return '0.0.0';
   }
@@ -93,10 +98,10 @@ function arg(name, fallback) {
   }
 
   try {
-    const own = path.join(__dirname, '.env');
+    const own = path.join(ROOT, '.env');
     if (fs.existsSync(own)) apply(own);
 
-    let dir = path.dirname(__dirname);
+    let dir = path.dirname(ROOT);
     for (let i = 0; i < 4; i++) {
       const file = path.join(dir, '.env');
       if (fs.existsSync(file)) {
@@ -161,14 +166,14 @@ const GUESTBOOK_SLUG = 'faq-leave-message';
 // ---------------- 项目注册表 ----------------
 
 // 解析/读写/增删都在 lib/projects.mjs，这里只保留「当前注册表状态」和缓存失效
-const registry = loadRegistry(__dirname);
+const registry = loadRegistry(ROOT);
 
 /** 自动更新设置与注册表放同一目录：本地是项目根，主机是 shared/（current 版本目录里的符号链接指向它），升级不丢 */
 function configDir() {
   for (const name of ['projects.local.json', 'projects.json']) {
-    try { return path.dirname(fs.realpathSync(path.join(__dirname, name))); } catch { /* 下一项 */ }
+    try { return path.dirname(fs.realpathSync(path.join(ROOT, name))); } catch { /* 下一项 */ }
   }
-  return __dirname;
+  return ROOT;
 }
 
 // ---------------- 项目注册表读写（导入 / 关闭项目）----------------
@@ -199,7 +204,7 @@ function registryFilePath() {
 
 /** 写盘后重读注册表；各面板的 store 都是按 id 懒创建，所以新增项目不用重启 */
 function reloadRegistry() {
-  const next = loadRegistry(__dirname);
+  const next = loadRegistry(ROOT);
   registry.source = next.source;
   registry.defaultProject = next.defaultProject;
   registry.projects = next.projects;
@@ -234,7 +239,7 @@ function dropProjectCaches(id) {
 function addProjectToRegistry(input) {
   const { project } = addProject({
     file: registryFilePath(),
-    baseDir: __dirname,
+    baseDir: ROOT,
     input,
     fallbackProjects: registry.projects,
     fallbackDefault: registry.defaultProject,
@@ -403,7 +408,7 @@ function storeFor(projectId) {
     if (p.source === 'd1') {
       stores.set(p.id, createD1Store(createD1(p.d1), options));
     } else {
-      const dir = path.isAbsolute(p.dataDir) ? p.dataDir : path.resolve(__dirname, p.dataDir);
+      const dir = path.isAbsolute(p.dataDir) ? p.dataDir : path.resolve(ROOT, p.dataDir);
       stores.set(p.id, createStore(dir, options));
     }
   }
@@ -435,7 +440,7 @@ function articlesFor(projectId) {
   if (!p.articlesDir) return null;
   if (!articleStores.has(p.id)) {
     const dir = path.resolve(p.articlesDir);
-    const dataDir = path.isAbsolute(p.dataDir) ? p.dataDir : path.resolve(__dirname, p.dataDir);
+    const dataDir = path.isAbsolute(p.dataDir) ? p.dataDir : path.resolve(ROOT, p.dataDir);
     const github = githubFor(p.id);
     articleStores.set(p.id, createArticles({
       publishMode: p.publishMode || 'github',
@@ -507,7 +512,7 @@ const productStores = new Map();
 function productsFor(projectId) {
   const p = registry.projects.find((x) => x.id === projectId) || registry.projects[0];
   const file = dataFileFor(projectId, 'products', 'productsFile');
-  const dir = productsDirFor(p, __dirname);
+  const dir = productsDirFor(p, ROOT);
   if (!dir && !file) return null;
   if (!productStores.has(p.id)) productStores.set(p.id, createProducts({
     dir, file, varName: p.productsVar || 'PRODUCTS', mainFile: p.productsMainFile || 'products.json',
@@ -543,19 +548,19 @@ function currentContent(projectId, type, slug) {
 const revisionStores = new Map();
 function revisionsFor(projectId) {
   const p = registry.projects.find((x) => x.id === projectId) || registry.projects[0];
-  const dataDir = path.isAbsolute(p.dataDir || 'data') ? p.dataDir : path.resolve(__dirname, p.dataDir || 'data');
+  const dataDir = path.isAbsolute(p.dataDir || 'data') ? p.dataDir : path.resolve(ROOT, p.dataDir || 'data');
   if (!revisionStores.has(p.id)) revisionStores.set(p.id, createRevisions({ dataDir }));
   return revisionStores.get(p.id);
 }
 function auditFor(projectId) {
   const p = registry.projects.find((x) => x.id === projectId) || registry.projects[0];
-  const dataDir = path.isAbsolute(p.dataDir || 'data') ? p.dataDir : path.resolve(__dirname, p.dataDir || 'data');
+  const dataDir = path.isAbsolute(p.dataDir || 'data') ? p.dataDir : path.resolve(ROOT, p.dataDir || 'data');
   return createAudit({ dataDir });
 }
 /** 用户表 / 安装密钥 / 邀请码都跟默认项目走；默认项目被换掉时一起重建（关项目时用） */
 function defaultDataDir() {
   const p = registry.projects.find((x) => x.id === registry.defaultProject) || registry.projects[0];
-  return path.isAbsolute(p.dataDir || 'data') ? p.dataDir : path.resolve(__dirname, p.dataDir || 'data');
+  return path.isAbsolute(p.dataDir || 'data') ? p.dataDir : path.resolve(ROOT, p.dataDir || 'data');
 }
 function makeUserStore() {
   return createUsers({ dataDir: defaultDataDir(), totpSecret: AUTH_SECRET });
@@ -608,7 +613,7 @@ function mediaFor(projectId) {
 const authorStores = new Map();
 function authorsFor(projectId) {
   const p = registry.projects.find((x) => x.id === projectId) || registry.projects[0];
-  const dataDir = path.isAbsolute(p.dataDir || 'data') ? p.dataDir : path.resolve(__dirname, p.dataDir || 'data');
+  const dataDir = path.isAbsolute(p.dataDir || 'data') ? p.dataDir : path.resolve(ROOT, p.dataDir || 'data');
   if (!authorStores.has(p.id)) authorStores.set(p.id, createAuthors({ dataDir }));
   return authorStores.get(p.id);
 }
@@ -617,7 +622,7 @@ function authorsFor(projectId) {
 const contentTypeStores = new Map();
 function contentTypesFor(projectId) {
   const p = registry.projects.find((x) => x.id === projectId) || registry.projects[0];
-  const dataDir = path.isAbsolute(p.dataDir || 'data') ? p.dataDir : path.resolve(__dirname, p.dataDir || 'data');
+  const dataDir = path.isAbsolute(p.dataDir || 'data') ? p.dataDir : path.resolve(ROOT, p.dataDir || 'data');
   if (!contentTypeStores.has(p.id)) contentTypeStores.set(p.id, createContentTypes({ dataDir }));
   return contentTypeStores.get(p.id);
 }
@@ -627,7 +632,7 @@ function resolveInProject(projectId, file) {
   if (!file) return '';
   if (path.isAbsolute(file)) return file;
   const p = registry.projects.find((x) => x.id === projectId) || registry.projects[0];
-  const dataDir = path.isAbsolute(p.dataDir || 'data') ? p.dataDir : path.resolve(__dirname, p.dataDir || 'data');
+  const dataDir = path.isAbsolute(p.dataDir || 'data') ? p.dataDir : path.resolve(ROOT, p.dataDir || 'data');
   return path.resolve(dataDir, file);
 }
 
@@ -641,7 +646,7 @@ function dataFileFor(projectId, key, legacyField) {
   if (p.dataFiles?.[key]) return resolveInProject(projectId, p.dataFiles[key]);
   const legacy = legacyField ? p[legacyField] : '';
   if (!legacy) return '';
-  return path.isAbsolute(legacy) ? legacy : path.resolve(__dirname, legacy);
+  return path.isAbsolute(legacy) ? legacy : path.resolve(ROOT, legacy);
 }
 
 /** projectId -> 发布器（内容文件 → GitHub 一次 commit） */
@@ -651,7 +656,7 @@ function publisherFor(projectId) {
   const github = githubFor(p?.id);
   if (!github) return null;
   if (!publisherStores.has(p.id)) {
-    const dataDir = path.isAbsolute(p.dataDir || 'data') ? p.dataDir : path.resolve(__dirname, p.dataDir || 'data');
+    const dataDir = path.isAbsolute(p.dataDir || 'data') ? p.dataDir : path.resolve(ROOT, p.dataDir || 'data');
     // 仓库里内容 JSON 所在目录：默认 data/（qingsong 既有结构）；
     // 其他项目可在注册表配 publishRepoDir，例如 HouseScenery 的 src/data。
     const repoDir = String(p.publishRepoDir || 'data').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
@@ -664,9 +669,9 @@ function publisherFor(projectId) {
       repo: p.github.repo,
       dataDir,
       contentFiles,
-      articleDir: p.articlesDir ? (path.isAbsolute(p.articlesDir) ? p.articlesDir : path.resolve(__dirname, p.articlesDir)) : '',
+      articleDir: p.articlesDir ? (path.isAbsolute(p.articlesDir) ? p.articlesDir : path.resolve(ROOT, p.articlesDir)) : '',
       articleRepoDir: p.articlesRepoDir || 'src/content/articles',
-      uploadDir: p.uploadDir ? (path.isAbsolute(p.uploadDir) ? p.uploadDir : path.resolve(__dirname, p.uploadDir)) : '',
+      uploadDir: p.uploadDir ? (path.isAbsolute(p.uploadDir) ? p.uploadDir : path.resolve(ROOT, p.uploadDir)) : '',
       uploadRepoDir: p.uploadRepoDir || 'public/wp-content/uploads',
       includeUploads: p.publish?.includeUploads === true,
     }));
@@ -708,7 +713,7 @@ function blockPagesFor(projectId) {
     .filter((x) => x && x.id && x.file)
     .map((x) => ({
       id: String(x.id), title: String(x.title || x.id), path: String(x.path || '/'),
-      file: path.isAbsolute(x.file) ? x.file : path.resolve(__dirname, x.file),
+      file: path.isAbsolute(x.file) ? x.file : path.resolve(ROOT, x.file),
       section: x.section ? String(x.section) : '',
       // 字段化编辑的 schema；wrapKey 用于把顶层数组（如 picks-by-room.json）包成对象
       fields: Array.isArray(x.fields) ? x.fields : [],
@@ -775,7 +780,7 @@ const adminUiStores = new Map();
 function adminUiFor(projectId) {
   const p = registry.projects.find((x) => x.id === projectId) || registry.projects[0];
   if (!p) return null;
-  const dataDir = path.isAbsolute(p.dataDir || 'data') ? p.dataDir : path.resolve(__dirname, p.dataDir || 'data');
+  const dataDir = path.isAbsolute(p.dataDir || 'data') ? p.dataDir : path.resolve(ROOT, p.dataDir || 'data');
   if (!adminUiStores.has(p.id)) adminUiStores.set(p.id, createAdminUi({ dataDir }));
   return adminUiStores.get(p.id);
 }
@@ -799,7 +804,7 @@ function codesFor(projectId) {
 function manifestPathFor(projectId) {
   const p = registry.projects.find((x) => x.id === projectId) || registry.projects[0];
   if (p?.manifest) {
-    const candidate = path.isAbsolute(p.manifest) ? p.manifest : path.resolve(__dirname, p.manifest);
+    const candidate = path.isAbsolute(p.manifest) ? p.manifest : path.resolve(ROOT, p.manifest);
     if (fs.existsSync(candidate)) return candidate;
   }
   return path.join(PUBLIC_DIR, 'manifest.json');
@@ -809,7 +814,7 @@ function manifestPathFor(projectId) {
 function manifestHints(p) {
   const hints = [];
   if (p.source === 'd1') return hints;
-  const own = p.manifest ? (path.isAbsolute(p.manifest) ? p.manifest : path.resolve(__dirname, p.manifest)) : '';
+  const own = p.manifest ? (path.isAbsolute(p.manifest) ? p.manifest : path.resolve(ROOT, p.manifest)) : '';
   const ownExists = !!(own && fs.existsSync(own));
   const file = ownExists ? own : path.join(PUBLIC_DIR, 'manifest.json');
   let m;
@@ -1337,7 +1342,7 @@ function sessionPayload(req) {
       locked: p.locked === true,
       // 绝对路径只在登录后下发，未登录的登录页只要能显示名字
       ...(needLogin ? {} : {
-        dir: p.dataDir ? (path.isAbsolute(p.dataDir) ? p.dataDir : path.resolve(__dirname, p.dataDir)) : '',
+        dir: p.dataDir ? (path.isAbsolute(p.dataDir) ? p.dataDir : path.resolve(ROOT, p.dataDir)) : '',
       }),
     })),
     registrySource: registry.source,
@@ -1374,7 +1379,7 @@ function previewUrlFor(p) {
 function previewDirOf(p) {
   const dir = String(p?.previewDir || '').trim();
   if (!dir) return '';
-  return path.isAbsolute(dir) ? dir : path.resolve(__dirname, dir);
+  return path.isAbsolute(dir) ? dir : path.resolve(ROOT, dir);
 }
 
 /** 项目信息（含数据目录、品牌、外观主题、数据源说明）：/api/project 与首屏注入共用 */
@@ -1416,8 +1421,8 @@ function projectPayload(projectId) {
     theme,
     themeColor,
     themeFont,
-    dataDirResolved: path.isAbsolute(p.dataDir) ? p.dataDir : path.resolve(__dirname, p.dataDir),
-    articlesDirResolved: p.articlesDir ? (path.isAbsolute(p.articlesDir) ? p.articlesDir : path.resolve(__dirname, p.articlesDir)) : null,
+    dataDirResolved: path.isAbsolute(p.dataDir) ? p.dataDir : path.resolve(ROOT, p.dataDir),
+    articlesDirResolved: p.articlesDir ? (path.isAbsolute(p.articlesDir) ? p.articlesDir : path.resolve(ROOT, p.articlesDir)) : null,
     publishConfigured: Boolean(githubFor(p.id)?.token()),
     store: storeFor(p.id).describe(),
     articles: arts ? arts.describe() : null,
@@ -1697,7 +1702,7 @@ async function handleApi(req, res, url) {
     if (p?.taxonomyFile) {
       candidates.push(resolveInProject(p.id, p.taxonomyFile));
     }
-    const dataDir = path.isAbsolute(p?.dataDir || 'data') ? p.dataDir : path.resolve(__dirname, p?.dataDir || 'data');
+    const dataDir = path.isAbsolute(p?.dataDir || 'data') ? p.dataDir : path.resolve(ROOT, p?.dataDir || 'data');
     candidates.push(path.join(dataDir, 'categories.json'));
     for (const file of candidates) {
       if (!fs.existsSync(file)) continue;
@@ -2809,7 +2814,7 @@ function onListening() {
       console.log(`  · ${p.id} → D1 ${p.d1?.databaseId || '(未配置)'}（凭证 ${p.d1?.tokenEnv || 'CLOUDFLARE_API_TOKEN'}）`);
       continue;
     }
-    const dir = path.isAbsolute(p.dataDir) ? p.dataDir : path.resolve(__dirname, p.dataDir);
+    const dir = path.isAbsolute(p.dataDir) ? p.dataDir : path.resolve(ROOT, p.dataDir);
     console.log(`  · ${p.id} → ${dir}${fs.existsSync(path.join(dir, 'store.json')) ? '' : '（store.json 不存在，首次写入时创建）'}`);
     for (const hint of manifestHints(p)) console.log(`    ⚠ ${hint}`);
   }

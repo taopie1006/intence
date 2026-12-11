@@ -5,6 +5,15 @@
 版本口径（2026-12-10 用户定）：当前仓库 **v0.7.0** 起步（契约草案），后台评审改动走 **v0.7.x**；
 **不发 v1.0.0**，等大致可用后从 **v0.9** 起做正式独立版并公开。
 
+## 未发布 — 第 6 步模板阶段（2026-12-11）
+
+- 新增独立模板仓库 `intence-template`（本地 `D:/Tao/WorkBuddy/intence-template`）：Astro 薄前台（首页 / 文章列表 / 详情 / 页面 / 关于 / 搜索 / 404）、
+  `@theme` 默认令牌、17 项通用清单、内容 JSON 在 `src/data/`、运行时 `data/` 不进 git；`npm run build` 产出 7 页。
+- 新增 `intence init` 脚手架（`bin/intence.mjs`，`npm run intence -- init ...`）：从模板建站、把主仓后台组装到 `_intence/`、
+  生成 `MANAGED` 标记，并可顺带跑 `start.mjs` 向导生成 `.env` / `projects.local.json`。模板缺失时从 GitHub clone。
+- 后台支持 `INTENCE_ROOT`（或在 `_intence/` 内自动取上级站点根），数据/project 注册表仍读站点根；不改静态资源，不单独发版。
+- 过渡口径：模板仓库不含站点专有前台与清单；主仓组装的 `_intence/` 仍保留旧站点专有后端能力，清单不启用。v0.9 前再按 `docs/SITE-SPECIFIC.md` 剥离。
+
 ## v0.7.3 — 2026-12-11（首次建号改为先到先得 + 邮箱必填 + SMTP 邮件面板）
 
 - **首次建号改为「先到先得」**：打开后台的第一个人填用户名 + 邮箱 + 强密码即可成为管理员，**不用看日志、不用记密钥、不用碰命令行**

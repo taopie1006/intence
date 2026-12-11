@@ -12,7 +12,7 @@
 - **Markdown 源码 + 预览**：长正文不所见即所得，避免表格、竖线和链接被改坏；支持图片上传、导入 MD。
 - **清单驱动的多 Tab**：分类一个入口管类目（树）与标签（平铺）；内容类型一个入口管优惠活动、联盟等。
 - **中英界面**：默认中文，界面文案走 i18n，可随时切换。
-- **登录**：线上用一次性安装密钥建首个管理员，之后用户名密码 + 可选 TOTP 两步验证；可邀请码自助注册。老 `ADMIN_TOKEN` 仅作应急兼容；本机不配则免登录。
+- **登录**：线上第一个访问后台的人填用户名 + 邮箱 + 密码即成管理员，之后用户名密码 + 可选 TOTP 两步验证；可邀请码自助注册。老 `ADMIN_TOKEN` 仅作应急兼容；本机不配则免登录。
 
 当前已接通的数据类型：
 
@@ -49,6 +49,22 @@ node server.mjs --port 8080 --host 127.0.0.1
 ```
 
 配置写在同目录 `.env` 里（复制 `.env.example` 改），启动时自动加载；已经在 shell 里 export 的同名变量优先，不会被文件覆盖。
+
+### 用独立模板建站（第 6 步过渡形态）
+
+```bash
+# 在主仓执行；把模板复制到 my-site，并把后台组装到 my-site/_intence/
+npm run intence -- init my-site --name "我的站点"
+
+cd my-site
+npm install
+node start.mjs          # 向导：生成 .env / projects.local.json，然后起后台
+npm run build           # 构建 Astro 前台
+```
+
+模板仓库默认取主仓同级的 `intence-template`；不存在时从 `https://github.com/taopie1006/intence-template.git` clone。
+也可显式传 `--template <路径>`。后台落在 `_intence/`（MANAGED，不手改），项目数据仍在站点根 `data/` 与 `src/data/`。
+后台源码在本仓，改了重新跑 init 覆盖 `_intence/`；模板页面与清单在模板仓库维护。
 
 ### 接入你的项目
 

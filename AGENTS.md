@@ -10,8 +10,10 @@
 - 已完成：第 0–5 步；四类站点专有内容（deals / tools / products / affiliate-links）已列剥离清单；
   `deals-banner` 已按用户 2026-12-10 决定归为站点专有（`docs/SITE-SPECIFIC.md` 第 4 节）。
 - 本轮完成：契约阶段并随 **v0.7.0** 发布。`CONTRACT.md` 先出 v0.7 草案，空白模板删掉 `deals-banner` 区块及其数据字段；后台评审后可能继续修订，走 v0.7.x。
-- **未完成**：独立仓库 `intence-template`、`intence init` 脚手架、`start.mjs` 向导、薄模板页面补齐、
-  `src/data/` 迁移、`_intence/` 组装脚本、CF Pages 上线路径（这些属于 v0.9 正式独立版与公开阶段）。
+- 2026-12-11 已完成：独立仓库 `intence-template`（本地同级目录，首提交 `924ee48`）、17 项清单 + Astro 薄页面 7 页、
+  `intence init` 脚手架（`bin/intence.mjs`，复制模板并从主仓组装 `_intence/`）、`start.mjs` 向导、后台 `INTENCE_ROOT` 支持。
+- **未完成**：主仓组装的 `_intence/` 仍含旧站点专有后端能力（清单不启用），需按 `docs/SITE-SPECIFIC.md` 剥离；
+  `examples/minimal-astro/` 的 `src/data/` 迁移收尾、CF Pages 上线路径仍归 v0.9 正式独立版。
 - 当前 demo 还在旧布局（内容 JSON 在 `examples/minimal-astro/data/`），迁移按 `CONTRACT.md` 第 1 节执行。
 - **两站线上代码与数据本轮未动**；`public/manifest.json` 仍是青松线上清单，带四个专有名与横幅区块，别当成模板清单改。
 
