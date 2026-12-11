@@ -61,7 +61,7 @@ i18n → core/* → ui/* → codes → notfound → comments → users → redir
 → articles（最后）→ registry 收尾
 ```
 
-拆之前先确认没有站点类型名混进通用模块；拆完对照 `CONTRACT.md` 的 16 项 `enabled:true` 清单逐面板点一遍。
+拆之前先确认没有站点类型名混进通用模块；拆完对照 `CONTRACT.md` 的 17 项 `enabled:true` 清单逐面板点一遍。
 
 ## 6. 验证命令（本地，不动线上）
 

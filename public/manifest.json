@@ -223,6 +223,19 @@
       "enabled": true
     },
     {
+      "slug": "system-smtp",
+      "name": "邮件设置",
+      "nameEn": "Email settings",
+      "group": "系统",
+      "groupEn": "System",
+      "kind": "smtp",
+      "api": "/api/admin/smtp",
+      "hint": "配置 SMTP 服务器，后台可发送测试邮件和账号邀请邮件（像 WordPress 的 SMTP 插件）。密码加密保存。",
+      "hintEn": "Configure SMTP so the backend can send test emails and account invitations (like a WordPress SMTP plugin). Password is stored encrypted.",
+      "source": "dataDir/smtp.json · SMTP 配置（密码加密）",
+      "enabled": true
+    },
+    {
       "slug": "system-redirects",
       "name": "跳转规则",
       "nameEn": "Redirects",

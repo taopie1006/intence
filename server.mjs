@@ -40,6 +40,8 @@ import { createRevisions } from './lib/revisions.mjs';
 import { createUsers, EDITOR_DENIED_API } from './lib/users.mjs';
 import { createSetup } from './lib/setup.mjs';
 import { createInvites } from './lib/invites.mjs';
+import { createSmtp } from './lib/smtp.mjs';
+import { sendMail } from './lib/mailer.mjs';
 import { newSecret as newTotpSecret, verifyCode as verifyTotpCode, newRecoveryCodes, hashRecovery, provisioningUri } from './lib/totp.mjs';
 import { createAudit } from './lib/audit.mjs';
 import { createUpdater, createUpdateSettings, createUpdateChannel } from './lib/updates.mjs';
@@ -117,9 +119,11 @@ const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
 // 与管理中心老后台一致的 token 鉴权：请求头 x-admin-token，常量时间比对。
 // 现仅作隐藏应急通道（脚本 / 忘密码 / 老部署），新安装不再依赖它、登录页也不展示。
 const ADMIN_TOKEN = process.env.ADMIN_TOKEN || '';
-// 线上模式开关：设了就强制要求登录；首次进入走「一次性安装密钥」建管理员，之后走用户名密码。
+// 线上模式开关：设了就强制要求登录；首次进入由第一个访问者创建管理员（先到先得），之后走用户名密码。
 // 不设且无 users.json / ADMIN_PASSWORD 时仍是本机免登录（本地开发）。
 const AUTH_REQUIRED = /^(1|true|yes)$/i.test(process.env.AUTH_REQUIRED || '');
+// 可选加固：配了 SETUP_KEY，建第一个管理员时就得填这条密钥；不配则先到先得（自用站够用）。
+const SETUP_KEY = process.env.SETUP_KEY || '';
 // 统一认证密钥：会话签名 + TOTP 密钥加密共用。线上务必配 SESSION_SECRET，
 // 否则 token 模式（无 ADMIN_PASSWORD）会退化成固定值，TOTP 密文也可被离线解开。
 const AUTH_SECRET = process.env.SESSION_SECRET || ADMIN_TOKEN || ADMIN_PASSWORD || '';
@@ -253,6 +257,7 @@ function removeProjectFromRegistry(id) {
     userStore = makeUserStore();
     setupStore = createSetup({ dataDir: defaultDataDir() });
     invitesStore = createInvites({ dataDir: defaultDataDir() });
+    smtpStore = createSmtp({ dataDir: defaultDataDir(), secret: AUTH_SECRET });
   }
   return { ...removed, defaultProject: registry.defaultProject };
 }
@@ -558,6 +563,7 @@ function makeUserStore() {
 let userStore = makeUserStore();
 let setupStore = createSetup({ dataDir: defaultDataDir() });
 let invitesStore = createInvites({ dataDir: defaultDataDir() });
+let smtpStore = createSmtp({ dataDir: defaultDataDir(), secret: AUTH_SECRET });
 
 /** projectId -> 媒体库实例（uploadDir 递归扫描 + 引用检查 + 安全删除） */
 function mediaFor(projectId) {
@@ -1341,6 +1347,8 @@ function sessionPayload(req) {
     basePath: BASE_PATH,
     // 首次安装：需要登录但还没有任何用户 → 前端显示「一次性安装密钥 + 创建管理员」
     setupRequired: authRequired() && !userStore.exists(),
+    // 是否要求安装密钥（配了 SETUP_KEY 才要）；默认先到先得，登录页不显示密钥框
+    setupKeyRequired: authRequired() && !userStore.exists() && Boolean(SETUP_KEY),
     // 兼容老前端字段：语义与 setupRequired 相同
     bootstrapRequired: authRequired() && !userStore.exists(),
     // 有可用的邀请码 → 登录页显示「凭邀请码注册」入口
@@ -1546,18 +1554,28 @@ async function handleApi(req, res, url) {
     return json(res, { ok: true, via: 'mfa', user: publicUserOf(user) }, 200, cookieFor(user, user.v));
   }
 
-  // 首次安装：凭一次性安装密钥创建第一个管理员（不需要 ADMIN_TOKEN）
+  // 首次安装：第一个访问者创建管理员（先到先得）；配了 SETUP_KEY 才要求密钥。
+  // 第一个账号建成后立即关闭入口——并发下靠 userStore.exists() + 原子写入兜底。
   if (route === 'setup' && req.method === 'POST') {
     if (!authRequired()) return json(res, { error: '本机开发模式无需安装' }, 404);
     if (userStore.exists()) return json(res, { error: '管理员已存在' }, 409);
     const body = await readBody(req);
-    if (!setupStore.verify(body.key)) return json(res, { error: '安装密钥无效或已过期' }, 401);
+    if (SETUP_KEY) {
+      const got = Buffer.from(String(body.key || ''));
+      const want = Buffer.from(SETUP_KEY);
+      if (got.length !== want.length || !crypto.timingSafeEqual(got, want)) {
+        return json(res, { error: '安装密钥不正确' }, 401);
+      }
+    }
+    if (!String(body.email || '').trim()) return json(res, { error: '邮箱必填' }, 400);
     const err = strongPassword(body.password);
     if (err) return json(res, { error: err }, 400);
     try {
+      // 再查一次存在性：防止两个请求同时读到最后都是「无用户」而都建号
+      if (userStore.exists()) return json(res, { error: '管理员已存在' }, 409);
       const user = userStore.save({
         username: body.username, password: body.password, role: 'admin',
-        name: body.name || body.username, email: body.email || '', bio: '', enabled: true,
+        name: body.name || body.username, email: body.email, bio: '', enabled: true,
       });
       setupStore.consume();
       auditLogin('setup', user.username);
@@ -1570,6 +1588,7 @@ async function handleApi(req, res, url) {
     if (!authRequired() || !invitesStore.exists()) return json(res, { error: '邀请码注册未启用' }, 404);
     if (userStore.exists()) {
       const body = await readBody(req);
+      if (!String(body.email || '').trim()) return json(res, { error: '邮箱必填' }, 400);
       const chk = invitesStore.check(body.code, body.email);
       if (!chk.ok) return json(res, {
         error: chk.reason === 'used' ? '邀请码已使用'
@@ -1954,12 +1973,75 @@ async function handleApi(req, res, url) {
         const inv = invitesStore.create({
           role: body.role, email: body.email, createdBy: String(user.username || ''), ttlMs: ttlDays * 86400000,
         });
-        return json(res, { ok: true, invite: inv });
+        // 可选：把邀请码邮件发给受邀人（像 WP 那样，管理员填了邮箱就能一键发）
+        let emailed = false;
+        if (body.sendEmail && inv.email && smtpStore.read().enabled) {
+          const hostHeader = String(req.headers.host || '').trim();
+          const adminUrl = hostHeader ? `http://${hostHeader}${BASE_PATH}/` : '';
+          try {
+            await sendMail(smtpStore.mailConfig(), {
+              to: inv.email,
+              fromName: smtpStore.read().fromName,
+              subject: `${SITE_NAME ? SITE_NAME + ' ' : ''}后台账号邀请`,
+              text: [
+                `你好，${user.name || user.username} 邀请你开通后台账号。`,
+                '',
+                `角色：${inv.role === 'admin' ? '管理员' : '编辑'}`,
+                `邀请码：${inv.code}`,
+                inv.email ? `注册邮箱：${inv.email}` : '',
+                adminUrl ? `打开后台：${adminUrl}` : '',
+                '',
+                `在登录页点「凭邀请码注册」，填入上面的邀请码、邮箱和你的密码即可。`,
+                `邀请码 ${ttlDays} 天内有效，仅可使用一次。`,
+                '',
+                '如果这不是你本人的邀请，请忽略此邮件。',
+              ].filter(Boolean).join('\n'),
+            });
+            emailed = true;
+          } catch (e) {
+            return json(res, { ok: true, invite: inv, emailed: false, emailError: `邮件发送失败：${e.message}` });
+          }
+        }
+        return json(res, { ok: true, invite: inv, emailed });
       } catch (e) { return json(res, { error: e.message }, 400); }
     }
     if (sub === 'invites/revoke' && req.method === 'POST') {
       const body = await readBody(req);
       return json(res, { ok: invitesStore.revoke(body.id || body.code) });
+    }
+    return json(res, { error: 'not found: /api/admin/' + sub }, 404);
+  }
+
+  // ---- SMTP 配置：仅管理员。存默认项目 dataDir/smtp.json，密码加密落盘 ----
+  if (sub.startsWith('smtp')) {
+    if (user.role !== 'admin') return json(res, { error: 'forbidden' }, 403);
+    if (sub === 'smtp' && req.method === 'GET') return json(res, { config: smtpStore.publicConfig() });
+    if (sub === 'smtp' && req.method === 'PUT') {
+      const body = await readBody(req);
+      try {
+        const config = smtpStore.write(body.config || body);
+        auditFor(currentProject(url)).write({ user: user.username, project: currentProject(url), action: 'smtp-save', detail: 'PUT' });
+        return json(res, { ok: true, config });
+      } catch (e) { return json(res, { error: e.message }, 400); }
+    }
+    // 发测试邮件到指定收件箱（默认发给自己配置的发件人）
+    if (sub === 'smtp/test' && req.method === 'POST') {
+      const body = await readBody(req);
+      const cfg = smtpStore.read();
+      if (!cfg.enabled) return json(res, { error: '请先在下方「启用发信」并保存配置' }, 400);
+      if (!cfg.host || !cfg.port) return json(res, { error: 'SMTP 主机或端口未填' }, 400);
+      if (!smtpStore.password()) return json(res, { error: 'SMTP 密码未配置' }, 400);
+      const to = String(body.to || cfg.from || cfg.user || '').trim();
+      try {
+        const r = await sendMail(smtpStore.mailConfig(), {
+          to,
+          fromName: cfg.fromName,
+          subject: 'Intence 测试邮件',
+          text: `这是一封来自 Intence 后台的测试邮件。\n\n如果你收到它，说明 SMTP 配置正确。\n发送时间：${new Date().toLocaleString('zh-CN')}`,
+        });
+        auditFor(currentProject(url)).write({ user: user.username, project: currentProject(url), action: 'smtp-test', detail: 'POST' });
+        return json(res, { ok: true, to, messageId: r.messageId });
+      } catch (e) { return json(res, { error: `发信失败：${e.message}` }, 400); }
     }
     return json(res, { error: 'not found: /api/admin/' + sub }, 404);
   }
@@ -2733,20 +2815,17 @@ function onListening() {
   }
   const mode = authMode();
   console.log(`登录：${mode === 'none' ? '未启用（仅本机开发）' : mode === 'token' ? '已启用（ADMIN_TOKEN 应急通道）' : '已启用（用户名密码 + 可选两步验证）'}`);
-  // 首次安装：需要登录却还没有用户时，生成一条一次性密钥打印到日志（24 小时有效，用完即失效）
+  // 首次安装：需要登录却还没有用户时提示入口。默认先到先得（第一个访问者建号）；
+  // 只有配了 SETUP_KEY 才要求填密钥——那种模式下密钥是运维自己设的环境变量，不用打印。
   if (authRequired() && !userStore.exists() && !ADMIN_TOKEN) {
-    const gen = setupStore.ensure();
-    if (gen.key) {
-      console.log('');
-      console.log('  ┌──────────────────────────────────────────────┐');
-      console.log('  │  首次安装密钥（创建第一个管理员，仅此一次）  │');
-      console.log('  │  ' + gen.key.padEnd(42) + '  │');
-      console.log('  └──────────────────────────────────────────────┘');
-      console.log('  打开后台，用这条密钥设置管理员用户名与密码。重启不会换密钥，用完即失效。');
-      console.log('');
+    console.log('');
+    if (SETUP_KEY) {
+      console.log('  ⚠ 首次启动：已启用 SETUP_KEY 加固，打开后台需填该密钥才能创建第一个管理员。');
     } else {
-      console.log('  首次安装密钥已生成（见 shared/setup.json），打开后台完成初始化。');
+      console.log('  ⚠ 首次启动：首个打开后台的人将成为管理员（先到先得），请尽快建号。');
+      console.log('    建号后入口自动关闭；想加人请到「系统 → 用户」建号或发邀请码。');
     }
+    console.log('');
   }
   if (AUTH_REQUIRED && !process.env.SESSION_SECRET && !ADMIN_TOKEN && !ADMIN_PASSWORD) {
     console.warn('  ⚠ 线上模式建议配 SESSION_SECRET：否则两步验证密钥可被离线解开。');

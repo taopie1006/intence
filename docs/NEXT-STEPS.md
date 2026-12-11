@@ -345,8 +345,8 @@ data/
     契约阶段按用户 2026-12-10 选择执行：先定契约再抽仓库，两站线上代码与数据未动。
   - 版本口径（2026-12-10 用户定）：当前仓库已发 **v0.7.0**（契约草案）；后台评审要改走 **v0.7.x 小版本**；
     **不发 v1.0.0**，等大致可用后从 **v0.9** 起做正式独立版并公开。
-  - 计数勘误：两份通用清单 `enabled:true` 实际是 **16 项**（15 个前台数据面板 + 后台设置面板）；
-    旧记录写「15 个」是把登录页排除在外，抽模板时按 16 项核对，别误删。
+  - 计数勘误：两份通用清单 `enabled:true` 实际是 **17 项**（15 个前台数据面板 + 后台设置 + 邮件设置）；
+    v0.7.1 前是 16 项，旧记录写「15 个」是把后台面板排除在外，抽模板时按 17 项核对，别误删。
   - 2026-12-11（随 v0.7.1）：「外观 → 登录页」并进新的「系统 → 后台设置」`system-settings`，同一个面板加了后台语言与后台样式；
     老清单里的 `appearance-login` 仍指向同一面板，站点清单不用改。demo 加了 `previewDir`，后台 `/preview/` 直接看前台构建产物。
   - 剩余：`examples/minimal-astro/` 仍是旧布局（内容 JSON 在根 `data/`），迁到 `src/data/` 与抽独立仓库 `intence-template`、
@@ -359,4 +359,12 @@ data/
   - 2026-12-11：demo 从「数据全空」改成带**最小示例内容**：`data/pages.json` 一页 about、`src/content/articles/hello-intence.md` 一文、
     `data/site.json` 的 NAV / FOOTER_COLUMNS / SOCIALS 与 SITE 基础字段、`taxonomy.json` 一个分类两个标签；
     相关说明（README / projects.json / AGENTS.md）同步，不再写「全空」。只为点选演示，删掉不影响通用能力。
+  - 2026-12-11（随 v0.7.3）：按用户反馈改两点 —— ① 首次建号从「一次性安装密钥」改成**先到先得**（非开发人员打开后台填
+    用户名 + 邮箱 + 密码即成管理员，建成即关入口；可选 `SETUP_KEY` 加固），邮箱改必填（也可作登录标识）；
+    ② 新增「系统 → 邮件设置」`system-smtp` 面板，像 WP 的 SMTP 插件配主机/端口/加密/账号/发件人 + 一键测试，
+    管理员发邀请码可勾「同时发邮件」。发信用标准库 `net/tls`（`lib/mailer.mjs`，零 npm 依赖），
+    配置存 `data/smtp.json`、密码用 `SESSION_SECRET` 加密（`lib/smtp.mjs`）。新增 `GET|PUT /api/admin/smtp`、
+    `POST /api/admin/smtp/test`，邀请接口加 `sendEmail`。DECISIONS 6.1 追加覆盖性补充（此前写「不做 SMTP」，现以此为准）。
+    临时副本用假 SMTP 跑通先到先得建号 → 邮箱必填拦截 → 测试邮件 → 邀请邮件含邀请码 → 邀请注册 →
+    editor 权限隔离 → SETUP_KEY 加固；本机免登录实例未动，两站线上未动。
   - 下一步：按 `docs/DECISIONS.md` 第 9 节顺序推进（拆 `public/app.js` 为原生 ESM → 薄模板 → 组装 / 向导 → 上线路径 → 发版），一次一件。

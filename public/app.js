@@ -540,7 +540,7 @@ function openProjectImport() {
 // Token 存取已迁至 ./core/token.js
 
 // 登录状态机：
-//   setup    首次安装（一次性密钥 + 自设管理员用户名密码）
+//   setup    首次安装（首个访问者建管理员；配了 SETUP_KEY 才要密钥）
 //   password 日常用户名密码
 //   register 凭邀请码自助注册
 //   token    管理 Token 应急通道（隐藏，不默认展示）
@@ -564,16 +564,17 @@ function applyLoginChrome() {
   if (elHint) elHint.textContent = setupMode ? t('setupHint') : bootstrapMode ? t('bootstrapHint')
     : registerMode ? t('registerHint') : mfaMode ? t('mfaHint')
       : (session.siteTagline || (tokenMode ? t('loginTokenHint') : t('loginHint')));
-  show('login-setup-key', setupMode);
+  show('login-setup-key', setupMode && Boolean(session.setupKeyRequired));
   show('login-invite-code', registerMode);
   show('login-token', tokenMode);
   show('login-username', !tokenMode && !mfaMode);
   show('login-display', setupMode || registerMode);
   show('login-email', setupMode || registerMode);
+  if ($('login-email')) $('login-email').required = setupMode || registerMode;
   show('login-password', !tokenMode && !mfaMode);
   show('login-mfa-code', mfaMode);
   show('login-mfa-recovery', mfaMode);
-  if ($('login-setup-key')) $('login-setup-key').required = setupMode;
+  if ($('login-setup-key')) $('login-setup-key').required = setupMode && Boolean(session.setupKeyRequired);
   if ($('login-invite-code')) $('login-invite-code').required = registerMode;
   if ($('login-token')) { $('login-token').required = tokenMode; $('login-token').placeholder = t('adminToken'); }
   if ($('login-username')) $('login-username').placeholder = t('loginId');
@@ -651,13 +652,14 @@ async function doLogin(e) {
     return;
   }
 
-  // 首次安装
+  // 首次安装：首个访问者建管理员；只有服务端要求密钥时才校验密钥框
   if (loginMode === 'setup') {
     const body = {
       key: $('login-setup-key').value.trim(), username: $('login-username').value.trim(),
       password: $('login-password').value, name: $('login-display').value.trim(), email: $('login-email').value.trim(),
     };
-    if (!body.key || !body.username || !body.password) { errEl.textContent = t('loginError'); return; }
+    if (!body.username || !body.password || !body.email) { errEl.textContent = t('loginError'); return; }
+    if (session.setupKeyRequired && !body.key) { errEl.textContent = t('loginError'); return; }
     const data = await post('api/setup', body);
     if (data) finishLogin(data);
     return;
@@ -669,7 +671,7 @@ async function doLogin(e) {
       code: $('login-invite-code').value.trim(), username: $('login-username').value.trim(),
       password: $('login-password').value, name: $('login-display').value.trim(), email: $('login-email').value.trim(),
     };
-    if (!body.code || !body.username || !body.password) { errEl.textContent = t('loginError'); return; }
+    if (!body.code || !body.username || !body.password || !body.email) { errEl.textContent = t('loginError'); return; }
     const data = await post('api/register', body);
     if (data) finishLogin(data);
     return;
@@ -1288,6 +1290,7 @@ async function loadEditor(item) {
       case 'system-settings':
       // 老清单里这条叫「登录页」，现在并进后台设置；两处都指向同一个面板
       case 'appearance-login': return renderAdminSettings(box, item, await api('/api/admin/admin-ui'));
+      case 'system-smtp': return renderSmtp(box, item, await api('/api/admin/smtp'));
       case 'appearance-header': return renderHeader(box, await api('/api/admin/nav'));
       case 'appearance-footer': return renderFooter(box, await api('/api/admin/footer'));
       case 'appearance-blocks': return renderBlocks(box, await api('/api/admin/blocks'));
@@ -1610,7 +1613,7 @@ async function renderUsers(box, data) {
       <div class="card art-fields" style="max-width:520px;margin-top:16px">
         <div class="art-field"><label>${t('userName')}</label><input id="u-name" value="${esc(u.username)}" ${u.username ? 'readonly' : ''} /></div>
         <div class="art-field"><label>${t('displayName')}</label><input id="u-display" value="${esc(u.name || '')}" placeholder="${esc(u.username || t('displayName'))}" /></div>
-        <div class="art-field"><label>${t('userEmail')}</label><input id="u-email" type="email" value="${esc(u.email || '')}" placeholder="name@example.com" /><div class="field-hint">${t('userEmailHint')}</div></div>
+        <div class="art-field"><label>${t('userEmail')}${u.username ? '' : ' *'}</label><input id="u-email" type="email" value="${esc(u.email || '')}" placeholder="name@example.com" ${u.username ? '' : 'required'} /><div class="field-hint">${t('userEmailHint')}</div></div>
         <div class="art-field"><label>${t('bio')}</label><textarea id="u-bio" rows="3">${esc(u.bio || '')}</textarea></div>
         <div class="art-field"><label>${t('userPassword')}</label><input type="password" id="u-pass" value="" /></div>
         <div class="art-field"><label>${t('userRole')}</label><select id="u-role">
@@ -1775,19 +1778,30 @@ async function openSecurity() {
     body.innerHTML = `<div class="detail-head"><button class="btn-mini" id="sf-back">← ${t('backList')}</button><h2>${t('inviteNew')}</h2></div>
       <div class="art-field" style="margin-top:16px"><label>${t('userRole')}</label><select id="iv-role">
         <option value="editor">${t('roleEditor')}</option><option value="admin">${t('roleAdmin')}</option></select></div>
-      <div class="art-field"><label>${t('userEmail')}（${t('optional')}）</label><input id="iv-email" type="email" placeholder="留空则任何人可用" /></div>
+      <div class="art-field"><label>${t('userEmail')}（${t('optional')}）</label><input id="iv-email" type="email" placeholder="留空则任何人可用" />
+        <div class="field-hint">${esc(t('inviteEmailHint'))}</div></div>
       <div class="art-field"><label>${t('validDays')}</label><input id="iv-days" type="number" value="7" min="1" max="30" /></div>
+      <div class="art-field"><label class="check-line"><input type="checkbox" id="iv-send" /> ${esc(t('smtpSendInvite'))}</label>
+        <div class="field-hint">${esc(t('inviteSendHint'))}</div></div>
       <div class="form-actions"><button class="btn primary" id="iv-go">${t('create')}</button></div>`;
     body.querySelector('#sf-back').addEventListener('click', () => renderMain());
     body.querySelector('#iv-go').addEventListener('click', async () => {
       try {
+        const mail = body.querySelector('#iv-email').value.trim();
+        const sendEmail = body.querySelector('#iv-send').checked;
+        if (sendEmail && !mail) { setSaveState(t('inviteNeedEmail'), 'err'); return; }
         const data = await api('/api/admin/invites', { method: 'POST', body: JSON.stringify({
-          role: body.querySelector('#iv-role').value, email: body.querySelector('#iv-email').value.trim(),
-          ttlDays: Number(body.querySelector('#iv-days').value || 7),
+          role: body.querySelector('#iv-role').value, email: mail,
+          ttlDays: Number(body.querySelector('#iv-days').value || 7), sendEmail,
         }) });
+        const emailNote = sendEmail
+          ? (data.emailed ? `<div class="hint ok">${esc(t('smtpInviteEmailed'))}</div>`
+            : `<div class="hint err">${esc(t('smtpInviteEmailFail'))}：${esc(data.emailError || '')}</div>`)
+          : '';
         body.innerHTML = `<div class="section-title">${t('inviteCreated')}</div>
           <pre class="diff" style="white-space:pre-wrap">${esc(data.invite.code)}</pre>
           <div class="hint">${t('inviteCopyHint')}</div>
+          ${emailNote}
           <div class="form-actions"><button class="btn primary" id="iv-done">${t('done')}</button></div>`;
         body.querySelector('#iv-done').addEventListener('click', () => renderMain());
       } catch (e) { setSaveState(e.message, 'err'); }
@@ -4049,6 +4063,96 @@ function applyGoogleFontLink(value) {
     document.head.appendChild(link);
   }
   link.href = `https://fonts.googleapis.com/css2?family=${value}&display=swap`;
+}
+
+// ---------------- 邮件设置（SMTP）：像 WordPress 的 SMTP 插件那样简单 ----------------
+async function renderSmtp(box, item, data) {
+  const cfg = {
+    enabled: false, host: '', port: 587, encryption: 'starttls',
+    user: '', pass: '', from: '', fromName: '', hasPassword: false,
+    ...(data.config || {}),
+  };
+  const encOpts = [
+    ['starttls', 'smtpStarttls'], ['ssl', 'smtpSsl'], ['none', 'smtpNone'],
+  ];
+  function draw(msg) {
+    box.innerHTML = `
+      <div class="hint">${esc(t('smtpHint'))}</div>
+      ${msg ? `<div class="hint ${msg.ok ? 'ok' : 'err'}">${esc(msg.text)}</div>` : ''}
+      <div class="card"><div class="art-fields">
+        <div class="section-title">${esc(t('smtpSection'))}</div>
+        <div class="art-field"><label class="check-line"><input type="checkbox" id="sm-enabled" ${cfg.enabled ? 'checked' : ''} /> ${esc(t('smtpEnabled'))}</label>
+          <div class="field-hint">${esc(t('smtpEnabledHint'))}</div></div>
+        <div class="art-field row-2">
+          <div><label>${esc(t('smtpHost'))}</label><input id="sm-host" value="${esc(cfg.host)}" placeholder="smtp.example.com" /></div>
+          <div><label>${esc(t('smtpPort'))}</label><input id="sm-port" type="number" min="1" max="65535" value="${esc(String(cfg.port))}" /></div>
+        </div>
+        <div class="art-field"><label>${esc(t('smtpEncryption'))}</label>
+          <div class="mode-picker">${encOpts.map(([key, label]) => `<button type="button" class="mode-card ${cfg.encryption === key ? 'active' : ''}" data-enc="${key}"><span class="mode-card-name">${esc(t(label))}</span></button>`).join('')}</div>
+          <div class="field-hint">${esc(t('smtpEncryptionHint'))}</div></div>
+        <div class="art-field"><label>${esc(t('smtpUser'))}</label><input id="sm-user" value="${esc(cfg.user)}" placeholder="name@example.com" /></div>
+        <div class="art-field"><label>${esc(t('smtpPass'))}</label><input id="sm-pass" type="password" value="" placeholder="${cfg.hasPassword ? esc(t('smtpPassKeep')) : esc(t('smtpPassPlaceholder'))}" autocomplete="new-password" />
+          <div class="field-hint">${esc(t('smtpPassHint'))}${cfg.hasPassword ? ` <button type="button" class="link-btn" id="sm-clear-pass">${esc(t('smtpPassClear'))}</button>` : ''}</div></div>
+      </div></div>
+      <div class="card" style="margin-top:14px"><div class="art-fields">
+        <div class="section-title">${esc(t('smtpFromSection'))}</div>
+        <div class="art-field"><label>${esc(t('smtpFrom'))}</label><input id="sm-from" type="email" value="${esc(cfg.from)}" placeholder="name@example.com" />
+          <div class="field-hint">${esc(t('smtpFromHint'))}</div></div>
+        <div class="art-field"><label>${esc(t('smtpFromName'))}</label><input id="sm-fromname" value="${esc(cfg.fromName)}" placeholder="${esc(session.siteName || 'Intence')}" /></div>
+      </div></div>
+      <div class="form-actions" style="margin-top:14px">
+        <button class="btn primary" id="sm-save">${esc(t('save'))}</button>
+        <button class="btn" id="sm-test">${esc(t('smtpTest'))}</button>
+        <input id="sm-test-to" type="email" placeholder="${esc(t('smtpTestTo'))}" style="width:220px" />
+      </div>`;
+
+    box.querySelectorAll('[data-enc]').forEach((b) => b.addEventListener('click', () => {
+      cfg.encryption = b.dataset.enc;
+      box.querySelectorAll('[data-enc]').forEach((x) => x.classList.toggle('active', x === b));
+    }));
+    const clearPass = box.querySelector('#sm-clear-pass');
+    if (clearPass) clearPass.addEventListener('click', () => {
+      cfg.pass = '__CLEAR__'; cfg.hasPassword = false;
+      const inp = box.querySelector('#sm-pass');
+      inp.value = ''; inp.placeholder = t('smtpPassPlaceholder');
+      clearPass.remove();
+    });
+    const collect = () => ({
+      enabled: box.querySelector('#sm-enabled').checked,
+      host: box.querySelector('#sm-host').value.trim(),
+      port: Number(box.querySelector('#sm-port').value) || 587,
+      encryption: cfg.encryption,
+      user: box.querySelector('#sm-user').value.trim(),
+      pass: box.querySelector('#sm-pass').value,
+      from: box.querySelector('#sm-from').value.trim(),
+      fromName: box.querySelector('#sm-fromname').value.trim(),
+    });
+    box.querySelector('#sm-save').addEventListener('click', async () => {
+      Object.assign(cfg, collect());
+      const currentPass = box.querySelector('#sm-pass').value;
+      const payload = { ...cfg };
+      // 没输入新密码就不要把掩码当明文发；清空标记要保留
+      if (!currentPass && cfg.hasPassword) delete payload.pass;
+      try {
+        const r = await api('/api/admin/smtp', { method: 'PUT', body: JSON.stringify({ config: payload }) });
+        cfg.hasPassword = r.config?.hasPassword || false;
+        if (currentPass) cfg.pass = '';
+        if (cfg.pass === '__CLEAR__') cfg.pass = '';
+        setSaveState(t('saved'), 'ok');
+        draw({ ok: true, text: t('smtpSaved') });
+      } catch (e) { setSaveState(e.message, 'err'); }
+    });
+    box.querySelector('#sm-test').addEventListener('click', async () => {
+      const to = box.querySelector('#sm-test-to').value.trim();
+      const btn = box.querySelector('#sm-test');
+      btn.disabled = true; btn.textContent = t('smtpSending');
+      try {
+        const r = await api('/api/admin/smtp/test', { method: 'POST', body: JSON.stringify({ to }) });
+        draw({ ok: true, text: t('smtpTestOk', { to: r.to }) });
+      } catch (e) { draw({ ok: false, text: e.message }); }
+    });
+  }
+  draw();
 }
 
 async function renderAdminSettings(box, item, data) {

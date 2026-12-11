@@ -1031,3 +1031,9 @@ a.row-name:hover { color: var(--accent); text-decoration: underline; text-underl
 /* 首屏启动失败：主区给一个明确的「重试」入口，而不是留白 */
 .boot-actions { margin-top: 16px; }
 .boot-actions .btn { min-width: 108px; }
+
+/* 邮件设置（SMTP）面板：复选框行、两列字段、清除密码链接 */
+.check-line { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600; }
+.check-line input[type=checkbox] { width: 16px; height: 16px; }
+.art-field.row-2 { display: grid; grid-template-columns: 1fr 120px; gap: 12px; }
+.link-btn { background: none; border: 0; padding: 0; color: var(--accent, #2f6fed); cursor: pointer; font-size: inherit; text-decoration: underline; }
