@@ -242,8 +242,10 @@ draft: false
 | 外观（4） | 样式 `appearance-style`、页头 `appearance-header`、页脚 `appearance-footer`、区块 `appearance-blocks` |
 | 系统（3） | 跳转规则 `system-redirects`、404 记录 `system-notfounds`、代码统计 `system-codes` |
 
-「登录页」`appearance-login` 是后台自己的外观面板，按项目开。上表 15 项是前台数据面板基线；
+「后台设置」`system-settings`（v0.7.1 起，之前叫 `appearance-login`）是后台自己的面板：后台语言、后台登录页、后台样式，
+数据存 `dataDir/admin-ui.json`，与前台 `site.json` 无关。上表 15 项是前台数据面板基线；
 加上它，清单里 `enabled:true` 实际是 **16 项**（旧文档写「15 个面板」时把它排除在外，抽模板时按 16 项核对，别误删）。
+老站点清单里仍写 `appearance-login` 也照样能用——两个 slug 指向同一个面板。
 优惠 / 工具 / 联盟产品 / 联盟链接是站点自建类型，**不在这 15 项里**，通用代码里不出现这些名字。
 
 ---

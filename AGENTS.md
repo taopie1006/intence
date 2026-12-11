@@ -38,7 +38,8 @@
 - 三处容易踩的坑：
   1. `dataFiles.<key>` 是相对 `dataDir` 解析的；要指 `src/data/` 就写 `../src/data/<file>.json`。
   2. 创建绑定已有文件的自建类型时**不能初始化空记录文件**，否则清空原数据。
-  3. `appearance-login` 是后台自己的外观，存 `data/admin-ui.json`，不进 `site.json`；后台图标不回退站点 favicon。
+  3. 后台自己的设置（语言 / 登录页 / 样式）存 `data/admin-ui.json`，面板是「系统 → 后台设置」`system-settings`
+     （v0.7.1 前叫 `appearance-login`，两个 slug 指向同一个面板）；不进 `site.json`；后台图标不回退站点 favicon。
 
 ## 4. 禁止改动的位置与做法
 

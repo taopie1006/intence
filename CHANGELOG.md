@@ -5,6 +5,28 @@
 版本口径（2026-12-10 用户定）：当前仓库 **v0.7.0** 起步（契约草案），后台评审改动走 **v0.7.x**；
 **不发 v1.0.0**，等大致可用后从 **v0.9** 起做正式独立版并公开。
 
+## v0.7.1 — 2026-12-11（后台设置：语言 + 登录页 + 后台样式；demo 前台预览）
+
+- **新增「系统 → 后台设置」面板**（`kind: "admin-ui"`，清单项 `system-settings`）：把原来散落的两件事收进一处 ——
+  「外观 → 登录页」整块搬进来（登录模式 / logo / split 右侧图不变），并新增后台语言与后台样式两块。
+  老清单里的 `appearance-login` 仍然指向同一个面板，站点清单不用改也不会丢功能。
+- **后台语言**：存 `<dataDir>/admin-ui.json` 的 `lang`（`zh` / `en`），跟前台语言完全无关。
+  保存后整个后台与登录页一起换；顶栏右侧不再是一对切换按钮，只显示当前语言（`#lang-pill`），切换入口只在设置面板。
+  首屏由服务端随 `#intence-boot` 下发 `adminUi.lang`，打开就是设好的语言，不会先闪中文再跳 EN。
+- **后台样式**：`adminUi.json` 的 `style` 与「外观 → 样式」同结构（8 个语义色 + 正文字体 / 标题字体 / Google 字体）。
+  留空的项沿用前台那套配色，填了才覆盖；登录页与顶栏图标同样吃这一份。服务端 `brandStyleTag` 改成按变量名收敛，
+  顺序是「项目 brand → 外观主题 → 后台样式」，后台样式最后落。
+  `normalizeAdminStyle` 会先剥掉前台的 `color` / `font` 旧别名，否则「清空主色」会被回退逻辑又填回来。
+- **接口**：`GET/PUT /api/admin/admin-ui` 改成按块返回 / 合并 `{ lang, login, style }`；
+  旧形状（直接给 `{mode,logo,image}`）仍按 login 补丁处理，老调用不会把语言和样式抹掉。
+- **demo 前台预览**：项目注册表新增 `previewDir`（demo = `examples/minimal-astro/dist`），后台把构建产物挂到
+  `<BASE_PATH>/preview/`；「查看网站」与品牌块优先用 `siteUrl`，没有就落到内置预览，两者都没有才把入口藏起来
+  （以前 demo 点了会打开后台自己的根路径）。没构建时给一张说明页，写清 `npm install` / `npm run build`；
+  HTML 里的 `/_astro` 等站点根路径自动补上预览前缀，`/uploads`、`/api` 不动。构建产物已 gitignore，可随时重建。
+- **清单**：仓库默认清单与 `examples/minimal-astro/manifest.json` 都换成 `system-settings`（系统组），
+  `enabled:true` 仍是 **16 项**（15 前台数据面板 + 后台设置）；编辑角色在 `EDITOR_DENIED` 里一并加 `system-settings`。
+- 版本 0.7.1（改了 `public/*.js` / `style.css`，静态资源按 `?v=` immutable，不升等于没改）。
+
 ## v0.7.0 — 2026-12-10（通用版契约草案：先定契约，再抽仓库）
 
 - **第 6 步契约阶段落地**：新增 `CONTRACT.md`（通用版数据契约）与 `AGENTS.md`（维护者 / AI 接手说明）。

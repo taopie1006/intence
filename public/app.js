@@ -3,7 +3,7 @@ import { renderMarkdown } from './md.js';
 import { lang, setLangValue, t, pick, kindLabel } from './i18n/index.js';
 import { esc, P_WRAP_RE, GUESTBOOK_SLUG, pageState, pageSizeOf, paginate, paginateRemote, pagerHtml, bindPager, slugify, avatarHtml, copyText, downloadText, setSaveState, lineDiff } from './ui/index.js';
 import { GROUP_ORDER, GROUP_ORDER_EN, EDITOR_DENIED, SIDEBAR_KEY } from './core/constants.js';
-import { elNav, elPanel, elPill, elLogout, elOverlay, elProjectSwitch, elProjectCurrent, elProjectCurrentName, elProjectMenu, elProjectList, elProjectMenuClose, elProjectImport, elProjectName, elProjectPath, elSidebarToggle, elSidebarReopen, elViewSite, elSidebarVersion, elBrandFavicon, elBrandMark, elBrandHome, elBrandHomeName, elTabFavicon } from './core/dom.js';
+import { elNav, elPanel, elPill, elLangPill, elLogout, elOverlay, elProjectSwitch, elProjectCurrent, elProjectCurrentName, elProjectMenu, elProjectList, elProjectMenuClose, elProjectImport, elProjectName, elProjectPath, elSidebarToggle, elSidebarReopen, elViewSite, elSidebarVersion, elBrandFavicon, elBrandMark, elBrandHome, elBrandHomeName, elTabFavicon } from './core/dom.js';
 import { saveAdminToken, clearAdminToken, loadAdminToken, tokenHeader } from './core/token.js';
 window.renderMarkdown = renderMarkdown;
 
@@ -32,8 +32,29 @@ let dirty = false;
 let bootState = null;
 try { bootState = JSON.parse(document.getElementById('intence-boot')?.textContent || 'null'); } catch { bootState = null; }
 
+// 后台语言以「系统 → 后台设置」为准（服务端随首屏一起下发）；没设过才用上次选择/浏览器默认
+if (bootState?.adminUi?.lang) setLangValue(bootState.adminUi.lang);
+
 // 静态 DOM 引用与 SIDEBAR_KEY 已迁至 ./core/dom.js、./core/constants.js
 let updateInfo = null;
+
+/**
+ * 样式合并：后台自己的样式（系统 → 后台设置）覆盖前台样式，留空的项不覆盖。
+ * 两层结构一样（colors / fontBody / fontHeading / googleFont），所以直接叠。
+ */
+function mergeTheme(base, over) {
+  if (!over) return base || null;
+  const b = base || {};
+  const colors = { ...(b.colors || {}) };
+  for (const [key, value] of Object.entries(over.colors || {})) if (value) colors[key] = value;
+  return {
+    ...b,
+    colors,
+    fontBody: over.fontBody || b.fontBody || '',
+    fontHeading: over.fontHeading || b.fontHeading || '',
+    googleFont: over.googleFont || b.googleFont || '',
+  };
+}
 
 /** 外观 → 样式的 8 个语义色 + 字体，实时作用到后台界面 */
 function applyThemeVars(theme, root = document.documentElement) {
@@ -63,9 +84,12 @@ function applyThemeVars(theme, root = document.documentElement) {
 const BRAND_CSS_VARS = [['accent', '--accent'], ['accentSoft', '--accent-soft'], ['accentBorder', '--accent-border']];
 function applyBrand(brand) {
   const root = document.documentElement;
-  // 站点外观里的主题色 / 字体也作用于后台；项目没配时退回项目 brand，再退回默认样式
-  const theme = currentProjectInfo?.theme || brand?.theme || null;
+  // 站点外观里的主题色 / 字体也作用于后台；「系统 → 后台设置」里配的后台样式再盖一层，
+  // 都没配才退回项目 brand 与默认样式
+  const adminUi = currentProjectInfo?.adminUi || null;
+  const theme = mergeTheme(currentProjectInfo?.theme || brand?.theme || null, adminUi?.style || null);
   applyThemeVars(theme, root);
+  applyGoogleFontLink(adminUi?.style?.googleFont || '');
   const themeColor = String(theme?.colors?.primary || currentProjectInfo?.themeColor || brand?.themeColor || '').trim();
   const themeFont = String(theme?.fontBody || currentProjectInfo?.themeFont || brand?.themeFont || '').trim();
   const colors = {
@@ -144,6 +168,8 @@ function applyBrandFavicon(brand) {
  */
 function applyBrandChrome() {
   const switcher = session?.projectSwitcher !== false;
+  // 没有前台地址（既没 siteUrl 也没预览目录）就不摆一个点了没反应的入口
+  if (elViewSite) elViewSite.hidden = !viewSiteUrl();
   if (elProjectSwitch) {
     elProjectSwitch.hidden = !switcher;
     if (!switcher) closeProjectMenu();
@@ -161,8 +187,9 @@ function applyBrandChrome() {
     || session?.siteName || '';
   elBrandHomeName.textContent = name;
   elBrandHomeName.hidden = !name;
-  // 站点地址优先取 brand.siteUrl（项目配置），其次站点外观里的 site.url
-  const url = String(currentProjectInfo?.brand?.siteUrl || currentProjectInfo?.siteUrl || '').trim();
+  // 站点地址优先取 brand.siteUrl（项目配置），其次站点外观里的 site.url，
+  // 最后才是 demo 模板的内置预览地址（/preview/）
+  const url = String(currentProjectInfo?.brand?.siteUrl || currentProjectInfo?.siteUrl || currentProjectInfo?.previewUrl || '').trim();
   if (!url) {
     // 没配站点地址就只当标题，不要指向后台自己
     elBrandHome.removeAttribute('href');
@@ -183,10 +210,14 @@ function applySidebarState() {
   elSidebarToggle.title = t(collapsed ? 'expandSidebar' : 'collapseSidebar');
 }
 
-/** 后台列表里的标题跳转到前台对应页面 */
+/** 后台列表里的标题跳转到前台对应页面（demo 模板没有正式域名，退回内置预览地址） */
 function adminFrontHref(path) {
-  const base = currentProjectInfo?.siteUrl || location.origin;
+  const base = currentProjectInfo?.siteUrl || currentProjectInfo?.previewUrl || location.origin;
   try { return new URL(path || '/', base).href; } catch { return path || '/'; }
+}
+/** 「查看网站」的目标：正式站点优先，其次 demo 的内置预览；都没有就藏起按钮 */
+function viewSiteUrl() {
+  return String(currentProjectInfo?.siteUrl || currentProjectInfo?.previewUrl || '').trim();
 }
 
 // UI 工具（分页 / 转义 / slug / 头像 / 复制 / 下载 / diff）已迁至 ./ui/index.js
@@ -211,7 +242,11 @@ function applyStaticI18n() {
   document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
   elPill.textContent = t('connected');
   // 「退出」文案由 [data-i18n] 统一处理，这里不能再 textContent 覆盖（会清掉内层 span）
-  document.querySelectorAll('.lang-btn').forEach((b) => b.classList.toggle('active', b.dataset.lang === lang));
+  // 顶栏右侧只显示当前后台语言，切换放在「系统 → 后台设置」里
+  if (elLangPill) {
+    elLangPill.textContent = lang === 'en' ? 'EN' : '中文';
+    elLangPill.title = t('adminLangTopbarHint');
+  }
   // 登录页文案/输入框随鉴权方式切换，品牌取服务端配置（各站 .env 各配一份）
   applyLoginChrome();
   if (currentProjectInfo) {
@@ -1170,7 +1205,9 @@ async function loadEditor(item) {
       case 'content-taxonomy': return renderTaxonomy(box, await api('/api/admin/taxonomy'), item);
       case 'config-site': return renderSite(box, item, await api('/api/admin/site'));
       case 'appearance-style': return renderStyle(box, item, await api('/api/admin/theme'));
-      case 'appearance-login': return renderLoginAppearance(box, item, await api('/api/admin/admin-ui'));
+      case 'system-settings':
+      // 老清单里这条叫「登录页」，现在并进后台设置；两处都指向同一个面板
+      case 'appearance-login': return renderAdminSettings(box, item, await api('/api/admin/admin-ui'));
       case 'appearance-header': return renderHeader(box, await api('/api/admin/nav'));
       case 'appearance-footer': return renderFooter(box, await api('/api/admin/footer'));
       case 'appearance-blocks': return renderBlocks(box, await api('/api/admin/blocks'));
@@ -3635,7 +3672,8 @@ function renderStyle(box, item, data) {
     link.href = `https://fonts.googleapis.com/css2?family=${value}&display=swap`;
   }
   function changed() {
-    applyThemeVars(values);
+    // 预览按「前台样式 + 后台样式覆盖」叠起来看，跟保存后的实际效果一致
+    applyThemeVars(mergeTheme(values, currentProjectInfo?.adminUi?.style || null));
     dirty = true; setSaveState(t('unsaved'), 'warn');
   }
 
@@ -3714,29 +3752,83 @@ function renderStyle(box, item, data) {
         Object.assign(values, saved.values || values);
         values.colors = { ...((saved.values || values).colors || {}) };
         if (currentProjectInfo) currentProjectInfo.theme = values;
-        applyThemeVars(values);
+        applyThemeVars(mergeTheme(values, currentProjectInfo?.adminUi?.style || null));
         dirty = false; setSaveState(t('siteSaved'), 'ok');
       } catch (e) { setSaveState(e.message, 'err'); }
     });
-    applyThemeVars(values);
+    applyThemeVars(mergeTheme(values, currentProjectInfo?.adminUi?.style || null));
     applyGoogleLink(values.googleFont || '');
   }
   draw();
 }
 
-// ---------------- 登录页外观（<dataDir>/admin-ui.json） ----------------
+// ---------------- 后台设置（<dataDir>/admin-ui.json） ----------------
 /**
- * 只改后台自己：登录模式、登录页 logo、split 模式右侧图。
- * 写文件由服务端做（按项目一套），这里不做远端预览——保存后重新打开登录页就能看到。
+ * 后台自己的设置，三块：
+ * - 语言：后台界面语言（zh / en），跟前台语言无关；顶栏只显示当前值
+ * - 登录页：模式（center / split）、登录页 logo、split 右侧图
+ * - 样式：后台自己的配色与字体，留空沿用「外观 → 样式」那套前台配色
+ * 写文件由服务端做（按项目一套），保存后登录页、顶栏、后台界面一起变。
  */
-async function renderLoginAppearance(box, item, data) {
-  const values = { mode: 'center', logo: '', image: '', ...(data.values || {}) };
+const ADMIN_LANGS = [['zh', '中文'], ['en', 'English']];
+const ADMIN_STYLE_FIELDS = [
+  { key: 'primary', label: '主色 / 强调色', labelEn: 'Primary', type: 'color' },
+  { key: 'background', label: '页面背景色', labelEn: 'Background', type: 'color' },
+  { key: 'text', label: '正文颜色', labelEn: 'Body text', type: 'color' },
+  { key: 'textSecondary', label: '次要文字颜色', labelEn: 'Secondary text', type: 'color' },
+  { key: 'heading', label: '标题颜色', labelEn: 'Heading', type: 'color' },
+  { key: 'link', label: '链接颜色', labelEn: 'Link', type: 'color' },
+  { key: 'onPrimary', label: '按钮文字颜色', labelEn: 'On primary', type: 'color' },
+  { key: 'border', label: '边框 / 分隔线颜色', labelEn: 'Border', type: 'color' },
+  { key: 'fontBody', label: '正文字体', labelEn: 'Body font', type: 'font' },
+  { key: 'fontHeading', label: '标题字体', labelEn: 'Heading font', type: 'font' },
+];
+const ADMIN_GOOGLE_FONTS = [
+  { value: '', label: '不使用 Google 字体' },
+  { value: 'Noto+Sans+SC:wght@400;500;600;700', label: 'Noto Sans SC（中文）' },
+  { value: 'Noto+Serif+SC:wght@400;600;700', label: 'Noto Serif SC（中文衬线）' },
+  { value: 'Inter:wght@400;500;600;700', label: 'Inter' },
+  { value: 'Roboto:wght@400;500;700', label: 'Roboto' },
+  { value: 'Mona+Sans:wght@400;500;600;700', label: 'Mona Sans' },
+  { value: 'Figtree:wght@400;500;600;700', label: 'Figtree' },
+  { value: 'Urbanist:wght@400;500;600;700', label: 'Urbanist' },
+  { value: 'JetBrains+Mono:wght@400;500;600', label: 'JetBrains Mono' },
+];
+const ADMIN_COLOR_FALLBACK = {
+  primary: '#4f46e5', background: '#f7f8fa', text: '#1a1d21', textSecondary: '#8b919b',
+  heading: '#1a1d21', link: '#4f46e5', onPrimary: '#ffffff', border: '#e8eaee',
+};
+
+/** Google 字体在线加载（后台专用 id，跟「外观 → 样式」那条互不覆盖） */
+function applyGoogleFontLink(value) {
+  let link = document.getElementById('intence-admin-google-font');
+  if (!value) { link?.remove(); return; }
+  if (!link) {
+    link = document.createElement('link');
+    link.id = 'intence-admin-google-font';
+    link.rel = 'stylesheet';
+    document.head.appendChild(link);
+  }
+  link.href = `https://fonts.googleapis.com/css2?family=${value}&display=swap`;
+}
+
+async function renderAdminSettings(box, item, data) {
+  const values = {
+    lang: data.lang || (lang === 'en' ? 'en' : 'zh'),
+    login: { mode: 'center', logo: '', image: '', ...(data.login || {}) },
+    style: { colors: { ...((data.style || {}).colors || {}) }, fontBody: '', fontHeading: '', googleFont: '', ...(data.style || {}) },
+  };
+  values.style.colors = { ...((data.style || {}).colors || {}) };
   const file = data.file || '';
   const modes = [
     ['center', 'loginModeCenter', 'loginModeCenterHint'],
     ['split', 'loginModeSplit', 'loginModeSplitHint'],
   ];
-  function touch() { setSaveState(t('unsaved'), 'warn'); }
+  const fields = item.styleFields || ADMIN_STYLE_FIELDS;
+  const colorFields = fields.filter((f) => (f.type || 'color') === 'color');
+  const fontFields = fields.filter((f) => f.type === 'font' || ['fontBody', 'fontHeading'].includes(f.key));
+  const presets = item.googleFonts || ADMIN_GOOGLE_FONTS;
+  function touch() { dirty = true; setSaveState(t('unsaved'), 'warn'); }
 
   // 内置标记直接从页面里已有的那份 SVG 复制，不再多写一份图形
   function builtinMark() {
@@ -3752,56 +3844,101 @@ async function renderLoginAppearance(box, item, data) {
       ? `<img class="login-ui-thumb" src="${esc(url)}" alt="${esc(alt)}" onerror="this.hidden=true" />`
       : `<span class="login-ui-thumb">${builtinMark()}</span>`;
   }
+  /** 后台样式实时预览：前台样式打底，后台自己的覆盖上去（留空项不覆盖） */
+  function previewStyle() {
+    applyThemeVars(mergeTheme(currentProjectInfo?.theme || null, values.style));
+    applyGoogleFontLink(values.style.googleFont || '');
+  }
 
   function draw() {
     box.innerHTML = `
-      <div class="hint">${esc(t('loginUiHint', { file }))}</div>
+      <div class="hint">${esc(t('adminSettingsHint', { file }))}</div>
       <div class="card"><div class="art-fields">
-        <div class="art-field"><label>${esc(t('loginMode'))}</label>
+        <div class="section-title">${esc(t('adminLangSection'))}</div>
+        <div class="art-field">
           <div class="mode-picker">
-            ${modes.map(([key, label, hint]) => `<button type="button" class="mode-card ${values.mode === key ? 'active' : ''}" data-mode="${key}">
+            ${ADMIN_LANGS.map(([key, label]) => `<button type="button" class="mode-card ${values.lang === key ? 'active' : ''}" data-adm-lang="${key}">
+              <span class="mode-card-name">${esc(label)}</span></button>`).join('')}
+          </div>
+          <div class="field-hint">${esc(t('adminLangHint'))}</div>
+        </div>
+      </div></div>
+
+      <div class="card" style="margin-top:14px"><div class="art-fields">
+        <div class="section-title">${esc(t('adminLoginSection'))}</div>
+        <div class="art-field">
+          <div class="mode-picker">
+            ${modes.map(([key, label, hint]) => `<button type="button" class="mode-card ${values.login.mode === key ? 'active' : ''}" data-mode="${key}">
               <span class="mode-card-name">${esc(t(label))}</span>
               <span class="mode-card-hint">${esc(t(hint))}</span></button>`).join('')}
           </div>
         </div>
         <div class="art-field"><label>${esc(t('loginLogo'))}</label>
           <div class="image-row">
-            <input id="ui-logo" value="${esc(values.logo)}" placeholder="${esc(t('loginLogoPlaceholder'))}" />
+            <input id="ui-logo" value="${esc(values.login.logo)}" placeholder="${esc(t('loginLogoPlaceholder'))}" />
             <button type="button" class="btn-mini" data-pick="logo">${t('mediaPick')}</button>
             <button type="button" class="btn-mini" data-clear="logo">${t('loginUiClear')}</button>
           </div>
           <div class="field-hint">${esc(t('loginLogoHint'))}</div>
-          <div class="login-ui-preview">${thumb(values.logo, 'logo')}</div>
+          <div class="login-ui-preview">${thumb(values.login.logo, 'logo')}</div>
         </div>
         <div class="art-field"><label>${esc(t('loginImage'))}</label>
           <div class="image-row">
-            <input id="ui-image" value="${esc(values.image)}" placeholder="${esc(t('loginImagePlaceholder'))}" />
+            <input id="ui-image" value="${esc(values.login.image)}" placeholder="${esc(t('loginImagePlaceholder'))}" />
             <button type="button" class="btn-mini" data-pick="image">${t('mediaPick')}</button>
             <button type="button" class="btn-mini" data-clear="image">${t('loginUiClear')}</button>
           </div>
           <div class="field-hint">${esc(t('loginImageHint'))}</div>
-          <div class="login-ui-preview">${values.image
-            ? `<img class="login-ui-thumb wide" src="${esc(values.image)}" alt="" onerror="this.hidden=true" />`
+          <div class="login-ui-preview">${values.login.image
+            ? `<img class="login-ui-thumb wide" src="${esc(values.login.image)}" alt="" onerror="this.hidden=true" />`
             : `<span class="login-ui-thumb wide builtin">${esc(t('loginImageNone'))}</span>`}</div>
         </div>
       </div></div>
+
+      <div class="card" style="margin-top:14px"><div class="art-fields">
+        <div class="section-title">${esc(t('adminStyleSection'))}</div>
+        <div class="field-hint" style="margin:0 0 6px">${esc(t('adminStyleHint'))}</div>
+        ${colorFields.map((f) => {
+          const v = values.style.colors[f.key] || '';
+          return `<div class="art-field" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <label style="min-width:132px">${esc(pick(f, 'labelEn', 'label'))}</label>
+            <input type="color" data-adm-color="${esc(f.key)}" value="${esc(v || ADMIN_COLOR_FALLBACK[f.key] || '#4f46e5')}" style="width:44px;height:30px;padding:0;border:1px solid var(--border);border-radius:6px;background:transparent;cursor:pointer" />
+            <input type="text" data-adm-hex="${esc(f.key)}" value="${esc(v)}" placeholder="${lang === 'en' ? 'Inherit' : '留空 = 沿用前台'}" style="width:150px" />
+          </div>`;
+        }).join('')}
+        <div class="art-field"><label>${esc(t('adminGoogleFont'))}</label>
+          <select data-adm-google>
+            ${presets.map((p) => `<option value="${esc(p.value || '')}" ${p.value === values.style.googleFont ? 'selected' : ''}>${esc(p.label || p.value || '')}</option>`).join('')}
+          </select>
+        </div>
+        ${fontFields.map((f) => `<div class="art-field"><label>${esc(pick(f, 'labelEn', 'label'))}</label>
+          <input type="text" data-adm-font="${esc(f.key)}" value="${esc(values.style[f.key] || '')}" placeholder="${lang === 'en' ? 'Inherit' : '留空 = 沿用前台'}" />
+        </div>`).join('')}
+      </div></div>
+
       <div class="toolbar" style="margin-top:14px">
-        <button class="btn primary" id="ui-save">${t('save')}</button>
+        <button class="btn primary" id="adm-save">${t('save')}</button>
+        <button class="btn-mini" id="adm-style-reset" style="margin-left:8px">${lang === 'en' ? 'Reset style' : '恢复默认样式'}</button>
       </div>`;
 
+    box.querySelectorAll('[data-adm-lang]').forEach((b) => b.addEventListener('click', () => {
+      values.lang = b.dataset.admLang;
+      box.querySelectorAll('[data-adm-lang]').forEach((x) => x.classList.toggle('active', x === b));
+      touch();
+    }));
     const logoInput = box.querySelector('#ui-logo');
     const imageInput = box.querySelector('#ui-image');
-    logoInput.addEventListener('input', () => { values.logo = logoInput.value.trim(); touch(); });
-    imageInput.addEventListener('input', () => { values.image = imageInput.value.trim(); touch(); });
+    logoInput.addEventListener('input', () => { values.login.logo = logoInput.value.trim(); touch(); });
+    imageInput.addEventListener('input', () => { values.login.image = imageInput.value.trim(); touch(); });
     box.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => {
-      values.mode = b.dataset.mode;
-      box.querySelectorAll('[data-mode]').forEach((x) => x.classList.toggle('active', x.dataset.mode === values.mode));
+      values.login.mode = b.dataset.mode;
+      box.querySelectorAll('[data-mode]').forEach((x) => x.classList.toggle('active', x.dataset.mode === values.login.mode));
       touch();
     }));
     box.querySelectorAll('[data-pick]').forEach((b) => b.addEventListener('click', () => {
       const key = b.dataset.pick;
       openMediaPicker((url) => {
-        values[key] = url;
+        values.login[key] = url;
         (key === 'logo' ? logoInput : imageInput).value = url;
         touch();
         draw();
@@ -3809,18 +3946,77 @@ async function renderLoginAppearance(box, item, data) {
     }));
     box.querySelectorAll('[data-clear]').forEach((b) => b.addEventListener('click', () => {
       const key = b.dataset.clear;
-      values[key] = '';
+      values.login[key] = '';
       (key === 'logo' ? logoInput : imageInput).value = '';
       touch();
       draw();
     }));
-    box.querySelector('#ui-save').addEventListener('click', async () => {
+    box.querySelectorAll('[data-adm-color]').forEach((inp) => inp.addEventListener('input', () => {
+      values.style.colors[inp.dataset.admColor] = inp.value;
+      const hex = box.querySelector(`[data-adm-hex="${inp.dataset.admColor}"]`);
+      if (hex) hex.value = inp.value;
+      previewStyle();
+      touch();
+    }));
+    box.querySelectorAll('[data-adm-hex]').forEach((inp) => inp.addEventListener('input', () => {
+      const key = inp.dataset.admHex;
+      const v = inp.value.trim();
+      values.style.colors[key] = /^(#[0-9a-fA-F]{3,8}|[A-Za-z]{3,20}|(?:rgb|rgba|hsl|hsla|oklch|oklab)\([^;{}]+\))$/.test(v) ? v : '';
+      const picker = box.querySelector(`[data-adm-color="${key}"]`);
+      if (picker && /^#[0-9a-fA-F]{6}$/.test(values.style.colors[key])) picker.value = values.style.colors[key];
+      previewStyle();
+      touch();
+    }));
+    box.querySelectorAll('[data-adm-font]').forEach((inp) => inp.addEventListener('input', () => {
+      values.style[inp.dataset.admFont] = inp.value;
+      previewStyle();
+      touch();
+    }));
+    box.querySelector('[data-adm-google]')?.addEventListener('change', (e) => {
+      const v = e.target.value;
+      values.style.googleFont = v;
+      if (v) {
+        const family = String(v).split(':')[0].replace(/\+/g, ' ').trim();
+        values.style.fontBody = family;
+        values.style.fontHeading = family;
+        for (const inp of box.querySelectorAll('[data-adm-font]')) inp.value = values.style[inp.dataset.admFont] || '';
+      }
+      previewStyle();
+      touch();
+    });
+    box.querySelector('#adm-style-reset').addEventListener('click', () => {
+      for (const key of Object.keys(values.style.colors)) values.style.colors[key] = '';
+      values.style.fontBody = '';
+      values.style.fontHeading = '';
+      values.style.googleFont = '';
+      applyGoogleFontLink('');
+      previewStyle();
+      draw();
+      touch();
+    });
+    box.querySelector('#adm-save').addEventListener('click', async () => {
       try {
         setSaveState(t('saving'), '');
         const saved = await api('/api/admin/admin-ui', { method: 'PUT', body: JSON.stringify({ values }) });
-        Object.assign(values, saved.values || {});
-        dirty = false; setSaveState(t('saved'), 'ok');
-        draw();
+        // 服务端回传的是清洗过的值：以它为准，避免非法颜色留在界面上
+        values.login = { ...values.login, ...(saved.login || {}) };
+        values.style = { ...values.style, ...(saved.style || {}) };
+        values.style.colors = { ...((saved.style || {}).colors || {}) };
+        const nextLang = saved.lang || 'zh';
+        values.lang = nextLang;
+        if (currentProjectInfo) {
+          currentProjectInfo.adminUi = { lang: nextLang, style: values.style };
+          applyBrand(currentProjectInfo.brand || null);
+        }
+        dirty = false;
+        if (nextLang !== (lang === 'en' ? 'en' : 'zh')) {
+          // 语言变了要整页重画；面板会在新语言下重新渲染
+          setLang(nextLang);
+        } else {
+          applyStaticI18n();
+          draw();
+          setSaveState(t('saved'), 'ok');
+        }
       } catch (e) { setSaveState(e.message, 'err'); }
     });
   }
@@ -5691,8 +5887,9 @@ function openUpdateModal() {
 
 // ---------------- 启动 ----------------
 
+/** 切后台语言：只重画界面文案，不动任何数据；写盘由「系统 → 后台设置」保存时完成 */
 function setLang(next) {
-  setLangValue(next);
+  setLangValue(next === 'en' ? 'en' : 'zh');
   localStorage.setItem('intence-lang', lang);
   applyStaticI18n();
   renderProjectMenu();
@@ -5700,7 +5897,6 @@ function setLang(next) {
   refreshPendingCount();
   if (activeSlug) showItem(manifest.items.find((x) => x.slug === activeSlug));
 }
-document.querySelectorAll('.lang-btn').forEach((b) => b.addEventListener('click', () => setLang(b.dataset.lang)));
 document.getElementById('login-form').addEventListener('submit', doLogin);
 document.getElementById('login-token-toggle').addEventListener('click', () => {
   loginMode = loginMode === 'token' ? 'password' : 'token';
@@ -5731,7 +5927,8 @@ elSidebarVersion.addEventListener('click', openUpdateModal);
   }, { passive: true });
 })();
 elViewSite.addEventListener('click', () => {
-  const url = currentProjectInfo?.siteUrl || '/';
+  const url = viewSiteUrl();
+  if (!url) return;
   window.open(url, '_blank', 'noopener');
 });
 elProjectCurrent.addEventListener('click', () => toggleProjectMenu(elProjectMenu.hidden));

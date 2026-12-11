@@ -143,19 +143,6 @@
       ]
     },
     {
-      "slug": "appearance-login",
-      "name": "登录页",
-      "nameEn": "Login page",
-      "group": "外观",
-      "groupEn": "Appearance",
-      "kind": "admin-ui",
-      "api": "/api/admin/admin-ui",
-      "hint": "后台自己的外观：登录模式、登录页 logo、左右分栏右侧图。只影响登录页和顶栏图标，不改前台。",
-      "hintEn": "The backend's own appearance: login layout, logo and the split-screen image. Affects only the login page and the top-left icon, never the front-end.",
-      "source": "dataDir/admin-ui.json · 登录模式 / logo / split 右侧图",
-      "enabled": true
-    },
-    {
       "slug": "appearance-header",
       "name": "页头",
       "nameEn": "Header",
@@ -221,6 +208,19 @@
           ]
         }
       ]
+    },
+    {
+      "slug": "system-settings",
+      "name": "后台设置",
+      "nameEn": "Backend settings",
+      "group": "系统",
+      "groupEn": "System",
+      "kind": "admin-ui",
+      "api": "/api/admin/admin-ui",
+      "hint": "后台自己的设置：后台语言、后台登录页、后台样式（字体与颜色）。只影响后台，不改前台。",
+      "hintEn": "The backend's own settings: backend language, login page and backend style (fonts and colors). Backend only — the front-end is untouched.",
+      "source": "dataDir/admin-ui.json · 语言 / 登录页 / 样式",
+      "enabled": true
     },
     {
       "slug": "system-redirects",

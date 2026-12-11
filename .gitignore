@@ -21,6 +21,13 @@ node_modules/
 .DS_Store
 Thumbs.db
 desktop.ini
+# 示例站的前台预览产物（npm run build 生成，可随时重建，不进仓库）
+/examples/minimal-astro/dist/
+# 示例站的构建缓存与依赖锁（本地跑构建才会生成）
+/examples/minimal-astro/.astro/
+/examples/minimal-astro/package-lock.json
+# 示例站的后台设置（「系统 → 后台设置」里改了才会生成，属运行时数据）
+/examples/minimal-astro/data/admin-ui.json
 
 # Agent 工作目录
 .workbuddy/

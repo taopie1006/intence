@@ -116,7 +116,8 @@
 ### 3.2 反向核对：剥离后正好剩 15 个通用面板
 
 `public/manifest.json` 与 `examples/minimal-astro/manifest.json` 的 `enabled:true` 项逐一比对，
-两边 slug 完全一致。前台数据面板共 15 个（下表）；加上下表外的 `appearance-login`（后台自己的登录页外观），
+两边 slug 完全一致。前台数据面板共 15 个（下表）；加上下表外的后台设置面板
+（v0.7.1 起叫 `system-settings`，之前是 `appearance-login`，指同一个面板），
 清单 `enabled:true` 实际是 **16 项**（2026-12-10 核对勘误，抽模板时按 16 项核对）：
 
 | 分组 | 面板 |

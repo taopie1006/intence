@@ -231,6 +231,14 @@ export const I18N = {
     mediaDeleteConfirm: '确定删除这张图片？删除后无法恢复。', mediaRefs: '图片仍被以下内容引用，删前请先解除引用：',
     mediaForceDelete: '仍要强制删除', mediaDeleted: '图片已删除', mediaPick: '从媒体库选', mediaPickTitle: '选择图片', mediaUrl: '图片 URL',
 
+    // ---- 系统 → 后台设置 ----
+    adminSettings: '后台设置',
+    adminSettingsHint: '{file} · 按项目一套。登录页在选项目之前出现，所以用的是默认项目这一份；改完刷新登录页即可看到。',
+    adminLangSection: '后台语言', adminLangHint: '只改后台界面文字，跟前台语言无关；切完保存，整个后台和登录页一起换。',
+    adminLangTopbarHint: '当前后台语言；在「系统 → 后台设置」里切换',
+    adminLoginSection: '后台登录页', adminLoginHint: '登录页的模式与配图，改完重新打开登录页即可看到。',
+    adminStyleSection: '后台样式', adminStyleHint: '只影响后台界面（含登录页）。留空的项沿用「外观 → 样式」那套前台配色。',
+    adminGoogleFont: 'Google 字体',
     // ---- 外观 → 登录页 ----
     loginMode: '登录模式', loginModeCenter: '居中卡片', loginModeCenterHint: '一张卡片浮在背景上（默认）',
     loginModeSplit: '左右分栏', loginModeSplitHint: '左边登录框、右边一张图',
@@ -487,6 +495,14 @@ export const I18N = {
     mediaDeleteConfirm: 'Delete this image? This cannot be undone.', mediaRefs: 'This image is still referenced by:',
     mediaForceDelete: 'Delete anyway', mediaDeleted: 'Image deleted', mediaPick: 'Pick from media', mediaPickTitle: 'Choose an image', mediaUrl: 'Image URL',
 
+    // ---- System → Backend settings ----
+    adminSettings: 'Backend settings',
+    adminSettingsHint: '{file} · one file per project. The login page appears before a project is chosen, so it uses the default project\'s copy; reload the login page to see changes.',
+    adminLangSection: 'Backend language', adminLangHint: 'Changes backend UI text only, independent of the front-end language; save to apply to the whole admin and the login page.',
+    adminLangTopbarHint: 'Current backend language; switch it in System → Backend settings',
+    adminLoginSection: 'Login page', adminLoginHint: 'Layout and artwork for the login page; reload it to see changes.',
+    adminStyleSection: 'Backend style', adminStyleHint: 'Applies to the backend UI only (login page included). Empty fields inherit Appearance → Style.',
+    adminGoogleFont: 'Google font',
     // ---- Appearance → Login page ----
     loginMode: 'Login layout', loginModeCenter: 'Centered card', loginModeCenterHint: 'A single card over the background (default)',
     loginModeSplit: 'Split screen', loginModeSplitHint: 'Form on the left, image on the right',

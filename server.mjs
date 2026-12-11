@@ -291,10 +291,16 @@ function loginBrand() {
     if (!brand.themeColor && site.themeColor) brand.themeColor = cleanThemeColor(site.themeColor);
     if (!brand.themeFont && site.themeFont) brand.themeFont = cleanThemeFont(site.themeFont);
   } catch { /* 项目还没有站点信息文件 */ }
-  // 后台「外观 → 登录页」里配的 logo 优先：登录页与顶栏共用这一份
+  // 后台「系统 → 后台设置」里配的 logo / 配色 / 字体优先：登录页与顶栏共用这一份。
+  // 后台样式是后台自己的，留空才回落到「外观 → 样式」那套前台配色。
   try {
-    const ui = adminUiFor(projectId)?.read().login;
-    if (ui?.logo) brand.logo = ui.logo;
+    const ui = adminUiFor(projectId)?.read();
+    if (ui?.login?.logo) brand.logo = ui.login.logo;
+    if (ui?.lang) brand.adminLang = ui.lang;
+    const style = ui?.style;
+    // 只有真的配了东西才带上，否则 brand 会因为一个空对象变成「已配置」
+    if (style && (style.fontBody || style.fontHeading || style.googleFont
+      || Object.values(style.colors || {}).some(Boolean))) brand.adminStyle = style;
   } catch { /* 配置读不出来就沿用项目/站点 logo */ }
   return Object.keys(brand).length ? brand : null;
 }
@@ -329,21 +335,27 @@ function themeCssDecls(theme) {
 }
 function brandStyleTag(brand) {
   if (!brand) return '';
-  const decls = Object.entries(BRAND_VARS)
-    .filter(([key]) => brand[key])
-    .map(([key, cssVar]) => `${cssVar}:${brand[key]}`);
+  // 用 Map 按变量名收敛：后面的来源覆盖前面的，最后落「后台设置 → 后台样式」
+  const vars = new Map();
+  const put = (decl) => {
+    const i = String(decl).indexOf(':');
+    if (i > 0) vars.set(decl.slice(0, i), decl.slice(i + 1));
+  };
+  for (const [key, cssVar] of Object.entries(BRAND_VARS)) if (brand[key]) vars.set(cssVar, brand[key]);
   // 站点外观里配的主色 / 字体也作用于后台（含登录页），留空则沿用项目 brand 或默认值
-  decls.push(...themeCssDecls(brand.theme));
+  for (const d of themeCssDecls(brand.theme)) put(d);
   const color = cleanThemeColor(brand.themeColor);
-  if (color && !decls.some((d) => d.startsWith('--accent:'))) decls.push(
-    `--accent:${color}`,
-    `--accent-soft:color-mix(in oklab, ${color} 14%, white)`,
-    `--accent-border:color-mix(in oklab, ${color} 45%, white)`,
-  );
+  if (color && !vars.has('--accent')) {
+    vars.set('--accent', color);
+    vars.set('--accent-soft', `color-mix(in oklab, ${color} 14%, white)`);
+    vars.set('--accent-border', `color-mix(in oklab, ${color} 45%, white)`);
+  }
   const font = cleanThemeFont(brand.themeFont);
-  if (font && !decls.some((d) => d.startsWith('--admin-font:'))) decls.push(`--admin-font:${font}`);
-  const unique = [...new Set(decls)];
-  return unique.length ? `<style id="intence-brand-vars">:root{${unique.join(';')}}</style>` : '';
+  if (font && !vars.has('--admin-font')) vars.set('--admin-font', font);
+  // 后台自己的样式优先级最高：留空的项不写，等于沿用前台那套
+  for (const d of themeCssDecls(brand.adminStyle)) put(d);
+  const decls = [...vars].map(([key, value]) => `${key}:${value}`);
+  return decls.length ? `<style id="intence-brand-vars">:root{${decls.join(';')}}</style>` : '';
 }
 
 /** projectId -> store 实例（懒创建）。source=d1 的项目走 Cloudflare D1，其余读本地 store.json */
@@ -1106,6 +1118,13 @@ function injectLoginUi(html) {
     text = text.replace('<aside class="login-art" id="login-art" hidden></aside>',
       `<aside class="login-art" id="login-art">${art}</aside>`);
   }
+  // 顶栏那颗语言标签先按后台设置写一遍，免得首帧中文再跳成 EN（app.js 会再确认一次）
+  try {
+    const uiLang = adminUiFor(BRAND_PROJECT || registry.defaultProject)?.read().lang;
+    if (uiLang === 'en') {
+      text = text.replace(/(<span class="lang-pill" id="lang-pill"[^>]*>)中文(<\/span>)/, '$1EN$2');
+    }
+  } catch { /* 读不到就保持默认 */ }
   return text;
 }
 
@@ -1120,6 +1139,11 @@ function injectBootState(html, req) {
   try { url = new URL(req.url || '/', 'http://localhost'); }
   catch { url = new URL('/', 'http://localhost'); }
   const state = { session: sessionPayload(req) };
+  // 后台语言与后台样式：登录页也要按「系统 → 后台设置」显示，所以不跟登录态绑定
+  try {
+    const ui = adminUiFor(currentProject(url))?.read();
+    if (ui) state.adminUi = { lang: ui.lang, style: ui.style };
+  } catch { /* 没配置就用默认 */ }
   if (!needsLogin(req)) {
     const pid = currentProject(url);
     // 单项目部署时清单/项目信息与 localStorage 无关，直接注入；
@@ -1157,6 +1181,81 @@ async function readBody(req) {
   if (!chunks.length) return {};
   try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); }
   catch { return {}; }
+}
+
+// ---------------- 前台预览（demo 模板） ----------------
+
+/** 没有构建产物时的说明页：把该敲的命令写清楚，别让人对着 404 猜 */
+function previewHelpPage(p, dir) {
+  const name = htmlText(p?.name || p?.id || 'demo');
+  const cmd = `cd ${path.relative(process.cwd(), dir).replace(/\\/g, '/').replace(/\/dist$/, '') || '.'}\nnpm install\nnpm run build`;
+  return `<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>${name} · 前台预览还没有构建</title>
+<style>
+  :root { color-scheme: light; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center;
+    font: 15px/1.7 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    color: #1a1d21; background: #f7f8fa; }
+  .card { max-width: 620px; margin: 32px 20px; padding: 28px 30px; background: #fff;
+    border: 1px solid #e8eaee; border-radius: 14px; }
+  h1 { margin: 0 0 6px; font-size: 18px; }
+  p { margin: 0 0 14px; color: #6b7280; font-size: 14px; }
+  pre { margin: 0 0 14px; padding: 14px 16px; background: #f7f8fa; border: 1px solid #e8eaee;
+    border-radius: 10px; font-size: 13px; overflow: auto; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .path { font-size: 12px; color: #9aa0a6; word-break: break-all; }
+</style></head>
+<body><div class="card">
+  <h1>${name} · 前台预览还没有构建</h1>
+  <p>预览用的是构建出来的静态页，不是源码。先在终端跑一次构建：</p>
+  <pre><code>${htmlText(cmd)}</code></pre>
+  <p>构建完刷新本页即可；后台改内容后再跑一次 <code>npm run build</code>，预览就是最新的。</p>
+  <p class="path">构建产物目录：${htmlText(dir)}</p>
+</div></body></html>`;
+}
+
+/**
+ * 把项目的前台构建产物挂到 /preview/ 下（demo 模板专用，线上站点有正式域名不用它）。
+ * Astro 默认把资源写成 /_astro/… 这种站点根绝对路径，这里补上预览前缀，否则样式全丢。
+ */
+function servePreview(req, res, pathname) {
+  const p = registry.projects.find((x) => x.id === currentProject(new URL(req.url || '/', 'http://localhost')))
+    || registry.projects.find((x) => x.previewDir);
+  const dir = previewDirOf(p);
+  if (!dir) return send(res, 404, '该项目没有配置 previewDir，没有可预览的前台');
+
+  let rel = pathname.replace(/^\/preview\/?/, '');
+  if (!rel || rel.endsWith('/')) rel += 'index.html';
+  const full = path.resolve(dir, rel);
+  if (full !== dir && !full.startsWith(dir + path.sep)) return send(res, 403, 'Forbidden');
+
+  const prefix = `${BASE_PATH || ''}/preview`;
+  fs.readFile(full, (err, data) => {
+    if (err) {
+      // 目录形式的路由（/articles/foo/ → articles/foo/index.html）再试一次
+      if (!path.extname(full)) {
+        return fs.readFile(path.join(full, 'index.html'), (e2, d2) => {
+          if (e2) return sendStatic(req, res, Buffer.from(previewHelpPage(p, dir), 'utf8'), MIME['.html'], { noStore: true });
+          sendPreviewFile(req, res, path.join(full, 'index.html'), d2, prefix);
+        });
+      }
+      return sendStatic(req, res, Buffer.from(previewHelpPage(p, dir), 'utf8'), MIME['.html'], { noStore: true });
+    }
+    sendPreviewFile(req, res, full, data, prefix);
+  });
+}
+
+function sendPreviewFile(req, res, full, data, prefix) {
+  const ext = path.extname(full).toLowerCase();
+  if (ext === '.html') {
+    const html = data.toString('utf8')
+      // 只补构建产物自己的站点根路径；/uploads、/api、已经是 /preview 的不动
+      .replace(/(\s(?:href|src|srcset|action)=")\/(?!\/|preview\/|uploads\/|api\/)/g, `$1${prefix}/`)
+      .replace(/(url\()\/(?!\/|preview\/|uploads\/|api\/)/g, `$1${prefix}/`);
+    return sendStatic(req, res, Buffer.from(html, 'utf8'), MIME['.html'], { noStore: true });
+  }
+  sendStatic(req, res, data, MIME[ext] || 'application/octet-stream');
 }
 
 // ---------------- API ----------------
@@ -1197,6 +1296,25 @@ function sessionPayload(req) {
   };
 }
 
+/**
+ * 前台预览地址：项目显式配了 previewUrl 就用它（线上站点的正式域名），
+ * 否则项目配了 previewDir（如 demo 的 astro 构建产物）就用后台自带的 /preview/。
+ * 两者都没有就返回空串，前端不显示「查看网站」为可点链接。
+ */
+function previewUrlFor(p) {
+  if (!p) return '';
+  const explicit = String(p.previewUrl || '').trim();
+  if (explicit) return explicit;
+  return p.previewDir ? `${BASE_PATH || ''}/preview/` : '';
+}
+
+/** 项目预览目录的绝对路径（相对路径按 Intence 根目录解析） */
+function previewDirOf(p) {
+  const dir = String(p?.previewDir || '').trim();
+  if (!dir) return '';
+  return path.isAbsolute(dir) ? dir : path.resolve(__dirname, dir);
+}
+
 /** 项目信息（含数据目录、品牌、外观主题、数据源说明）：/api/project 与首屏注入共用 */
 function projectPayload(projectId) {
   const p = registry.projects.find((x) => x.id === projectId) || registry.projects[0];
@@ -1215,15 +1333,22 @@ function projectPayload(projectId) {
     themeColor = cleanThemeColor(theme.colors?.primary || site.themeColor);
     themeFont = cleanThemeFont(theme.fontBody || site.themeFont);
   } catch { /* 项目没配站点文件 */ }
-  // 后台自己的 logo（外观 → 登录页）跟着项目信息一路带到前端：顶栏与标签页都用它
+  // 后台自己的设置（语言 / 登录页 / 样式）跟着项目信息一路带到前端：
+  // 语言决定首屏文案，样式覆盖前台配色，顶栏图标也用它
   let brand = brandFor(p.id);
+  let adminUi = { lang: '', style: null };
   try {
-    const logo = adminUiFor(p.id)?.read().login?.logo;
-    if (logo) brand = { ...(brand || {}), logo };
+    const ui = adminUiFor(p.id)?.read();
+    if (ui?.login?.logo) brand = { ...(brand || {}), logo: ui.login.logo };
+    adminUi = { lang: ui?.lang || '', style: ui?.style || null };
+    if (ui?.style?.fontBody) adminUi.googleFont = ui.style.googleFont || '';
   } catch { /* 没配置就沿用项目 brand */ }
   return {
     ...p,
     brand,
+    adminUi,
+    // 没配 siteUrl（比如 demo 模板）时，前台预览地址顶上去当「查看网站」的目标
+    previewUrl: previewUrlFor(p),
     siteUrl,
     siteFavicon,
     theme,
@@ -1952,16 +2077,17 @@ async function handleApi(req, res, url) {
     }
   }
 
-  // ---- 后台自身界面（登录页外观）：按项目一套，存 <dataDir>/admin-ui.json ----
+  // ---- 后台自身设置（语言 / 登录页 / 后台样式）：按项目一套，存 <dataDir>/admin-ui.json ----
   // 不碰 site.json（前台数据），也不写 projects.local.json（主机 shared/ 归 root）
   if (sub === 'admin-ui') {
     const ui = adminUiFor(currentProject(url));
-    if (!ui) return json(res, { error: '该项目没有数据目录，不能保存后台界面配置' }, 400);
-    if (req.method === 'GET') return json(res, { values: ui.read().login, file: ui.file });
+    if (!ui) return json(res, { error: '该项目没有数据目录，不能保存后台设置' }, 400);
+    const payload = (values) => ({ lang: values.lang, login: values.login, style: values.style, file: ui.file });
+    if (req.method === 'GET') return json(res, payload(ui.read()));
     if (req.method === 'PUT') {
       const body = await readBody(req);
       const values = body.values && typeof body.values === 'object' ? body.values : body;
-      return json(res, { ok: true, values: ui.write(values).login, file: ui.file });
+      return json(res, { ok: true, ...payload(ui.write(values)) });
     }
     return send(res, 405, 'Method not allowed');
   }
@@ -2329,6 +2455,9 @@ const server = http.createServer(async (req, res) => {
       sendStatic(req, res, data, MIME[path.extname(full).toLowerCase()] || 'application/octet-stream');
     });
   }
+
+  // demo 模板的前台预览：/preview/ → 该项目的静态构建产物
+  if (pathname === '/preview' || pathname.startsWith('/preview/')) return servePreview(req, res, pathname);
 
   const full = safePath(url.pathname || '/');
   if (!full) return send(res, 403, 'Forbidden');

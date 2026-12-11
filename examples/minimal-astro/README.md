@@ -45,9 +45,16 @@
 node server.mjs
 # 打开 http://127.0.0.1:43210/admin/ （默认无登录，见 .env.example）
 
-# 前端最小站（可选，需装依赖）
-cd examples/minimal-astro && npm install && npm run dev
+# 前端最小站：构建一次，后台就能直接预览
+cd examples/minimal-astro && npm install && npm run build
 ```
+
+**后台里的「查看网站」直接看这个模板站**：注册表里 demo 配了 `previewDir`（`examples/minimal-astro/dist`），
+后台把构建产物挂在 `<BASE_PATH>/preview/` 下，不用另起 dev server。
+改完内容再跑一次 `npm run build` 刷新预览即可（`dist/` 不进仓库，可随时重建）。
+还没构建时打开预览会给一张说明页，写着上面这两条命令。
+
+想边改边看（热更新）也行：`npm run dev`，那是 Astro 自己的开发服务器，跟后台的 `/preview/` 是两条路。
 
 `src/pages/index.astro` 从 `data/articles.json` 读文章列表，`articles/[slug].astro` 按 slug 渲染。
 这两个 JSON/MD 文件由后台面板写入；要发布到前台时按你的站点流程构建即可。

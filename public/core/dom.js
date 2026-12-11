@@ -3,6 +3,8 @@
 export const elNav = document.getElementById('nav');
 export const elPanel = document.getElementById('panel');
 export const elPill = document.getElementById('conn-pill');
+/** 顶栏右侧的后台语言标签：只显示当前值，切换在「系统 → 后台设置」 */
+export const elLangPill = document.getElementById('lang-pill');
 export const elLogout = document.getElementById('logout-btn');
 export const elOverlay = document.getElementById('login-overlay');
 export const elProjectSwitch = document.getElementById('project-switch');
