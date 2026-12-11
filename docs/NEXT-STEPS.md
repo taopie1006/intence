@@ -356,4 +356,7 @@ data/
     TOTP + 恢复码（`lib/totp.mjs`，密钥用 `SESSION_SECRET` 加密）。新接口 `/api/setup`、`/api/login/mfa`、
     `/api/admin/2fa*`、`/api/admin/invites*`、`/api/register`。`ADMIN_TOKEN` 降级为应急兼容，本地免登录不变。
     临时副本 E2E 已跑通安装 → 登录 → 绑定 → 两步登录 → 恢复码 → 邀请注册 editor → 权限隔离；两站线上未动。
+  - 2026-12-11：demo 从「数据全空」改成带**最小示例内容**：`data/pages.json` 一页 about、`src/content/articles/hello-intence.md` 一文、
+    `data/site.json` 的 NAV / FOOTER_COLUMNS / SOCIALS 与 SITE 基础字段、`taxonomy.json` 一个分类两个标签；
+    相关说明（README / projects.json / AGENTS.md）同步，不再写「全空」。只为点选演示，删掉不影响通用能力。
   - 下一步：按 `docs/DECISIONS.md` 第 9 节顺序推进（拆 `public/app.js` 为原生 ESM → 薄模板 → 组装 / 向导 → 上线路径 → 发版），一次一件。

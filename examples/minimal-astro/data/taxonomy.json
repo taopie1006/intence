@@ -1,4 +1,9 @@
 {
-  "categories": [],
-  "tags": []
+  "categories": [
+    { "slug": "guide", "name": "使用说明", "aliases": [], "description": "示例分类，配合示例文章使用。", "children": [] }
+  ],
+  "tags": [
+    { "slug": "demo", "name": "示例", "count": 0 },
+    { "slug": "getting-started", "name": "入门", "count": 0 }
+  ]
 }

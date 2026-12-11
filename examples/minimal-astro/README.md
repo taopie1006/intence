@@ -1,11 +1,12 @@
-# Intence 空白内容模板（minimal-astro）
+# Intence 演示模板（minimal-astro）
 
-这是放在 Intence 仓库里的**空白演示模板**：一个最小的 Astro 静态站 + 一份清单 + 一套空数据文件。
+这是放在 Intence 仓库里的**通用演示模板**：一个最小的 Astro 静态站 + 一份清单 + 一套示例数据。
 它的用途是**固定通用版必须具备的功能**，不是任何真实站点的数据副本。
 
 ## 数据剥离口径
 
-- 本模板的数据全在 `data/` 与 `src/content/articles/`，当前**全部为空**；`public/uploads/` 为空目录。
+- 本模板的数据在 `data/` 与 `src/content/articles/`：只放**一页示例页面、一篇示例文章、示例页头/页脚**用于点选，
+  其余运行时数据（评论、访问、点击等）为空；`public/uploads/` 为空目录。示例内容可随时删除，不影响通用能力。
 - 真实的 qingsong / HouseScenery 数据**不在仓库里**，各自通过本机 `projects.local.json`（进 `.gitignore`）的 `dataDir` / `articlesDir` / `dataFiles` 指向自己的目录，Intence 启动时读取。仓库根的 `data/` 也是空目录。
 - 本机 `projects.local.json` 存在时优先于仓库的 `projects.json`。两个注册表里都已登记本模板（id = `demo`，名称「基础模板 Demo」）：启动后台后，在左上角项目下拉里选「基础模板 Demo」即可点进来查看通用版真实具备的 15 个面板，全程不碰真实站点数据。
 
@@ -29,12 +30,12 @@
 
 ## 本模板固定的通用能力基线
 
-共 15 个面板，按分组：
+共 16 个面板，按分组：
 
 - 当前项目：站点信息、用户
 - 内容：页面、文章、媒体库、分类（类目 + 标签）、评论、内容类型
 - 外观：样式、页头、页脚、区块
-- 系统：跳转规则、404 记录、代码统计
+- 系统：后台设置、跳转规则、404 记录、代码统计
 
 能力定义与两站差异对照见 [`docs/GENERIC-CAPABILITIES.md`](../../docs/GENERIC-CAPABILITIES.md)。
 

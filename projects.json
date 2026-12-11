@@ -1,5 +1,5 @@
 {
-  "_说明": "项目注册表（示例，进仓库）。一个 Intence 服务管多个项目：dataDir 存 store.json，articlesDir 存 Markdown 文章。路径可用绝对路径或相对 Intence 根目录的相对路径。含本机真实路径的配置放 projects.local.json（不进仓库，优先读取）。仓库内的 demo 指向 examples/minimal-astro/ 的空白内容模板：所有数据文件已清空，manifest 只启用通用面板，不含任何真实站点数据；真实站点请在自己的 projects.local.json 里指向各自仓库。",
+  "_说明": "项目注册表（示例，进仓库）。一个 Intence 服务管多个项目：dataDir 存 store.json，articlesDir 存 Markdown 文章。路径可用绝对路径或相对 Intence 根目录的相对路径。含本机真实路径的配置放 projects.local.json（不进仓库，优先读取）。仓库内的 demo 指向 examples/minimal-astro/ 的通用演示模板：只放一页/一文/页头页脚示例数据，manifest 只启用通用面板，不含任何真实站点数据；真实站点请在自己的 projects.local.json 里指向各自仓库。",
   "defaultProject": "demo",
   "projects": [
     {
@@ -23,7 +23,7 @@
       },
       "uploadDir": "examples/minimal-astro/public/uploads",
       "uploadPrefix": "/uploads/",
-      "note": "空白内容模板：data/ 下是空结构，src/content/articles/ 为空，manifest 只启用通用面板。后台写这些文件，Astro 最小站从同一处读。真实站点请在自己的 projects.local.json 里指向各自仓库，不要把数据复制进 Intence。",
+      "note": "通用演示模板：data/ 下有一页示例页面、示例页头/页脚与分类标签，src/content/articles/ 有一篇示例文章，manifest 只启用通用面板。后台写这些文件，Astro 最小站从同一处读。真实站点请在自己的 projects.local.json 里指向各自仓库，不要把数据复制进 Intence。",
       "locked": true,
       "previewDir": "examples/minimal-astro/dist"
     }

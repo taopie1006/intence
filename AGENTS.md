@@ -23,7 +23,7 @@
 | `lib/*.mjs` | 每类数据的数据层与通用引擎 | 数据形状以 `CONTRACT.md` 为准；新增能力不能带站点类型名 |
 | `public/app.js` / `style.css` / `i18n/index.js` | 后台前端，无构建 | 改静态资源必须同时升 `package.json` version（immutable 缓存） |
 | `public/manifest.json` | 当前后台默认清单（青松线上在用） | 通用模板不要从它复制；模板清单是 `examples/minimal-astro/manifest.json` |
-| `examples/minimal-astro/` | 通用能力基线的空白模板 | 这里只放空数据；真实站点数据一律不进仓库 |
+| `examples/minimal-astro/` | 通用能力基线的演示模板 | 这里只放一页/一文/页头页脚示例与空运行时数据；真实站点数据一律不进仓库 |
 | `projects.json` / `projects.local.json.example` | 注册表与样例配置 | 本机真配置 `projects.local.json` 已 gitignore |
 | `docs/DECISIONS.md` | 定稿口径与勘误 | 冲突时它说了算 |
 | `docs/NEXT-STEPS.md` | 一次一步的进度 | 做完一步立刻勾选，别跨步 |
