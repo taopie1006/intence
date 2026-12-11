@@ -349,7 +349,7 @@ data/
     v0.7.1 前是 16 项，旧记录写「15 个」是把后台面板排除在外，抽模板时按 17 项核对，别误删。
   - 2026-12-11（随 v0.7.1）：「外观 → 登录页」并进新的「系统 → 后台设置」`system-settings`，同一个面板加了后台语言与后台样式；
     老清单里的 `appearance-login` 仍指向同一面板，站点清单不用改。demo 加了 `previewDir`，后台 `/preview/` 直接看前台构建产物。
-  - 2026-12-11：独立仓库 / 脚手架 / 薄页面已落地（本地仓库 `D:/Tao/WorkBuddy/intence-template`，首提交 `924ee48`）。
+  - 2026-12-11：独立仓库 / 脚手架 / 薄页面已落地（私有远端 `taopie1006/intence-template` 已建并推送，本地首提交 `924ee48`）。
     Astro 7 页（首页 / 列表 / 详情 / 页面 / 关于 / 搜索 / 404）、`@theme` 令牌、17 项清单、内容 JSON 在 `src/data/`；
     `bin/intence.mjs` 提供 `init`（复制模板 + 从主仓组装 `_intence/`，可 clone GitHub 模板），`start.mjs` 三步向导生成 `.env` /
     `projects.local.json`。后台新增 `INTENCE_ROOT`（放在 `_intence/` 时自动取站点根）。已验证 `npm run build` 7 页、临时站点 10 个接口 200、

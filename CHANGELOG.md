@@ -7,7 +7,7 @@
 
 ## 未发布 — 第 6 步模板阶段（2026-12-11）
 
-- 新增独立模板仓库 `intence-template`（本地 `D:/Tao/WorkBuddy/intence-template`）：Astro 薄前台（首页 / 文章列表 / 详情 / 页面 / 关于 / 搜索 / 404）、
+- 新增独立模板仓库 `intence-template`（私有远端 `taopie1006/intence-template` 已建并推送）：Astro 薄前台（首页 / 文章列表 / 详情 / 页面 / 关于 / 搜索 / 404）、
   `@theme` 默认令牌、17 项通用清单、内容 JSON 在 `src/data/`、运行时 `data/` 不进 git；`npm run build` 产出 7 页。
 - 新增 `intence init` 脚手架（`bin/intence.mjs`，`npm run intence -- init ...`）：从模板建站、把主仓后台组装到 `_intence/`、
   生成 `MANAGED` 标记，并可顺带跑 `start.mjs` 向导生成 `.env` / `projects.local.json`。模板缺失时从 GitHub clone。
