@@ -372,4 +372,9 @@ data/
     `POST /api/admin/smtp/test`，邀请接口加 `sendEmail`。DECISIONS 6.1 追加覆盖性补充（此前写「不做 SMTP」，现以此为准）。
     临时副本用假 SMTP 跑通先到先得建号 → 邮箱必填拦截 → 测试邮件 → 邀请邮件含邀请码 → 邀请注册 →
     editor 权限隔离 → SETUP_KEY 加固；本机免登录实例未动，两站线上未动。
+  - 2026-12-11（随 v0.7.4）：修复「升级到 0.7.3 后邮件设置 / 后台设置面板消失」。根因是这两个 app 级面板被当普通清单项，
+    站点用自定义旧清单（HS 的 `shared/housescenery.manifest.json`）就缺项；升级脚本只换程序文件不换清单，所以看不到。
+    改法：`server.mjs` 新增 `APP_LEVEL_PANELS` + `withAppPanels()`，在两处清单出口（首屏注入 + `GET /api/manifest`）强制注入
+    `system-settings` / `system-smtp`，缺则补、`enabled:false` 纠正为启用、旧 slug `appearance-login` 就地升级；其余清单内容原样保留。
+    **不是给 HS 清单补项**（那是打补丁，换站点仍会丢），是让中心代码兜底。临时副本用 HS 风格旧清单验证通过；tag + Release v0.7.4 已发，两站线上未动（等各自 self-update）。
   - 下一步：按 `docs/DECISIONS.md` 第 9 节顺序推进（拆 `public/app.js` 为原生 ESM → 薄模板 → 组装 / 向导 → 上线路径 → 发版），一次一件。
