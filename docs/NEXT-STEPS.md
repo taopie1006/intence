@@ -377,4 +377,5 @@ data/
     改法：`server.mjs` 新增 `APP_LEVEL_PANELS` + `withAppPanels()`，在两处清单出口（首屏注入 + `GET /api/manifest`）强制注入
     `system-settings` / `system-smtp`，缺则补、`enabled:false` 纠正为启用、旧 slug `appearance-login` 就地升级；其余清单内容原样保留。
     **不是给 HS 清单补项**（那是打补丁，换站点仍会丢），是让中心代码兜底。临时副本用 HS 风格旧清单验证通过；tag + Release v0.7.4 已发，两站线上未动（等各自 self-update）。
+  - 2026-12-11（随 v0.7.5）：把 app 级基线从「硬编码两项」升级为「整份 demo 清单」。用户口径：demo 清单（`examples/minimal-astro/manifest.json`）就是 Intence 实际拥有的 app 级能力面板，demo 只是查看后台/演示前台的通道，与某站点无关 → 站点清单只能做加法（站点专有面板），不能做减法（删/禁 app 级面板）。`server.mjs` 把 `APP_LEVEL_PANELS` 改成读随版本发布的 demo 清单（`appBaseline()`），`withAppPanels()` 仍统一注入到两处出口：基线 17 项缺则补、禁用纠正、旧 slug 就地升级；站点专有面板与实例级内容类型残渣（`content-tools`/`likes`/`clicks`，不在基线）原样保留。层级澄清：`content-types`（引擎）是 app 级必备，`content-tools`/`likes`/`clicks` 是用它建的站点实例、属抽取遗留，两者不同层。真实 HS 清单起隔离服务验证两出口均 24 项/enabled 21，17 项到位、站点项保留、残渣禁用；接口在 HS 实例均存在（401 非 404）。tag + Release v0.7.5 已发，两站线上未动（等各自 self-update）。
   - 下一步：按 `docs/DECISIONS.md` 第 9 节顺序推进（拆 `public/app.js` 为原生 ESM → 薄模板 → 组装 / 向导 → 上线路径 → 发版），一次一件。
