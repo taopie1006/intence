@@ -19,6 +19,11 @@
 - 后台「样式」面板写 `src/data/site.json` 的 `theme`，布局把它转成 CSS 变量覆盖默认令牌。
 - 后台不生成布局；布局永远是 `src/` 的事。
 
+## 部署
+
+- `main` 推送由 `.github/workflows/deploy.yml` 构建并发布 `dist/` 到 Cloudflare Pages；其他静态托管直接用 `dist/`。
+- 后台「发布到前台」只提交内容文件；运行时 `data/` 永不发布。
+
 ## 验证
 
 ```bash
