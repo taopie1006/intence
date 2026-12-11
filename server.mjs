@@ -800,6 +800,53 @@ function codesFor(projectId) {
   return codeStores.get(projectId);
 }
 
+// app 级面板：后台自身能力，不归任何站点清单管。站点清单缺项、用了旧 slug、
+// 或显式 enabled:false 时，都由这里强制补齐/纠正——版本升级后任何站点的菜单
+// 都一定有它们。新增 app 级面板只需往这个数组加一项，渲染分支在 public/app.js。
+const APP_LEVEL_PANELS = [
+  {
+    slug: 'system-settings',
+    name: '后台设置', nameEn: 'Backend settings',
+    group: '系统', groupEn: 'System',
+    kind: 'admin-ui', api: '/api/admin/admin-ui',
+    hint: '后台自己的设置：后台语言、后台登录页、后台样式（字体与颜色）。只影响后台，不改前台。',
+    hintEn: "The backend's own settings: backend language, login page and backend style (fonts and colors). Backend only — the front-end is untouched.",
+    source: 'dataDir/admin-ui.json · 语言 / 登录页 / 样式',
+    enabled: true,
+  },
+  {
+    slug: 'system-smtp',
+    name: '邮件设置', nameEn: 'Email settings',
+    group: '系统', groupEn: 'System',
+    kind: 'smtp', api: '/api/admin/smtp',
+    hint: '配置 SMTP 服务器，后台可发送测试邮件和账号邀请邮件（像 WordPress 的 SMTP 插件）。密码加密保存。',
+    hintEn: 'Configure SMTP so the backend can send test emails and account invitations (like a WordPress SMTP plugin). Password is stored encrypted.',
+    source: 'dataDir/smtp.json · SMTP 配置（密码加密）',
+    enabled: true,
+  },
+];
+// 旧 slug 视为同一个面板：就地升级，避免外观组「登录页」与系统组「后台设置」两个入口并存
+const APP_PANEL_LEGACY = { 'system-settings': 'appearance-login' };
+
+/** 把 app 级面板强制并入清单：缺则补、禁则启用、旧 slug 就地升级。
+ *  清单其余内容原样保留，站点自定义的名字/提示不会被覆盖。 */
+function withAppPanels(manifest) {
+  const src = Array.isArray(manifest?.items) ? manifest.items : [];
+  let items = src.slice();
+  for (const panel of APP_LEVEL_PANELS) {
+    const legacy = APP_PANEL_LEGACY[panel.slug];
+    const canonical = items.findIndex((x) => x.slug === panel.slug);
+    if (legacy) {
+      if (canonical >= 0) items = items.filter((x) => x.slug !== legacy);
+      else items = items.map((x) => (x.slug === legacy ? { ...panel } : x));
+    }
+    const idx = items.findIndex((x) => x.slug === panel.slug);
+    if (idx >= 0) items[idx] = { ...items[idx], enabled: true };
+    else items.push({ ...panel });
+  }
+  return { ...manifest, items };
+}
+
 /** 项目的清单文件（外观区块的定义写在清单里） */
 function manifestPathFor(projectId) {
   const p = registry.projects.find((x) => x.id === projectId) || registry.projects[0];
@@ -1208,7 +1255,7 @@ function injectBootState(html, req) {
     const pid = currentProject(url);
     // 单项目部署时清单/项目信息与 localStorage 无关，直接注入；
     // 多项目本机开发前端会核对 project.id，不一致就照旧请求。
-    try { state.manifest = JSON.parse(fs.readFileSync(manifestPathFor(pid), 'utf8')); } catch { /* 读不到就让前端自己取 */ }
+    try { state.manifest = withAppPanels(JSON.parse(fs.readFileSync(manifestPathFor(pid), 'utf8'))); } catch { /* 读不到就让前端自己取 */ }
     try { state.project = projectPayload(pid); } catch { /* 同上 */ }
   }
   const json = JSON.stringify(state)
@@ -1718,11 +1765,12 @@ async function handleApi(req, res, url) {
     return json(res, projectPayload(currentProject(url)));
   }
 
-  // 清单：优先项目自己的 manifest，否则公共的
+  // 清单：优先项目自己的 manifest，否则公共的；出口统一注入 app 级面板
   if (route === 'manifest') {
     const p = registry.projects.find((x) => x.id === currentProject(url));
     try {
-      return send(res, 200, fs.readFileSync(manifestPathFor(p.id), 'utf8'), MIME['.json']);
+      const m = JSON.parse(fs.readFileSync(manifestPathFor(p.id), 'utf8'));
+      return json(res, withAppPanels(m));
     } catch (e) { return json(res, { error: String(e) }, 500); }
   }
 

@@ -5,7 +5,24 @@
 版本口径（2026-12-10 用户定）：当前仓库 **v0.7.0** 起步（契约草案），后台评审改动走 **v0.7.x**；
 **不发 v1.0.0**，等大致可用后从 **v0.9** 起做正式独立版并公开。
 
-## 未发布 — 第 6 步模板阶段（2026-12-11）
+## v0.7.4 — 2026-12-11（修复 app 级面板随站点清单丢失 + 模板阶段脚手架）
+
+- **修复：升级后「后台设置」「邮件设置」面板消失**。根因是这两个面板是后台自身能力（app 级），却被当成普通清单项：
+  清单输出只原样读文件，站点只要用自定义清单且缺这两项（如 HouseScenery 的 `shared/housescenery.manifest.json`），
+  升级到新版本后菜单里就没有它们。改为服务端在两处清单出口（首屏注入 + `GET /api/manifest`）统一强制注入
+  `system-settings` / `system-smtp`：缺则补、被 `enabled:false` 禁用的纠正为启用、旧 slug `appearance-login` 就地升级为
+  `system-settings`（避免两个入口并存）。清单其余内容与站点自定义的名字/提示原样保留。升级到本版后，任何站点用任何清单都一定看得到这两项。
+- 第 6 步模板阶段脚手架（此前未发布，随本版一起发出）：
+  - 新增独立模板仓库 `intence-template`（私有远端 `taopie1006/intence-template` 已建并推送）：Astro 薄前台（首页 / 文章列表 / 详情 / 页面 / 关于 / 搜索 / 404）、
+    `@theme` 默认令牌、17 项通用清单、内容 JSON 在 `src/data/`、运行时 `data/` 不进 git；`npm run build` 产出 7 页。
+  - 新增 `intence init` 脚手架（`bin/intence.mjs`，`npm run intence -- init ...`）：从模板建站、把主仓后台组装到 `_intence/`、
+    生成 `MANAGED` 标记，并可顺带跑 `start.mjs` 向导生成 `.env` / `projects.local.json`。模板缺失时从 GitHub clone。
+  - 后台支持 `INTENCE_ROOT`（或在 `_intence/` 内自动取上级站点根），数据/project 注册表仍读站点根。
+  - 过渡口径：模板仓库不含站点专有前台与清单；主仓组装的 `_intence/` 仍保留旧站点专有后端能力，清单不启用。v0.9 前再按 `docs/SITE-SPECIFIC.md` 剥离。
+- 验证：临时副本用「HS 风格旧清单」（只有 `appearance-login`、无这两个面板）起服务，
+  `/api/manifest` 与首屏注入都强制补出两项且 enabled、旧 slug 被替换、显式 `enabled:false` 被纠正、无重复项；两站线上未动。
+
+## 旧记录 — 第 6 步模板阶段（2026-12-11，已并入 v0.7.4）
 
 - 新增独立模板仓库 `intence-template`（私有远端 `taopie1006/intence-template` 已建并推送）：Astro 薄前台（首页 / 文章列表 / 详情 / 页面 / 关于 / 搜索 / 404）、
   `@theme` 默认令牌、17 项通用清单、内容 JSON 在 `src/data/`、运行时 `data/` 不进 git；`npm run build` 产出 7 页。
