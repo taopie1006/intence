@@ -1,0 +1,44 @@
+---
+import Base from '../layouts/Base.astro';
+import { loadArticles, jsonForScript } from '../lib/content.mjs';
+
+const articles = loadArticles().map((article) => ({
+  title: article.title || article.slug,
+  slug: article.slug,
+  description: article.description || '',
+  category: article.category || '',
+  tags: Array.isArray(article.tags) ? article.tags : [],
+  pubDate: article.pubDate || '',
+}));
+---
+
+<Base title="搜索">
+  <h1>搜索</h1>
+  <form class="search-form" id="search-form">
+    <input id="search-input" type="search" placeholder="标题、摘要、分类或标签" autocomplete="off" />
+    <button type="submit">搜索</button>
+  </form>
+  <div id="search-results"></div>
+
+  <script type="application/json" id="article-data" set:html={jsonForScript(articles)}></script>
+  <script>
+    const all = JSON.parse(document.getElementById('article-data')?.textContent || '[]');
+    const input = document.getElementById('search-input');
+    const results = document.getElementById('search-results');
+    const escapeHtml = (value) => String(value || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+    const draw = (rows) => {
+      results.innerHTML = rows.length
+        ? rows.map((row) => `<article class="card"><h2><a href="/articles/${encodeURIComponent(row.slug)}/">${escapeHtml(row.title)}</a></h2><p class="muted">${escapeHtml(row.pubDate)} ${escapeHtml(row.category)}</p><p>${escapeHtml(row.description)}</p></article>`).join('')
+        : '<p class="muted">没有匹配的文章。</p>';
+    };
+    const run = () => {
+      const q = (input.value || '').trim().toLowerCase();
+      if (!q) return draw([]);
+      draw(all.filter((row) => [row.title, row.description, row.category, ...row.tags].join(' ').toLowerCase().includes(q)));
+    };
+    document.getElementById('search-form').addEventListener('submit', (event) => { event.preventDefault(); run(); });
+    input.addEventListener('input', run);
+    const initial = new URLSearchParams(location.search).get('q');
+    if (initial) { input.value = initial; run(); }
+  </script>
+</Base>

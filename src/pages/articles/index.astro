@@ -1,0 +1,19 @@
+---
+import Base from '../../layouts/Base.astro';
+import { loadArticles } from '../../lib/content.mjs';
+
+const articles = loadArticles();
+---
+
+<Base title="文章">
+  <h1>文章</h1>
+  <p class="muted">共 {articles.length} 篇。</p>
+  {articles.length === 0 && <p>还没有已发布的文章。</p>}
+  {articles.map((article) => (
+    <article class="card">
+      <h2><a href={`/articles/${article.slug}/`}>{article.title || article.slug}</a></h2>
+      <p class="muted">{article.pubDate || ''} {article.category || ''}</p>
+      <p>{article.description || ''}</p>
+    </article>
+  ))}
+</Base>

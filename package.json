@@ -1,0 +1,19 @@
+{
+  "name": "intence-template",
+  "version": "0.7.3",
+  "private": true,
+  "type": "module",
+  "description": "Intence 通用模板：Astro 薄前台 + 后台数据契约",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "start": "node start.mjs",
+    "admin": "node _intence/server.mjs"
+  },
+  "dependencies": {
+    "astro": "^5.0.0",
+    "intence": "file:../Intence",
+    "marked": "^15.0.0"
+  }
+}

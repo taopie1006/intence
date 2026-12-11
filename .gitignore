@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.astro/
+.env
+projects.local.json
+data/
+_intence/
+.DS_Store
+*.log

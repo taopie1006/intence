@@ -1,0 +1,49 @@
+/* @theme 默认令牌；后台「样式」面板写入的值会覆盖同名变量。 */
+:root {
+  --color-primary: #2563eb;
+  --color-background: #ffffff;
+  --color-text: #1f2937;
+  --color-text-secondary: #6b7280;
+  --color-heading: #111827;
+  --color-link: #2563eb;
+  --color-on-primary: #ffffff;
+  --color-border: #e5e7eb;
+  --font-body: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-heading: var(--font-body);
+  --wrap: 880px;
+}
+
+* { box-sizing: border-box; }
+html { color-scheme: light; }
+body {
+  margin: 0;
+  background: var(--color-background);
+  color: var(--color-text);
+  font-family: var(--font-body);
+  line-height: 1.7;
+}
+a { color: var(--color-link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+h1, h2, h3 { color: var(--color-heading); line-height: 1.25; }
+img { max-width: 100%; }
+
+.site-header, .site-footer { border-bottom: 1px solid var(--color-border); }
+.site-header .wrap, .site-footer .wrap, main.wrap { max-width: var(--wrap); margin: 0 auto; padding: 1.25rem 1rem; }
+.site-header .wrap { display: flex; align-items: center; gap: 1.25rem; flex-wrap: wrap; }
+.brand { font-weight: 700; font-size: 1.15rem; color: var(--color-heading); }
+.site-nav { display: flex; gap: 1rem; flex-wrap: wrap; }
+.site-nav .children { display: inline-flex; gap: .6rem; margin-left: .5rem; color: var(--color-text-secondary); }
+.site-footer { border-bottom: 0; border-top: 1px solid var(--color-border); margin-top: 3rem; color: var(--color-text-secondary); font-size: .9rem; }
+.footer-columns { display: flex; gap: 2rem; flex-wrap: wrap; }
+main.wrap { min-height: 60vh; }
+.hero { padding: 2rem 0 1rem; }
+.hero h1 { font-size: 2rem; margin: 0 0 .5rem; }
+.muted { color: var(--color-text-secondary); }
+.card, .promo { border: 1px solid var(--color-border); border-radius: 10px; padding: 1rem; margin: .75rem 0; }
+.card h3 { margin: 0 0 .35rem; font-size: 1.1rem; }
+.layout-with-sidebar { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: 2rem; }
+.search-form { display: flex; gap: .5rem; margin: 1rem 0; }
+.search-form input { flex: 1; padding: .6rem .8rem; border: 1px solid var(--color-border); border-radius: 8px; }
+button { background: var(--color-primary); color: var(--color-on-primary); border: 0; border-radius: 8px; padding: .6rem 1rem; cursor: pointer; }
+.prose img { height: auto; }
+@media (max-width: 720px) { .layout-with-sidebar { grid-template-columns: 1fr; } }

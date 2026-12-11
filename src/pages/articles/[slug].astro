@@ -1,0 +1,22 @@
+---
+import Base from '../../layouts/Base.astro';
+import { loadArticles } from '../../lib/content.mjs';
+
+export function getStaticPaths() {
+  return loadArticles().map((article) => ({
+    params: { slug: article.slug },
+    props: { article },
+  }));
+}
+
+const { article } = Astro.props;
+---
+
+<Base title={article.title || article.slug} description={article.description}>
+  <article class="prose">
+    <p><a href="/articles/">← 返回文章列表</a></p>
+    <h1>{article.title || article.slug}</h1>
+    <p class="muted">{article.pubDate || ''} {article.author ? `· ${article.author}` : ''}</p>
+    <div set:html={article.html} />
+  </article>
+</Base>
