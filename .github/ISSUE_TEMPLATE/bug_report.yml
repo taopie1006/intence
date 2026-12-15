@@ -1,0 +1,38 @@
+name: Bug 报告
+description: 报告使用中遇到的问题
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: 问题描述
+      description: 发生了什么，和预期有什么不同
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 打开后台 ...
+        2. 点击 ...
+        3. 看到 ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 版本 / 提交
+      description: package.json 里的 version，或 commit 短哈希
+  - type: dropdown
+    id: env
+    attributes:
+      label: 运行方式
+      options:
+        - 本地 node server.mjs
+        - 线上部署（给出系统 / Node 版本）
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志或截图
+      description: 请勿粘贴密钥、token 或真实用户数据
