@@ -1,6 +1,6 @@
 # Intence 模板数据契约
 
-本文给维护模板的人与 AI 看：后台写什么、前台读什么、哪些边界不能动。内容运营者只需要读 `README.md`。
+本文给维护模板的人与 AI 看：后台写什么、前台读什么、哪些边界不能动。内容运营者只需要读 `README.md`。后台与 CLI 在主仓 [taopie1006/intence](https://github.com/taopie1006/intence)。
 
 ## 三条硬边界
 

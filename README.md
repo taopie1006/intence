@@ -1,5 +1,10 @@
 # Intence 模板
 
+[Intence](https://github.com/taopie1006/intence) 的站点模板：配合 Intence 后台使用，也可以直接作为 Astro 薄前台起点。后台源码、CLI、完整契约和问题反馈都在主仓。
+
+- 主仓（后台 + CLI + 文档）：[taopie1006/intence](https://github.com/taopie1006/intence)
+- 问题与建议：[taopie1006/intence/issues](https://github.com/taopie1006/intence/issues)
+
 一个可直接用于生产的 Astro 静态站起点：内容由 Intence 后台编辑，前台在构建时读取文件。没有数据库，后台不进入 `public/`，部署产物是纯静态文件。
 
 ## 快速开始
