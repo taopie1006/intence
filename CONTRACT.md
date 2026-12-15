@@ -1,11 +1,11 @@
-# Intence 通用版数据契约（CONTRACT.md）
+# Intence 数据契约与产品口径（CONTRACT.md）
 
-> v0.7 草案：2026-12-10，随仓库 v0.7.0 发布，对应 `docs/NEXT-STEPS.md` 第 6 步的契约阶段。
-> 后台仍由用户评审，字段可能调整；有改动要同步本文与 `AGENTS.md`，并随 v0.7.x 小版本发布。
-> 版本口径（2026-12-10 用户定）：**不发 v1.0.0**；后台改到大致可用后，从 v0.9 起做正式独立版并公开。
-> 读者：用 AI 改外观的人、接手维护的 AI、以及后面抽 `intence-template` 的人。
-> 内容运营者不看本文，只看模板 README。
-> 决策依据：`docs/DECISIONS.md`（口径最高）、`docs/SITE-SPECIFIC.md`（剥离清单）、`docs/GENERIC-CAPABILITIES.md`（能力基线）。
+> v0.7 草案：2026-12-10 起草，随 v0.7.x 小版本同步更新；后台仍可能调整，改动同时更新本文与 `AGENTS.md`。
+> 版本口径：**不发 v1.0.0**；后台改到大致可用后，从 v0.9 起做正式独立版并公开。
+> 口径优先级：**本文 > `AGENTS.md` > `CHANGELOG.md`（历史条目不动）**。
+> 读者：用 AI 改外观的人、接手维护的 AI、使用模板建站的人。
+> 内容运营者不读本文，只看模板 README。
+> 许可：AGPL-3.0-or-later（见 `LICENSE`）。
 
 ---
 
@@ -18,8 +18,8 @@
 2. **仓库布局可以组装，数据契约必须解耦**。Intence 只认三样东西：内容 JSON、文章 Markdown、上传目录。
    它不认识 Astro 的组件、布局或任何内部目录结构；AI 改 `src/` 时只要不改本文的路径与字段，后台和前台就能对上。
 3. **密钥不进内容数据**。`src/data/*.json` 会被提交、会被前台读，只放公开内容。
-   GitHub token、会话密钥、邮件 API key 一律放环境变量或服务端 `.env`；后台 `users.json`（含 scrypt 哈希）、运行时 `data/` 不进 git。
-   后台不发信；要发信由使用者自己接 HTTP 邮件 API，模板不预置账号。
+   GitHub token、会话密钥等一律放环境变量或服务端 `.env`；后台 `users.json`（含 scrypt 哈希）、运行时 `data/` 不进 git。
+   后台默认不配置发信；启用发信时由「系统 → 邮件设置」面板配置 SMTP，使用标准库 `net/tls`，密码用 `SESSION_SECRET` 加密后存 `data/smtp.json`（见 §2 运行时数据），这是下面「secret 不进 data/*.json」规则的唯一例外。
 
 ---
 
@@ -38,16 +38,16 @@ mysite/
 │   ├── uploads/                # 媒体库上传目录
 │   └── _redirects              # 可选：静态跳转规则
 ├── _intence/                   # 后台，发布脚本组装产物，MANAGED 标记
-├── manifest.json               # 15 个通用面板的清单
+├── manifest.json               # 17 项通用面板的清单
 ├── projects.json               # 注册表：dataDir / dataFiles / publishRepoDir
 ├── astro.config.mjs
 ├── start.mjs                   # 首次向导：生成 .env 与本机配置
 └── package.json
 ```
 
-**当前状态**：仓库里的 `examples/minimal-astro/` 还是旧布局，内容 JSON 与运行时数据都在根目录 `data/`。
-抽 `intence-template` 时按本契约迁到 `src/data/`：在 `projects.json` 里用 `dataFiles` 指向 `../src/data/*.json`（相对 `dataDir` 解析），
-并设 `publishRepoDir: "src/data"`，让「发布到前台」把内容提交到同一个位置。青松仓库根 `data/*.json` 是历史存量例外，不迁移、不为它改契约。
+**仓库现状**：`examples/minimal-astro/` 的内容 JSON 已放在 `src/data/`，运行时数据在 `data/`；独立模板仓 `intence-template` 沿用同一布局（另有 `src/theme/default` 与 7 个薄页面）。`intence init` 把模板复制到站点目录，并从主仓组装后台到 `_intence/`。
+
+在 `projects.json` 里用 `dataFiles` 指向 `../src/data/*.json`（相对 `dataDir` 解析），并设 `publishRepoDir: "src/data"`，让「发布到前台」把内容提交到同一个位置。
 
 `data/` 与 `src/data/` 的区别必须记牢：
 
@@ -111,7 +111,7 @@ mysite/
 ```
 
 - `categories` 是树，节点必填 `slug` 与 `name`，`slug` 全树唯一；`children` 可递归。
-- `tags` 是平铺数组，必填 `slug` 与 `name`；站点已有的 `label` / `description` / `parent` / `order` / `products` 会被保留。
+- `tags` 是平铺数组，必填 `slug` 与 `name`；站点已有的 `label` / `description` / `parent` / `order` 等额外键会被保留。
 - 文章编辑器从这两处读取候选；模板页不需要认识它们。
 
 ### `src/data/pages.json`
@@ -131,7 +131,7 @@ mysite/
 ```
 
 - `appearance-blocks` 面板由清单里的 `blocks[]` 声明区块，每个声明给一个 `varName`（这里是 `sidebarBlocks`）和字段表。
-- 通用模板只保留 `sidebar-promos`；`deals-banner` 已按 `docs/SITE-SPECIFIC.md` 第 4 节剥离，属于站点自有内容。
+- 通用模板只保留示例区块 `sidebar-promos`；其它横幅、推广位由站点在自己的清单 `blocks[]` 里声明，不写进通用模板。
 - 区块条目字段按清单声明：`title` / `text` / `image` / `imageAlt` / `link` / `linkText`。`image` 存图片路径字符串。
 
 ### `src/data/code.json`
@@ -169,10 +169,10 @@ draft: false
 ```
 
 - 后台编辑器内部用 `title / description / pubDate / updatedDate / category / tags / draft` 等键；
-  项目可配 `fields.article` 把它们映射到自己的 frontmatter 键名（如 HouseScenery 的 `status: published`），未配置的键与键序原样保留。
+  项目可配 `fields.article` 把它们映射到自己的 frontmatter 键名（例如用 `status: published` 表示已发布），未配置的键与键序原样保留。
 - 日期写 `YYYY-MM-DD` 或带时间的 ISO 值，编辑后归一化为 `YYYY-MM-DDTHH:mm:ss+08:00`；`pubDate` 在未来且非草稿 = 已预约，定时发布由后台处理。
 - `draft: true` 不进已发布镜像；草稿正文另存 `data/articles/*.json`。
-- 文章列表可由 `articlesDir` 直接指仓库 `src/content/articles/`，也可用 `data/published-articles/` 做镜像（青松线上用后者），
+- 文章列表可由 `articlesDir` 直接指仓库 `src/content/articles/`，也可用 `data/published-articles/` 做镜像（线上部署用后者）；
   发布按钮都提交到仓库 `src/content/articles/`。
 
 ### 运行时数据（`data/`，模板可留空文件，不进仓库）
@@ -201,12 +201,14 @@ draft: false
 - `smtp.json`：`{ enabled, host, port, encryption: "ssl|starttls|none", user, passEnc, from, fromName }`。
   `passEnc` 是 `SESSION_SECRET` 加密后的密文（AES-256-GCM），**不明文存 SMTP 密码**；前端只拿到掩码。
   发信用标准库 `net/tls`，零 npm 依赖；仅用于测试邮件与邀请码邮件。
-- `admin-ui.json`：`{ "login": { "mode": "center|split", "logo": "", "image": "" } }`。这是后台自己的外观，不是前台 `site.json`；不配就用内置 SVG 标记。
+- `admin-ui.json`：`{ "lang": "zh|en", "login": { "mode": "center|split", "logo": "", "image": "" }, "style": { ... } }`。
+  这是后台自己的外观，不是前台 `site.json`；不配就用内置 SVG 标记与默认样式。
 - `content-types.json`：`{ "version": 1, "types": [{ "slug", "name", "keyField", "fields": [], "storage": {} }] }`；
   自建类型的默认记录落在 `data/content-types/<slug>.json`。字段类型只有 9 种：`text / textarea / number / checkbox / date / url / list / select / image`。
   `number` 用 `integer: true`、`date` 用 `withTime: true`、`select` 多选 `multiple: true`；`image` 的值就是媒体库路径字符串。
   `posts / articles / pages / categories / tags / comments / media` 是保留 slug，自建类型不能占用。
   **创建绑定已有文件的类型时不能写空记录文件**，否则会清空站点原数据。
+- 内容类型的存储由 `lib/contenttypes.mjs` 的 `STORAGE_KINDS` 放行，当前支持 `json`（单 JSON）/ `dir`（多文件目录，可按 `groupKey` 分组写回）/ `links`（`store.json.links`）；`lib/collections.mjs` 已有 `textAdapter` 通道，通用 TS 字面量存储待 7b 开放。
 
 ### 图片路径约定
 
@@ -220,15 +222,15 @@ draft: false
 
 ### 3.1 薄模板页面清单
 
-目标 `src/` ≤ 15 个文件，至少覆盖：
+目标 `src/` 保持薄（约十几个文件），至少覆盖以下页面（`intence-template` 已提供参考实现）：
 
-| 页面 | 读什么 | 状态 |
-|---|---|---|
-| 首页 `src/pages/index.astro` | `SITE`、`NAV`、`articles.json` / 已发布文章 | 已有（demo 最简版） |
-| 文章列表 | 已发布文章 + 分类 / 标签 | 待抽仓库时补 |
-| 文章详情 `articles/[slug].astro` | 单篇 md 渲染 | 已有（最简版） |
-| 页面 `pages/[slug].astro` | `pages.json` 的 md | 待抽仓库时补 |
-| 关于 / 搜索 / 404 | `SITE`、`pages.json`、构建期索引 | 待抽仓库时补 |
+| 页面 | 读什么 |
+|---|---|
+| 首页 `src/pages/index.astro` | `SITE`、`NAV`、已发布文章 |
+| 文章列表 | 已发布文章 + 分类 / 标签 |
+| 文章详情 `articles/[slug].astro` | 单篇 md 渲染 |
+| 页面 `pages/[slug].astro` | `pages.json` 的 md |
+| 关于 / 搜索 / 404 | `SITE`、`pages.json`、构建期索引 |
 
 404 页可以记 404，但**不要上报页面浏览**；浏览埋点只放正常页，GA / GTM 由 `code.json` 自行注入。
 
@@ -237,24 +239,22 @@ draft: false
 - 布局层用 `@theme` 别名指向 `src/theme/default`；用户复制一份改名即可换外观，不改后台数据字段。
 - 后台只管「区块顺序 + token」，**不长成布局编辑器**。布局永远是 `src/` 的事。
 - 数据字段只增不改、不删语义；组件 props 不承诺跨版本稳定，升级时自行 diff。
-- 当前 demo 还没有 `@theme` 与 `src/theme/`，这是抽仓库时要补的一项，不要误以为已经实现。
 
 ---
 
-## 4. 通用面板基线（15 个，缺一不可）
+## 4. 通用面板基线（17 项，缺一不可）
 
 | 分组 | 面板 |
 |---|---|
 | 当前项目（2） | 站点信息 `config-site`、用户 `system-users` |
 | 内容（6） | 页面 `content-pages`、文章 `content-articles`、媒体库 `content-media`、分类 `content-taxonomy`、评论 `content-comments`、内容类型 `content-types` |
 | 外观（4） | 样式 `appearance-style`、页头 `appearance-header`、页脚 `appearance-footer`、区块 `appearance-blocks` |
-| 系统（3） | 跳转规则 `system-redirects`、404 记录 `system-notfounds`、代码统计 `system-codes` |
+| 系统（5） | 后台设置 `system-settings`、邮件设置 `system-smtp`、跳转规则 `system-redirects`、404 记录 `system-notfounds`、代码统计 `system-codes` |
 
-「后台设置」`system-settings`（v0.7.1 起，之前叫 `appearance-login`）是后台自己的面板：后台语言、后台登录页、后台样式，
-数据存 `dataDir/admin-ui.json`，与前台 `site.json` 无关。上表 15 项是前台数据面板基线；
-加上它与「邮件设置」`system-settings`/`system-smtp`，清单里 `enabled:true` 实际是 **17 项**（v0.7.3 起；旧文档写「15 个面板」时把后台面板排除在外，抽模板时按 17 项核对，别误删）。
-老站点清单里仍写 `appearance-login` 也照样能用——两个 slug 指向同一个面板。
-优惠 / 工具 / 联盟产品 / 联盟链接是站点自建类型，**不在这 15 项里**，通用代码里不出现这些名字。
+- 「后台设置」`system-settings`（v0.7.1 起，之前叫 `appearance-login`）管后台语言、登录页与后台样式，数据存 `dataDir/admin-ui.json`，与前台 `site.json` 无关。
+- 上表 17 项即 `examples/minimal-astro/manifest.json` 与 `public/manifest.json` 中 `enabled:true` 的基线；站点清单只能在此基础上做加法（站点专有面板），不能做减法或禁用 app 级基线面板。旧口径里的「15 个面板」没有把后台设置 / 邮件设置算进去，按 17 项核对，别误删。
+- 老站点清单里仍写 `appearance-login` 也照样能用——两个 slug 指向同一个面板；`withAppPanels()` 在两处清单出口强制并入缺失或禁用的基线项。
+- 站点自建的内容类型（单 JSON / 多文件目录 / `store.json.links` 等）不在基线里；**通用代码里不出现站点自定义类型名**，类型由站点在「内容类型」里自建或由站点配置声明。
 
 ---
 
@@ -264,7 +264,7 @@ draft: false
 - `manifest` 可指向项目自己的清单；不填用后台默认清单。通用模板必须显式指向自己的干净清单。
 - 「发布到前台」`POST /api/admin/publish` 用 Git blob sha 比对内容文件，差异一次 commit 到 GitHub 仓库，触发 CI 构建；
   运行时数据（`store.json` / `users.json` / 草稿 / 审计）永不发布。token 只从 `GITHUB_TOKEN` 环境变量读。
-- 部署只走一条默认路线：云端构建（CF Pages 或 GitHub Actions），本地零构建。主机只放静态产物，不 checkout 源码。
+- 默认部署路线：云端构建（GitHub Actions 或其它 CI），本地零构建；主机只放静态产物，不 checkout 源码。本地构建备选，主机自构建不做。
 
 ---
 
@@ -274,4 +274,50 @@ draft: false
 - `dist/` / `html/` 是构建产物，永远不要手改。
 - `src/data/` 的字段名、`store.json` 的键名、`articles` frontmatter 的语义键：只能加，不能改名或删。
 - 不要把运行时 `data/`、`.env`、`users.json` 提交进仓库。
-- 不要把站点专有内容类型名（优惠 / 工具 / 联盟产品 / 联盟链接）写回通用代码或通用清单。
+- 不要把站点自定义内容类型名写回通用代码或通用清单。
+
+---
+
+## 7. 产品定稿与通用能力边界
+
+### 7.1 定位与不做的事
+
+- **定位**：文件级内容编辑层 + 一份薄 Astro 模板。不是 WordPress 替代品，不是运行时 CMS，不做插件系统、不做主题市场。
+- 不做插件 / 主题市场，是因为它们会把长期维护责任（生命周期、兼容、审核、权限）压在一个人身上；外观交给用户在 `src/` 里用 AI 改。
+- 不做运行时 CMS（不引入必选数据库、不常驻动态渲染）；静态站 + 构建时数据是默认形态。
+- 不做 OAuth、邮箱验证码、短信登录；保留的唯一对外登录辅助是管理员建号 + 一次性邀请码自助注册，二次认证用 TOTP + 恢复码。
+- 服务端业务能力（支付、搜索服务、订单等）不接进后台：支付用托管结算，搜索用 Pagefind（构建期生成索引），表单 / 邮件用第三方或自建 SMTP 配置。
+
+### 7.2 发行与扩展面
+
+- **单仓发行、契约解耦**：仓库布局可以打包成一个模板（`_intence/` 由脚本组装），但后台只认内容 JSON / Markdown / 上传目录三样契约。开发期独立运行，发行期组装进模板。
+- **扩展面三个，做两个**：
+  - 前台外观：`src/` 与 `@theme` 自由改；承诺「数据字段只增不改、不删语义」，不承诺组件 props 跨版本稳定。
+  - 数据与面板：`extras/panels/*.js` + `manifest.json` 加一项；能加载、不报错，**不是 API，坏了改自己的文件**，不承诺兼容。
+  - 服务端能力（支付、搜索服务、发信服务等）：不做。
+- **文档分工**：`README.md` 服务内容运营者；`CONTRACT.md` 与 `AGENTS.md` 服务用 AI 改外观的人与接手维护者。
+
+### 7.3 数据与存储决策
+
+- 内容真源始终是 JSON + Markdown，静态构建直接读；运行时数据默认落 `store.json`，或由项目 `source: "d1"` 走 D1 适配层。
+- SQLite（`node:sqlite`）**可以**作为内容类型引擎的第 4 种存储适配器，但不是默认、不替换 JSON；若站点选用，必须自行解决「构建时读得到」。
+- 内容类型引擎 = 类型定义 + 存储适配器：现有单 JSON / 多文件目录 / `store.json.links` 三种；TS 字面量写回待 7b 通用化。
+- `store.json` schema 变更必须向后兼容（新代码能读旧数据）。
+- 运行时数据只能有一个写者；前台若需要写运行时数据，应经后台的 store 写接口转发，不直接改文件。
+
+### 7.4 通用能力清单（基线面板之外的必备代码能力）
+
+- 文章：草稿、定时发布、修订回滚、Markdown 源码 + 预览、批量导入；多用户与审计、媒体上传与引用统计。
+- 发布到前台（`POST /api/admin/publish`）、自升级通道、概览访客统计与统计排除 IP、代码统计。
+- 项目管理：项目是**指向外部目录的指针**，导入只写路径不复制；`locked:true` 项目不可关，最后一个项目不可删；关项目只删指针不删磁盘；写盘后热加载不重启。
+- 左上角按部署形态分两路：多项目 / 注册表可写 → 项目下拉；单项目 / 线上不可写 → 图标 + 站点名直达前台。
+- 清单机制：项可带 `parent`（挂进父面板做内联 tab，不进侧栏）、`hint` / `hintEn`（说明）、`kind: "dataset"`（通用只读数据集，列定义在服务端 `lib/datasets.mjs`，清单只给 id，默认不启用）。
+- 登录体系：首个访问者先到先得建管理员（可选 `SETUP_KEY` 加固）、邮箱必填可作登录标识、`role` 分 admin / editor 且至少保留一位启用的 admin、会话带 `v` 版本号、密码登录按 IP + 用户名限流、`ADMIN_TOKEN` 仅作隐藏应急兼容。
+- 邮件：后台自带 SMTP 面板（主机 / 端口 / 加密 / 账号 / 发件人 / 测试），密码加密落盘；仅用于测试邮件与邀请码邮件。
+
+### 7.5 路线图（未做，按优先级）
+
+1. **留言面板通用化**：`lib/store.mjs` 补文件源 `messages`（落 `store.json.messages`，结构对齐 D1 的 id/status/created），面板按数据源自动切换；模板默认不启用。
+2. **点击统计作为通用只读视图**：读 `store.json.clicks` 或 D1 `link_hits`，列固定为标识 / 命中 / 最近；不做独立菜单，数据全表不截断。
+3. **字段式区块页（`blockPages`）**：把现有的声明式字段编辑抽成通用能力，站点在 `projects.local.json` 声明文件、section 与字段表；模板给空示例。
+4. 内容类型引擎的 TS 字面量存储与类目树视图通用化（见 `AGENTS.md` 7b 待办）。

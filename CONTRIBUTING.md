@@ -20,7 +20,7 @@ cd examples/minimal-astro && npm install && npm run build
 
 ## 硬约定
 
-- 不把 `deals` / `tools` / `products` / `affiliate-links` 写进通用代码或通用清单（它们是站点自建内容类型）。
+- 不把站点自建的内容类型名写进通用代码或通用清单（这些类型由站点自己在「内容类型」里定义）。
 - 不插件化；`extras/panels/` 不是 API。
 - 改 `public/*.js` 或 `public/style.css` 时必须同时升 `package.json` 的 `version`（静态资源走 immutable 缓存）。
 - 不修改 release 目录里的 `public/manifest.json`；站点清单单独维护。

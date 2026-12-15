@@ -227,8 +227,10 @@ start.sh                    启动脚本（读 .env）
 
 ## 文档
 
-- `CONTRACT.md`：数据契约，字段与文件位置的约定。
-- `docs/DEPLOY-PER-SITE.md`：按站点安装、升级与回滚。
+- `CONTRACT.md`：数据契约、产品定稿口径与通用能力边界。
+- `docs/DEPLOY-PER-SITE.md`：按站点部署、升级与回滚。
+- `AGENTS.md`：维护者 / AI 接手说明与当前进度。
+- `CONTRIBUTING.md`：贡献指南与提交约定。
 
 ## 许可
 

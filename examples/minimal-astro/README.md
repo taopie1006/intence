@@ -39,7 +39,7 @@
 - 外观：样式、页头、页脚、区块
 - 系统：后台设置、邮件设置、跳转规则、404 记录、代码统计
 
-能力定义与两站差异对照见 [`docs/GENERIC-CAPABILITIES.md`](../../docs/GENERIC-CAPABILITIES.md)。
+能力定义与字段口径见 [`CONTRACT.md`](../../CONTRACT.md) 第 4、7 节；本模板的 `manifest.json` 就是这条基线的实例。
 
 ## 跑起来
 
