@@ -5,6 +5,10 @@
 版本口径（2026-12-10 用户定）：当前仓库 **v0.7.0** 起步（契约草案），后台评审改动走 **v0.7.x**；
 **不发 v1.0.0**，等大致可用后从 **v0.9** 起做正式独立版并公开。
 
+## v0.7.8 — 2026-12-15（上传图片权限修正）
+
+- 修复普通图床模式（`uploadDir`）上传图片被 `UMask=0007` 压成 `640`、OLS 的 nobody worker 读取返回 403 的问题：`lib/upload.mjs` 的 `writeImages()` 在 `fs.writeFileSync` 后补 `fs.chmodSync(abs, 0o644)`（与 `writeCdnImages()` 的 `writeAtomic` 保持一致）。上传接口返回成功但前台图片裂图即此因。
+
 ## v0.7.7 — 2026-12-15（列表标题旁徽标字号修正 + 文章编辑器批量传本地图）
 
 - 文章编辑器新增「批量传本地图」：粘贴 md 后选一次本地图片文件夹（如 HelixNotes 的 `.helixnotes/attachments`），按正文中本地图片引用的文件名自动匹配、分批上传（每批 ≤60 张）并把引用替换为线上 URL；未匹配到的图会列出文件名提示。支持 Markdown `![]()` 与 HTML `<img>`，线上地址/站点绝对路径自动跳过；Chromium 用 `showDirectoryPicker`，其它浏览器退回 `webkitdirectory`。
