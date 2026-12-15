@@ -2115,22 +2115,25 @@ function artExtractLocalImageRefs(md) {
   return out;
 }
 
-/** 递归读取所选文件夹里的图片（有数量与深度上限，避免误选大目录卡死） */
-async function artReadDirImages(dir, rel = '', depth = 0, out = []) {
-  if (depth > 6 || out.length >= 5000) return out;
+/** 递归读取所选文件夹里被正文引用的图片（只对命中文件名调 getFile；有数量与深度上限） */
+async function artReadDirImages(dir, rel = '', depth = 0, out = [], wanted = null) {
+  if (depth > 6 || out.length >= 5000 || (wanted && !wanted.size)) return out;
   for await (const [name, entry] of dir.entries()) {
-    if (out.length >= 5000) break;
+    if (out.length >= 5000 || (wanted && !wanted.size)) break;
     if (entry.kind === 'file') {
-      if (ART_LOCAL_IMG_EXT.test(name)) out.push({ file: await entry.getFile(), rel: rel + name });
+      const key = name.toLowerCase();
+      if (!ART_LOCAL_IMG_EXT.test(name) || (wanted && !wanted.has(key))) continue;
+      out.push({ file: await entry.getFile(), rel: rel + name });
+      if (wanted) wanted.delete(key);
     } else if (entry.kind === 'directory') {
-      await artReadDirImages(entry, rel + name + '/', depth + 1, out);
+      await artReadDirImages(entry, rel + name + '/', depth + 1, out, wanted);
     }
   }
   return out;
 }
 
 /** 非 Chromium 退回 webkitdirectory 选文件夹 */
-function artPickDirFallback() {
+function artPickDirFallback(wanted = null) {
   return new Promise((resolve) => {
     const inp = document.createElement('input');
     inp.type = 'file';
@@ -2145,7 +2148,7 @@ function artPickDirFallback() {
       resolve(list);
     };
     inp.addEventListener('change', () => {
-      const files = [...(inp.files || [])].filter((f) => ART_LOCAL_IMG_EXT.test(f.name));
+      const files = [...(inp.files || [])].filter((f) => ART_LOCAL_IMG_EXT.test(f.name) && (!wanted || wanted.has(f.name.toLowerCase())));
       finish(files.map((f) => ({ file: f, rel: f.webkitRelativePath || f.name })));
     });
     window.addEventListener('focus', () => {
@@ -2175,16 +2178,18 @@ async function artUploadLocalRefs({ onMissing } = {}) {
     artUploadInfoTimed(t('localImgNoRefs'), 5000);
     return { uploaded: 0, missing: [] };
   }
+  const wanted = new Set(refs.map((r) => r.name.toLowerCase()));
   let entries = [];
+  artUploadInfo(t('localImgReading'));
   try {
     if (window.showDirectoryPicker) {
       const dir = await window.showDirectoryPicker({ mode: 'read' });
-      entries = await artReadDirImages(dir);
+      entries = await artReadDirImages(dir, '', 0, [], new Set(wanted));
     } else {
-      entries = await artPickDirFallback();
+      entries = await artPickDirFallback(wanted);
     }
   } catch (e) {
-    if (e && e.name === 'AbortError') return { uploaded: 0, missing: [] };
+    if (e && e.name === 'AbortError') { artUploadInfo(''); return { uploaded: 0, missing: [] }; }
     artUploadInfoTimed(t('localImgFail', { msg: e?.message || e }), 8000);
     return { uploaded: 0, missing: [] };
   }
