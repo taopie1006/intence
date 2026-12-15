@@ -1,0 +1,83 @@
+---
+import '@theme/index.css';
+import siteData from '../data/site.json';
+import codeData from '../data/code.json';
+
+interface Props {
+  title?: string;
+  description?: string;
+  track?: boolean;
+}
+
+const { title, description, track = true } = Astro.props;
+const SITE = siteData.SITE || {};
+const NAV = Array.isArray(siteData.NAV) ? siteData.NAV : [];
+const FOOTER_COLUMNS = Array.isArray(siteData.FOOTER_COLUMNS) ? siteData.FOOTER_COLUMNS : [];
+const SOCIALS = Array.isArray(siteData.SOCIALS) ? siteData.SOCIALS : [];
+const theme = siteData.theme || {};
+const colors = theme.colors || {};
+
+const kebab = (key) => key.replace(/[A-Z]/g, (m) => '-' + m.toLowerCase());
+const cssVars = [
+  ...Object.entries(colors).filter(([, value]) => value).map(([key, value]) => `--color-${kebab(key)}:${value}`),
+  ...(theme.color ? [`--color-primary:${theme.color}`] : []),
+  ...(theme.font ? [`--font-body:${theme.font}`] : []),
+  ...(theme.fontBody ? [`--font-body:${theme.fontBody}`] : []),
+  ...(theme.fontHeading ? [`--font-heading:${theme.fontHeading}`] : []),
+].join(';');
+
+const pageTitle = title ? `${title} · ${SITE.name || ''}` : (SITE.name || 'Intence');
+const pageDescription = description || SITE.description || '';
+const canonical = new URL(Astro.url.pathname, Astro.url).href;
+---
+
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{pageTitle}</title>
+    <meta name="description" content={pageDescription} />
+    <link rel="canonical" href={canonical} />
+    {SITE.favicon && <link rel="icon" href={SITE.favicon} />}
+    {theme.googleFont && <link rel="preconnect" href="https://fonts.googleapis.com" />}
+    {theme.googleFont && <link rel="stylesheet" href={`https://fonts.googleapis.com/css2?family=${theme.googleFont}&display=swap`} />}
+    {cssVars && <style>:root{{{cssVars}}}</style>}
+    {track && codeData.headCode && <Fragment set:html={codeData.headCode} />}
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="wrap">
+        <a class="brand" href="/">{SITE.logo ? <img src={SITE.logo} alt={SITE.name || ''} height="28" /> : (SITE.name || 'Intence')}</a>
+        <nav class="site-nav" aria-label="主导航">
+          {NAV.map((item) => (
+            <a href={item.href}>{item.label}
+              {Array.isArray(item.children) && item.children.length > 0 && (
+                <span class="children">{item.children.map((child) => <a href={child.href}>{child.label}</a>)}</span>
+              )}
+            </a>
+          ))}
+        </nav>
+      </div>
+    </header>
+
+    <main class="wrap"><slot /></main>
+
+    <footer class="site-footer">
+      <div class="wrap">
+        <div class="footer-columns">
+          {FOOTER_COLUMNS.map((column) => (
+            <div>
+              <strong>{column.title}</strong>
+              <div>{(column.links || []).map((link) => <a href={link.href}>{link.label}</a>)}</div>
+            </div>
+          ))}
+        </div>
+        <p>{SITE.tagline || ''} {SOCIALS.map((social) => <a href={social.href}>{social.label}</a>)}</p>
+      </div>
+    </footer>
+
+    {track && codeData.statsCode && <Fragment set:html={codeData.statsCode} />}
+    {track && codeData.bodyCode && <Fragment set:html={codeData.bodyCode} />}
+  </body>
+</html>

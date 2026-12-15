@@ -1,0 +1,19 @@
+---
+import Base from '../../layouts/Base.astro';
+import { loadPages } from '../../lib/content.mjs';
+
+export function getStaticPaths() {
+  return loadPages()
+    .filter((page) => page.slug)
+    .map((page) => ({ params: { slug: page.slug }, props: { page } }));
+}
+
+const { page } = Astro.props;
+---
+
+<Base title={page.title || page.slug} description={page.description}>
+  <article class="prose">
+    <h1>{page.title || page.slug}</h1>
+    <div set:html={page.html} />
+  </article>
+</Base>

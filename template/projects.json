@@ -1,0 +1,34 @@
+{
+  "_说明": "模板项目注册表。dataDir 是运行时数据（不进 git），src/data 是内容 JSON（进 git）。dataFiles 相对 dataDir 解析，所以写 ../src/data/*.json。",
+  "defaultProject": "site",
+  "projects": [
+    {
+      "id": "site",
+      "name": "我的站点",
+      "nameEn": "My site",
+      "dataDir": "data",
+      "articlesDir": "src/content/articles",
+      "manifest": "manifest.json",
+      "dataFiles": {
+        "site": "../src/data/site.json",
+        "code": "../src/data/code.json",
+        "categories": "../src/data/taxonomy.json",
+        "tags": "../src/data/taxonomy.json",
+        "pages": "../src/data/pages.json",
+        "promos": "../src/data/promos.json"
+      },
+      "taxonomy": {
+        "treePath": "categories",
+        "tagsPath": "tags"
+      },
+      "uploadDir": "public/uploads",
+      "uploadPrefix": "/uploads/",
+      "publishRepoDir": "src/data",
+      "articleRepoDir": "src/content/articles",
+      "uploadRepoDir": "public/uploads",
+      "previewDir": "dist",
+      "siteUrl": "",
+      "note": "通用模板项目：后台写 src/data 与 src/content/articles，前台构建从同一处读；运行时数据只落 data/。"
+    }
+  ]
+}

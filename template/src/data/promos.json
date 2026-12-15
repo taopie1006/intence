@@ -1,0 +1,12 @@
+{
+  "sidebarBlocks": [
+    {
+      "title": "开始使用",
+      "text": "打开后台，改站点信息、写一篇文章，然后按「发布到前台」。",
+      "image": "",
+      "imageAlt": "",
+      "link": "/about/",
+      "linkText": "了解更多"
+    }
+  ]
+}

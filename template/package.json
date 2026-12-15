@@ -1,0 +1,23 @@
+{
+  "name": "intence-template",
+  "version": "0.7.3",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "description": "Intence 通用 Astro 模板：Astro 薄前台 + 后台数据契约",
+  "homepage": "https://github.com/taopie1006/intence#readme",
+  "bugs": {
+    "url": "https://github.com/taopie1006/intence/issues"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "start": "node start.mjs",
+    "admin": "node _intence/server.mjs"
+  },
+  "dependencies": {
+    "astro": "^5.0.0",
+    "marked": "^15.0.0"
+  }
+}

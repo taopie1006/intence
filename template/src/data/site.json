@@ -1,0 +1,45 @@
+{
+  "SITE": {
+    "name": "我的站点",
+    "author": "admin",
+    "tagline": "用 Intence 管理的 Astro 静态站",
+    "description": "一个薄模板示例：内容由后台编辑，前台构建时读取。",
+    "url": "",
+    "logo": "",
+    "favicon": ""
+  },
+  "NAV": [
+    { "label": "首页", "href": "/", "hot": false, "children": [] },
+    { "label": "文章", "href": "/articles/", "hot": false, "children": [] },
+    { "label": "关于", "href": "/about/", "hot": false, "children": [] },
+    { "label": "搜索", "href": "/search/", "hot": false, "children": [] }
+  ],
+  "FOOTER_COLUMNS": [
+    {
+      "title": "站点",
+      "links": [
+        { "label": "首页", "href": "/", "hot": false, "children": [] },
+        { "label": "文章", "href": "/articles/", "hot": false, "children": [] },
+        { "label": "关于", "href": "/about/", "hot": false, "children": [] }
+      ]
+    }
+  ],
+  "SOCIALS": [],
+  "theme": {
+    "color": "",
+    "font": "",
+    "colors": {
+      "primary": "",
+      "background": "",
+      "text": "",
+      "textSecondary": "",
+      "heading": "",
+      "link": "",
+      "onPrimary": "",
+      "border": ""
+    },
+    "fontBody": "",
+    "fontHeading": "",
+    "googleFont": ""
+  }
+}

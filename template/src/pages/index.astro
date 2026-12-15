@@ -1,0 +1,41 @@
+---
+import Base from '../layouts/Base.astro';
+import siteData from '../data/site.json';
+import promos from '../data/promos.json';
+import { loadArticles } from '../lib/content.mjs';
+
+const articles = loadArticles().slice(0, 10);
+const blocks = Array.isArray(promos.sidebarBlocks) ? promos.sidebarBlocks : [];
+---
+
+<Base title={siteData.SITE?.name} description={siteData.SITE?.description}>
+  <section class="hero">
+    <h1>{siteData.SITE?.name || '我的站点'}</h1>
+    <p class="muted">{siteData.SITE?.tagline || ''}</p>
+  </section>
+
+  <div class="layout-with-sidebar">
+    <section>
+      <h2>最近文章</h2>
+      {articles.length === 0 && <p class="muted">还没有文章。去后台「文章」面板写一篇吧。</p>}
+      {articles.map((article) => (
+        <article class="card">
+          <h3><a href={`/articles/${article.slug}/`}>{article.title || article.slug}</a></h3>
+          <p class="muted">{article.pubDate || ''} {article.description || ''}</p>
+        </article>
+      ))}
+      <p><a href="/articles/">查看全部文章 →</a></p>
+    </section>
+    <aside>
+      <h2>推荐</h2>
+      {blocks.map((block) => (
+        <div class="promo">
+          <strong>{block.title}</strong>
+          <p>{block.text}</p>
+          {block.image && <img src={block.image} alt={block.imageAlt || ''} />}
+          {block.link && <a href={block.link}>{block.linkText || '了解更多'}</a>}
+        </div>
+      ))}
+    </aside>
+  </div>
+</Base>

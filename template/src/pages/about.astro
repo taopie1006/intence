@@ -1,0 +1,14 @@
+---
+import Base from '../layouts/Base.astro';
+import { loadPages } from '../lib/content.mjs';
+
+const page = loadPages().find((item) => item.slug === 'about');
+const title = page?.title || '关于';
+---
+
+<Base title={title}>
+  <article class="prose">
+    <h1>{title}</h1>
+    {page ? <div set:html={page.html} /> : <p class="muted">后台「页面」面板里还没有 about 页面。</p>}
+  </article>
+</Base>
