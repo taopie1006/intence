@@ -1983,9 +1983,18 @@ async function artWaitUploads() {
   while (ART_UPLOAD_INFLIGHT.length) await Promise.allSettled(ART_UPLOAD_INFLIGHT.slice());
 }
 
+let ART_UPLOAD_INFO_TIMER = 0;
+
 function artUploadInfo(text) {
   const el = document.getElementById('art-upload-info');
   if (el && text !== undefined) el.textContent = text;
+}
+
+/** 显示一段会定时清除的提示；后来的提示会取消上一次的定时器，避免旧定时器提前清掉新提示 */
+function artUploadInfoTimed(text, ms) {
+  artUploadInfo(text);
+  clearTimeout(ART_UPLOAD_INFO_TIMER);
+  ART_UPLOAD_INFO_TIMER = setTimeout(() => artUploadInfo(''), ms);
 }
 
 function artReplaceRef(ref, url) {
@@ -2030,8 +2039,7 @@ function artQueueImages(files, refs = []) {
       });
       const urls = r.urls || (r.url ? [r.url] : []);
       for (let i = 0; i < prepared.length; i++) artReplaceRef(prepared[i].ref, urls[i] || '');
-      artUploadInfo(t('uploadedImages', { n: urls.filter(Boolean).length }));
-      setTimeout(() => artUploadInfo(''), 6000);
+      artUploadInfoTimed(t('uploadedImages', { n: urls.filter(Boolean).length }), 6000);
       return urls;
     } catch (e) {
       artUploadInfo(t('uploadFail', { msg: e.message }));
@@ -2060,13 +2068,164 @@ function artUploadCover(file) {
         const inp = document.getElementById('a-image');
         if (inp) inp.value = url;
         dirty = true;
-        artUploadInfo(t('coverUploaded'));
-        setTimeout(() => artUploadInfo(''), 6000);
+        artUploadInfoTimed(t('coverUploaded'), 6000);
       }
     } catch (e) {
       artUploadInfo(t('coverUploadFail', { msg: e.message }));
     }
   })();
+}
+
+// ---------------- 批量上传本地图片（粘贴 md 后按文件名匹配并替换引用） ----------------
+
+const ART_LOCAL_IMG_EXT = /\.(?:png|jpe?g|webp|gif|svg|avif|bmp)$/i;
+const ART_LOCAL_IMG_MIME = {
+  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp',
+  gif: 'image/gif', svg: 'image/svg+xml', avif: 'image/avif', bmp: 'image/bmp',
+};
+
+/** 解析单条图片引用；线上地址、站点绝对路径、data URL 返回 null */
+function artLocalImageRef(input) {
+  let raw = String(input || '').trim();
+  if (raw.startsWith('<') && raw.endsWith('>')) raw = raw.slice(1, -1).trim();
+  if (!raw) return null;
+  if (/^(?:https?:|data:|blob:|mailto:|#)/i.test(raw) || raw.startsWith('//') || raw.startsWith('/')) return null;
+  let p = raw.replace(/^file:\/\/\//i, '').replace(/[?#].*$/, '');
+  try { p = decodeURIComponent(p); } catch { /* 保留原样 */ }
+  p = p.replace(/\\/g, '/').replace(/^\.\//, '');
+  const name = p.split('/').pop() || '';
+  if (!name || !ART_LOCAL_IMG_EXT.test(name)) return null;
+  return { path: p, name };
+}
+
+/** 从正文 md 里收集本地图片引用（Markdown ![]() 与 HTML <img>），按原始引用去重 */
+function artExtractLocalImageRefs(md) {
+  const out = [];
+  const seen = new Set();
+  const push = (raw) => {
+    const info = artLocalImageRef(raw);
+    if (!info || seen.has(raw)) return;
+    seen.add(raw);
+    out.push({ ...info, ref: raw });
+  };
+  const mdRe = /!\[[^\]]*\]\(\s*(<[^>\n]+>|(?:[^\s()]|\([^()\n]*\))+)(?:\s+(?:"[^"\n]*"|'[^'\n]*'|\([^)\n]*\)))?\s*\)/g;
+  for (const m of md.matchAll(mdRe)) push(m[1]);
+  const htmlRe = /<img\b[^>]*?\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi;
+  for (const m of md.matchAll(htmlRe)) push(m[1] ?? m[2] ?? m[3] ?? '');
+  return out;
+}
+
+/** 递归读取所选文件夹里的图片（有数量与深度上限，避免误选大目录卡死） */
+async function artReadDirImages(dir, rel = '', depth = 0, out = []) {
+  if (depth > 6 || out.length >= 5000) return out;
+  for await (const [name, entry] of dir.entries()) {
+    if (out.length >= 5000) break;
+    if (entry.kind === 'file') {
+      if (ART_LOCAL_IMG_EXT.test(name)) out.push({ file: await entry.getFile(), rel: rel + name });
+    } else if (entry.kind === 'directory') {
+      await artReadDirImages(entry, rel + name + '/', depth + 1, out);
+    }
+  }
+  return out;
+}
+
+/** 非 Chromium 退回 webkitdirectory 选文件夹 */
+function artPickDirFallback() {
+  return new Promise((resolve) => {
+    const inp = document.createElement('input');
+    inp.type = 'file';
+    inp.multiple = true;
+    inp.setAttribute('webkitdirectory', '');
+    inp.style.display = 'none';
+    let done = false;
+    const finish = (list) => {
+      if (done) return;
+      done = true;
+      inp.remove();
+      resolve(list);
+    };
+    inp.addEventListener('change', () => {
+      const files = [...(inp.files || [])].filter((f) => ART_LOCAL_IMG_EXT.test(f.name));
+      finish(files.map((f) => ({ file: f, rel: f.webkitRelativePath || f.name })));
+    });
+    window.addEventListener('focus', () => {
+      setTimeout(() => { if (!inp.files || !inp.files.length) finish([]); }, 600);
+    }, { once: true });
+    document.body.appendChild(inp);
+    inp.click();
+  });
+}
+
+function artAsImageFile(entry) {
+  const f = entry.file;
+  if (f.type && f.type.startsWith('image/')) return f;
+  const ext = (f.name.match(/\.([a-z0-9]+)$/i)?.[1] || '').toLowerCase();
+  return new File([f], f.name, { type: ART_LOCAL_IMG_MIME[ext] || 'image/png' });
+}
+
+/**
+ * 选一次图片文件夹：按正文里本地引用的文件名自动匹配，分批上传（每批 ≤60 张），
+ * 上传完成后把正文中的原路径替换为线上 URL；返回 { uploaded, missing }
+ */
+async function artUploadLocalRefs({ onMissing } = {}) {
+  const ta = document.getElementById('a-body');
+  if (!ta) return { uploaded: 0, missing: [] };
+  const refs = artExtractLocalImageRefs(ta.value || '');
+  if (!refs.length) {
+    artUploadInfoTimed(t('localImgNoRefs'), 5000);
+    return { uploaded: 0, missing: [] };
+  }
+  let entries = [];
+  try {
+    if (window.showDirectoryPicker) {
+      const dir = await window.showDirectoryPicker({ mode: 'read' });
+      entries = await artReadDirImages(dir);
+    } else {
+      entries = await artPickDirFallback();
+    }
+  } catch (e) {
+    if (e && e.name === 'AbortError') return { uploaded: 0, missing: [] };
+    artUploadInfoTimed(t('localImgFail', { msg: e?.message || e }), 8000);
+    return { uploaded: 0, missing: [] };
+  }
+  if (!entries.length) {
+    artUploadInfoTimed(t('localImgNoMatch'), 6000);
+    return { uploaded: 0, missing: [] };
+  }
+  const byName = new Map();
+  for (const ent of entries) {
+    const k = ent.file.name.toLowerCase();
+    if (!byName.has(k)) byName.set(k, []);
+    byName.get(k).push(ent);
+  }
+  const files = [];
+  const pickedRefs = [];
+  const missing = [];
+  for (const item of refs) {
+    const cands = byName.get(item.name.toLowerCase());
+    if (!cands || !cands.length) { missing.push(item.name); continue; }
+    let pick = cands[0];
+    if (cands.length > 1) {
+      const low = item.path.toLowerCase();
+      pick = cands.find((c) => {
+        const rel = c.rel.toLowerCase();
+        return low === rel || low.endsWith(rel) || low.endsWith('/' + rel);
+      }) || cands[0];
+    }
+    files.push(artAsImageFile(pick));
+    pickedRefs.push(item.ref);
+  }
+  if (!files.length) {
+    artUploadInfoTimed(t('localImgNoMatch'), 6000);
+    return { uploaded: 0, missing };
+  }
+  let uploaded = 0;
+  for (let i = 0; i < files.length; i += 60) {
+    const urls = await artQueueImages(files.slice(i, i + 60), pickedRefs.slice(i, i + 60));
+    uploaded += (urls || []).filter(Boolean).length;
+  }
+  if (missing.length && typeof onMissing === 'function') onMissing(missing);
+  return { uploaded, missing };
 }
 
 // ---------------- 作者管理（dataDir/authors.json） ----------------
@@ -2237,7 +2396,7 @@ async function renderArticles(box, data, projectInfoArg) {
                 <button class="chip ${ART_MODE === 'preview' ? 'active' : ''}" data-mode="preview">${t('preview')}</button>
                 <button class="chip ${ART_MODE === 'source' ? 'active' : ''}" data-mode="source">${t('source')}</button>
               </div>
-              ${canUpload ? `<span class="upload-info" id="art-upload-info"></span><button class="btn-mini" id="art-media-btn">${t('mediaPick')}</button><button class="btn-mini" id="art-img-btn">${t('insertImage')}</button><input type="file" id="art-images" multiple accept="image/*" style="display:none" />` : ''}
+              ${canUpload ? `<span class="upload-info" id="art-upload-info"></span><button class="btn-mini" id="art-media-btn">${t('mediaPick')}</button><button class="btn-mini" id="art-img-btn">${t('insertImage')}</button><button class="btn-mini" id="art-local-img-btn" title="${t('uploadLocalDirHint')}">${t('uploadLocalDir')}</button><input type="file" id="art-images" multiple accept="image/*" style="display:none" />` : ''}
             </div>
             <textarea id="a-body" class="art-body-input" style="display:${ART_MODE === 'source' ? 'block' : 'none'}" spellcheck="false" placeholder="${t('bodyPlaceholder')}">${esc(ART_CURRENT.body)}</textarea>
             <div id="a-preview" class="art-preview" style="display:${ART_MODE === 'preview' ? 'block' : 'none'}"></div>
@@ -2463,6 +2622,15 @@ async function renderArticles(box, data, projectInfoArg) {
       const imgInput = document.getElementById('art-images');
       document.getElementById('art-img-btn').addEventListener('click', () => imgInput.click());
       imgInput.addEventListener('change', () => { artQueueImages(imgInput.files); imgInput.value = ''; });
+      document.getElementById('art-local-img-btn').addEventListener('click', async () => {
+        await artUploadLocalRefs({
+          onMissing: (missing) => {
+            const names = missing.slice(0, 6).join('、') + (missing.length > 6 ? '…' : '');
+            artUploadInfoTimed(t('localImgMissing', { n: missing.length, names }), 15000);
+          },
+        });
+        if (ART_MODE === 'preview') artRefreshPreview();
+      });
       const coverFile = document.getElementById('a-cover-file');
       document.getElementById('a-cover-btn').addEventListener('click', () => coverFile.click());
       coverFile.addEventListener('change', () => {
