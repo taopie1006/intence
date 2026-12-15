@@ -45,7 +45,7 @@ mysite/
 └── package.json
 ```
 
-**仓库现状**：`examples/minimal-astro/` 的内容 JSON 已放在 `src/data/`，运行时数据在 `data/`；独立模板仓 `intence-template` 沿用同一布局（另有 `src/theme/default` 与 7 个薄页面）。`intence init` 把模板复制到站点目录，并从主仓组装后台到 `_intence/`。
+**仓库现状**：内容 JSON 放在 `src/data/`，运行时数据在 `data/`；官方站点模板在主仓 `template/`（从原独立模板仓并入，保留提交历史，含 `src/theme/default` 与 7 个薄页面），`examples/minimal-astro/` 是最小演示。`intence init` 把模板复制到站点目录，并从主仓组装后台到 `_intence/`。
 
 在 `projects.json` 里用 `dataFiles` 指向 `../src/data/*.json`（相对 `dataDir` 解析），并设 `publishRepoDir: "src/data"`，让「发布到前台」把内容提交到同一个位置。
 
@@ -223,7 +223,7 @@ draft: false
 
 ### 3.1 薄模板页面清单
 
-目标 `src/` 保持薄（约十几个文件），至少覆盖以下页面（`intence-template` 已提供参考实现）：
+目标 `src/` 保持薄（约十几个文件），至少覆盖以下页面（`template/` 已提供参考实现）：
 
 | 页面 | 读什么 |
 |---|---|

@@ -8,7 +8,7 @@
 
 ## 1. 当前进度（第 7 步进行中，7a/7b 完成，待 7c）
 
-- 第 0–6 步完成：数据剥离、发布链路、内容类型引擎、通用模板 `intence-template`、`intence init` 脚手架、17 项基线清单与契约文档。
+- 第 0–6 步完成：数据剥离、发布链路、内容类型引擎、通用模板（主仓 `template/`，原独立模板仓并入）、`intence init` 脚手架、17 项基线清单与契约文档。
 - **第 7 步：去站点痕迹（做成真正独立的项目）**
   - **7a 文档与样例：已完成（2026-12-15）**。有效口径已并入 `CONTRACT.md` 第 7 节与本文；网站相关的旧文档、旧开发记录一并清除，仓库只保留 `README.md`、`CONTRACT.md`、`AGENTS.md`、`docs/DEPLOY-PER-SITE.md`、`CONTRIBUTING.md`、`LICENSE`、`CHANGELOG.md`。
   - **7b 代码层抽象：已完成（2026-12-15，v0.7.11）**。`lib/adapters.mjs` 新增 `tsAdapter`（读 `(export) const X: T[] = [...]`，只替换数组字面量，类型定义 / 注释 / 其它导出原样保留；同文件其它 const 用 `sections` 一并读写）；`lib/contenttypes.mjs` 的 `STORAGE_KINDS` 放行 `ts`（`storage.file` + `storage.varName`）并支持可选树形视图 `type.tree = { section, format: 'nodes' | 'groups' }`（自动登记 `sections`，写入前校验重复 / 空值；`nodes` 键默认 slug / name / children，可用 `idKey` / `labelKey` / `childrenKey` 改名）；`lib/collections.mjs` 的 `rawToRow` 在无 `fieldMap` 时也带 `_group`，修正分组目录写回；`lib/store.mjs` 补 `listLinkHits()` 让 `/api/admin/clicks` 对文件源与 D1 同形可用；后台「内容类型」设置新增数据绑定（存储类型 / 文件 / 目录 / 变量名 / itemKey / groupKey / 只读）与树形视图配置，记录页支持树编辑并随记录通过 `patch` 一起保存。旧模块仍保留到 7c。
@@ -29,6 +29,7 @@
 | `public/app.js` / `style.css` / `i18n/index.js` | 后台前端，无构建 | 改静态资源必须同时升 `package.json` version（immutable 缓存） |
 | `public/manifest.json` | 历史线上站点的默认清单 | 通用模板不要从它复制；基线清单是 `examples/minimal-astro/manifest.json` |
 | `examples/minimal-astro/` | 通用能力基线的演示模板 | 只放示例内容与空运行时数据；真实站点数据不进仓库 |
+| `template/` | 官方站点模板（薄前台 + 契约；`intence init` 复制它，原独立模板仓并入） | 改它后要重新验证 `intence init` 产物与 `npm run build` |
 | `projects.json` / `projects.local.json.example` | 注册表与样例配置 | 本机真配置 `projects.local.json` 已 gitignore |
 | `docs/DEPLOY-PER-SITE.md` | 按站点部署、升级、回滚 | 不写具体站点与主机信息 |
 | `bin/intence.mjs` / `bin/strip-site-specific.mjs` | 脚手架与组装期剥离（7c 前保留） | 只改 `_intence/` 副本，不动主仓源码 |

@@ -4,24 +4,22 @@
  *   intence init my-site [--template <path>] [--name "我的站点"] [--port 43210]
  *                [--base-path /admin] [--no-auth] [--no-install] [--skip-wizard]
  *
- * 模板仓库只放前台薄页面与契约数据；后台由本脚本从 Intence 主仓组装到 _intence/。
+ * 模板在主仓 template/ 目录：前台薄页面与契约数据；后台由本脚本从 Intence 主仓组装到 _intence/。
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import os from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { stripSiteSpecific } from './strip-site-specific.mjs';
 
 const MAIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const TEMPLATE_REPO = 'https://github.com/taopie1006/intence-template.git';
 const VALUE_FLAGS = new Set(['template', 'dir', 'name', 'port', 'base-path']);
 
 function usage() {
   console.log(`用法：intence init <目录> [选项]
 
 选项：
-  --template <路径>    模板仓库路径（默认用同级 intence-template，否则 clone GitHub）
+  --template <路径>    自定义模板目录（默认用本仓 template/）
   --name <名称>        站点名称（默认目录名）
   --port <端口>        后台端口（默认 43210）
   --base-path <路径>   后台入口（默认 /admin）
@@ -69,22 +67,11 @@ function copyDir(src, dest, skip = new Set(), rootSkip = new Set()) {
 }
 
 function resolveTemplate(explicit) {
-  if (explicit) {
-    const dir = path.resolve(explicit);
-    if (!fs.existsSync(path.join(dir, 'package.json'))) throw new Error(`模板目录不是有效仓库：${dir}`);
-    return { dir, temp: '' };
+  const dir = explicit ? path.resolve(explicit) : path.join(MAIN_ROOT, 'template');
+  if (!fs.existsSync(path.join(dir, 'package.json'))) {
+    throw new Error(explicit ? `模板目录不完整：${dir}` : `找不到主仓模板目录：${dir}（可用 --template 指定）`);
   }
-  const sibling = path.resolve(MAIN_ROOT, '..', 'intence-template');
-  if (fs.existsSync(path.join(sibling, 'package.json'))) return { dir: sibling, temp: '' };
-
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'intence-template-'));
-  console.log(`本地没有模板仓库，正在 clone ${TEMPLATE_REPO} ...`);
-  const result = spawnSync('git', ['clone', '--depth', '1', TEMPLATE_REPO, temp], { stdio: 'inherit' });
-  if (result.status !== 0) {
-    fs.rmSync(temp, { recursive: true, force: true });
-    throw new Error('clone 模板仓库失败；可用 --template 指定本地路径');
-  }
-  return { dir: temp, temp };
+  return { dir };
 }
 
 function assembleBackend(target) {
@@ -156,41 +143,37 @@ function main() {
     throw new Error(`目标目录非空：${target}（换一个目录或先清空）`);
   }
 
-  const { dir: templateDir, temp } = resolveTemplate(values.template);
-  try {
-    fs.mkdirSync(target, { recursive: true });
-    // 只跳过站点根的 data/（运行时数据）；src/data/ 是内容，必须复制。
-    copyDir(
-      templateDir,
-      target,
-      new Set(['.git', 'node_modules', 'dist', '.astro', '.env', 'projects.local.json', '_intence']),
-      new Set(['data']),
-    );
-    const version = assembleBackend(target);
-    console.log(`已创建 ${target}（模板 + 后台 v${version}）`);
+  const { dir: templateDir } = resolveTemplate(values.template);
+  fs.mkdirSync(target, { recursive: true });
+  // 只跳过站点根的 data/（运行时数据）；src/data/ 是内容，必须复制。
+  copyDir(
+    templateDir,
+    target,
+    new Set(['.git', 'node_modules', 'dist', '.astro', '.env', 'projects.local.json', '_intence']),
+    new Set(['data']),
+  );
+  const version = assembleBackend(target);
+  console.log(`已创建 ${target}（模板 + 后台 v${version}）`);
 
-    if (!flags.has('no-install')) {
-      console.log('安装依赖 ...');
-      run('npm', ['install', '--no-audit', '--no-fund'], target);
-    }
-
-    if (!flags.has('skip-wizard')) {
-      const args = [path.join(target, 'start.mjs'), '--yes'];
-      if (values.name) args.push('--name', values.name);
-      if (values.port) args.push('--port', values.port);
-      if (values['base-path']) args.push('--base-path', values['base-path']);
-      if (flags.has('no-auth')) args.push('--no-auth');
-      args.push('--skip-start');
-      run(process.execPath, args, target);
-    }
-
-    console.log('\n下一步：');
-    console.log(`  cd ${dirArg}`);
-    console.log('  npm run build        # 构建前台');
-    console.log('  node start.mjs       # 起后台并跟随向导');
-  } finally {
-    if (temp) fs.rmSync(temp, { recursive: true, force: true });
+  if (!flags.has('no-install')) {
+    console.log('安装依赖 ...');
+    run('npm', ['install', '--no-audit', '--no-fund'], target);
   }
+
+  if (!flags.has('skip-wizard')) {
+    const args = [path.join(target, 'start.mjs'), '--yes'];
+    if (values.name) args.push('--name', values.name);
+    if (values.port) args.push('--port', values.port);
+    if (values['base-path']) args.push('--base-path', values['base-path']);
+    if (flags.has('no-auth')) args.push('--no-auth');
+    args.push('--skip-start');
+    run(process.execPath, args, target);
+  }
+
+  console.log('\n下一步：');
+  console.log(`  cd ${dirArg}`);
+  console.log('  npm run build        # 构建前台');
+  console.log('  node start.mjs       # 起后台并跟随向导');
 }
 
 try {

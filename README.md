@@ -71,7 +71,7 @@ node server.mjs --port 8080 --host 127.0.0.1
 
 ### 用模板新建站点
 
-`intence-template` 是一个最小的 Astro 站点模板，页面、主题令牌和清单都在那边维护；后台从本仓组装。
+`template/` 是官方的 Astro 站点模板（从原 `intence-template` 仓库并入，保留其提交历史），页面、主题令牌和清单都在这里维护；后台从本仓组装。
 
 ```bash
 # 在主仓执行：把模板复制到 my-site，并把后台组装到 my-site/_intence/
@@ -83,7 +83,7 @@ node start.mjs          # 向导：生成 .env / projects.local.json，然后起
 npm run build           # 构建 Astro 前台
 ```
 
-模板默认取与本仓同级的 `intence-template`；不存在时从 `https://github.com/taopie1006/intence-template.git` 克隆。也可用 `--template <路径>` 指定。
+模板默认取本仓 `template/`；也可用 `--template <路径>` 指定自定义模板目录。
 后台落在 `_intence/`，由 init 生成、不手工修改；站点数据仍在站点根的 `data/` 与 `src/data/`。升级后台时重跑 init 覆盖 `_intence/`，站点内容不受影响。
 
 ### 接入已有项目
