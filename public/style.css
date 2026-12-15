@@ -360,6 +360,7 @@ td { color: var(--muted-2); }
   white-space: nowrap;
 }
 .btn-mini:hover { background: var(--bg); }
+.btn-mini:disabled { opacity: .45; cursor: not-allowed; background: var(--surface); }
 .btn-mini.primary { color: var(--accent); border-color: var(--accent-border); background: var(--accent-soft); }
 .btn-mini.danger { color: #b91c1c; border-color: #fecaca; }
 .btn-mini.danger:hover { background: #fef2f2; }

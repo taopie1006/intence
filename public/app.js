@@ -2377,6 +2377,20 @@ async function renderArticles(box, data, projectInfoArg) {
     const d = ART_CURRENT.data;
     const arr = (v) => Array.isArray(v) ? v.join(', ') : '';
     const canUpload = Boolean(projectInfo.uploadDir);
+    const siteBase = String(projectInfo.siteUrl || projectInfo.previewUrl || '').trim();
+    const frontArticleUrl = () => {
+      if (!siteBase) return '';
+      if (!(ART_CURRENT.source === 'repo' || ART_CURRENT.draft?.publishedAt)) return '';
+      try { return new URL(encodeURIComponent(ART_CURRENT.slug) + '/', siteBase.replace(/\/?$/, '/')).href; }
+      catch { return ''; }
+    };
+    const syncViewFrontBtn = () => {
+      const btn = document.getElementById('art-view-front');
+      if (!btn) return;
+      const url = frontArticleUrl();
+      btn.disabled = !url;
+      btn.title = url ? t('openFrontend') : t('viewFrontendHint');
+    };
     box.innerHTML = `
       <div class="art-head">
         <button class="btn-mini" id="art-back">← ${t('backList')}</button>
@@ -2384,6 +2398,7 @@ async function renderArticles(box, data, projectInfoArg) {
         <button class="btn-mini" id="art-history">${t('history')}</button>
         <input type="file" id="art-import-file" accept=".md,.markdown,.txt" style="display:none" />
         <span class="spacer"></span>
+        ${siteBase ? `<button class="btn-mini" id="art-view-front">↗ ${t('viewFrontend')}</button>` : ''}
         <button class="btn-mini" id="art-draft">${t('saveDraft')}</button>
         <button class="btn-mini primary" id="art-publish">${ART_CURRENT.source === 'repo' || ART_CURRENT.draft?.publishedAt ? t('update') : t('publish')}</button>
       </div>
@@ -2459,6 +2474,11 @@ async function renderArticles(box, data, projectInfoArg) {
       </div>`;
 
     document.getElementById('art-back').addEventListener('click', () => { if (dirty && !confirm(t('unsaved') + '?')) return; dirty = false; drawList(); });
+    syncViewFrontBtn();
+    document.getElementById('art-view-front')?.addEventListener('click', () => {
+      const url = frontArticleUrl();
+      if (url) window.open(url, '_blank', 'noopener');
+    });
 
     // ---- 类目 / 标签点选（主类目单选、附加类目与标签多选，同一套控件） ----
     extraCats = Array.isArray(d.categories) ? d.categories.slice() : [];
@@ -2740,6 +2760,9 @@ async function renderArticles(box, data, projectInfoArg) {
         }
         await writeArticle(false);
         const r = await api('/api/admin/articles/publish', { method: 'POST', body: JSON.stringify({ slug, overwrite: Boolean(ART_CURRENT.draft?.publishedAt) }) });
+        ART_CURRENT.source = 'repo';
+        ART_CURRENT.draft = { ...(ART_CURRENT.draft || {}), publishedAt: ART_CURRENT.draft?.publishedAt || new Date().toISOString() };
+        syncViewFrontBtn();
         setSaveState(t('saved') + ' · ' + (r.url || slug), 'ok');
         alert(r.unchanged ? t('publishUnchanged') : t('published', { url: r.url }));
       } catch (e) { setSaveState(e.message, 'err'); alert(e.message); }

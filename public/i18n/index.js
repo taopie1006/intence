@@ -139,7 +139,7 @@ export const I18N = {
     templatePage: '模板页面', componentPage: '组件页面',
     componentPageHint: '该页面正文由前台组件渲染，后台只编辑标题、描述等基础字段；内容数据请到对应面板管理。',
     viewFrontend: '查看前台', manageTools: '去工具面板',
-    openFrontend: '打开前台页面', tplExpandAll: '全部展开', tplCollapseAll: '全部收起',
+    openFrontend: '打开前台页面', viewFrontend: '查看前台', viewFrontendHint: '发布后才有前台页面', tplExpandAll: '全部展开', tplCollapseAll: '全部收起',
     // 评论
     statusAll: '全部', statusPending: '待审核', statusApproved: '已通过', statusSpam: '垃圾',
     approve: '通过', spam: '标垃圾', reply: '回复', replyPlaceholder: '以站长身份回复…',
@@ -449,7 +449,7 @@ export const I18N = {
     templatePage: 'Template page', componentPage: 'Component page',
     componentPageHint: 'This page body is rendered by a front-end component. Only basic fields are editable here; manage the data in the matching panel.',
     viewFrontend: 'View live page', manageTools: 'Open Tools',
-    openFrontend: 'Open live page', tplExpandAll: 'Expand all', tplCollapseAll: 'Collapse all',
+    openFrontend: 'Open live page', viewFrontend: 'View live', viewFrontendHint: 'The live page exists after publishing', tplExpandAll: 'Expand all', tplCollapseAll: 'Collapse all',
     statusAll: 'All', statusPending: 'Pending', statusApproved: 'Approved', statusSpam: 'Spam',
     approve: 'Approve', spam: 'Spam', reply: 'Reply', replyPlaceholder: 'Reply as site owner…',
     page: 'Page', who: 'Visitor', content: 'Content', date: 'Date', status: 'Status', actions: 'Actions',
