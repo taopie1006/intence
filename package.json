@@ -2,6 +2,7 @@
   "name": "intence",
   "version": "0.7.10",
   "private": true,
+  "license": "AGPL-3.0-or-later",
   "type": "module",
   "description": "Intence（营务司）：清单驱动、多站点共用的轻量内容管理后台",
   "bin": {
