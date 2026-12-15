@@ -45,7 +45,7 @@ Intence 是一个本地运行的网页后台：浏览器打开，填表改内容
 | 系统 | 404 记录 | `dataDir/store.json` |
 | 系统 | 代码统计 | `src/data/code.json` |
 
-内容类型支持 `text`、`textarea`、`number`、`checkbox`、`date`、`url`、`list`、`select`、`image` 九种字段，可从 CSV / TS / JSON 导入初始记录。写入站点源码时按原有字面量原位替换，不改模板与注释。
+内容类型支持 `text`、`textarea`、`number`、`checkbox`、`date`、`url`、`list`、`select`、`image` 九种字段，可从 CSV / TS / JSON 导入初始记录。类型可绑定站点已有数据文件：单 JSON、多文件目录（可按分组写回）、`store.json` 的 links 映射，或 TS 数据字面量（只替换 `export const X = [...]` 数组，类型定义与注释原样保留）；也可给类型启用树形视图，直接在记录页编辑「唯一标识 / 名称 / 子节点」或「分组 → 子项」结构，随记录一起保存。
 
 ## 快速开始
 

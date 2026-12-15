@@ -208,7 +208,8 @@ draft: false
   `number` 用 `integer: true`、`date` 用 `withTime: true`、`select` 多选 `multiple: true`；`image` 的值就是媒体库路径字符串。
   `posts / articles / pages / categories / tags / comments / media` 是保留 slug，自建类型不能占用。
   **创建绑定已有文件的类型时不能写空记录文件**，否则会清空站点原数据。
-- 内容类型的存储由 `lib/contenttypes.mjs` 的 `STORAGE_KINDS` 放行，当前支持 `json`（单 JSON）/ `dir`（多文件目录，可按 `groupKey` 分组写回）/ `links`（`store.json.links`）；`lib/collections.mjs` 已有 `textAdapter` 通道，通用 TS 字面量存储待 7b 开放。
+- 内容类型的存储由 `lib/contenttypes.mjs` 的 `STORAGE_KINDS` 放行，支持 `json`（单 JSON 文件，可带 `itemKey` 顶层记录键与 `sections` 分节）/ `dir`（多文件目录，可按 `groupKey` 分组写回，读出的记录带 `_group` 分组序号）/ `links`（`store.json.links`）/ `ts`（TS 文件里的 `(export) const <varName>: T[] = [...]` 数组字面量）。`ts` 存储只替换该数组字面量，类型定义、注释与其它 const 原样保留；同文件其它 const 用 `sections: { 原始 const 名: 返回别名 }` 一并读写，后台类型设置里配置 `storage.file` / `storage.varName` / `readOnly`。
+  - **可选树形视图**：`type.tree = { section, format: 'nodes' | 'groups' }`，`section` 自动登记进 `sections`（未写映射时原始键 = 区块名）。`nodes` 是 `[{ slug, name, children }]`（可用 `idKey` / `labelKey` / `childrenKey` 改名，要求唯一标识与名称非空、不重复）；`groups` 是 `{ 组名: ['子项', ...] }`。树形视图需要绑定 `ts` 存储或带 `itemKey` 的 `json` 存储；写入前做结构校验，区块数据通过 `PUT /api/admin/type-data` 的 `patch` 与记录一起保存。
 
 ### 图片路径约定
 
@@ -301,7 +302,7 @@ draft: false
 
 - 内容真源始终是 JSON + Markdown，静态构建直接读；运行时数据默认落 `store.json`，或由项目 `source: "d1"` 走 D1 适配层。
 - SQLite（`node:sqlite`）**可以**作为内容类型引擎的第 4 种存储适配器，但不是默认、不替换 JSON；若站点选用，必须自行解决「构建时读得到」。
-- 内容类型引擎 = 类型定义 + 存储适配器：现有单 JSON / 多文件目录 / `store.json.links` 三种；TS 字面量写回待 7b 通用化。
+- 内容类型引擎 = 类型定义 + 存储适配器：单 JSON / 多文件目录（按 `groupKey` 分组写回）/ `store.json.links` / TS 字面量四种，加可选树形视图；新增站点内容类型不再写专用模块。
 - `store.json` schema 变更必须向后兼容（新代码能读旧数据）。
 - 运行时数据只能有一个写者；前台若需要写运行时数据，应经后台的 store 写接口转发，不直接改文件。
 
@@ -312,6 +313,7 @@ draft: false
 - 项目管理：项目是**指向外部目录的指针**，导入只写路径不复制；`locked:true` 项目不可关，最后一个项目不可删；关项目只删指针不删磁盘；写盘后热加载不重启。
 - 左上角按部署形态分两路：多项目 / 注册表可写 → 项目下拉；单项目 / 线上不可写 → 图标 + 站点名直达前台。
 - 清单机制：项可带 `parent`（挂进父面板做内联 tab，不进侧栏）、`hint` / `hintEn`（说明）、`kind: "dataset"`（通用只读数据集，列定义在服务端 `lib/datasets.mjs`，清单只给 id，默认不启用）。
+- 内容类型引擎：绑定已有数据文件的四种存储（单 JSON / 多文件目录 / links / TS 字面量）、可选树形视图（`nodes` / `groups`）、字段表、必填 / 正则 / 唯一 / 日期校验、CSV / JSON 导入合并；`lib/store.mjs` 的 `listLinkHits()` 与 D1 的 `listLinkHits()` 同形，点击统计只读视图对文件源与 D1 都可用。
 - 登录体系：首个访问者先到先得建管理员（可选 `SETUP_KEY` 加固）、邮箱必填可作登录标识、`role` 分 admin / editor 且至少保留一位启用的 admin、会话带 `v` 版本号、密码登录按 IP + 用户名限流、`ADMIN_TOKEN` 仅作隐藏应急兼容。
 - 邮件：后台自带 SMTP 面板（主机 / 端口 / 加密 / 账号 / 发件人 / 测试），密码加密落盘；仅用于测试邮件与邀请码邮件。
 
@@ -320,4 +322,3 @@ draft: false
 1. **留言面板通用化**：`lib/store.mjs` 补文件源 `messages`（落 `store.json.messages`，结构对齐 D1 的 id/status/created），面板按数据源自动切换；模板默认不启用。
 2. **点击统计作为通用只读视图**：读 `store.json.clicks` 或 D1 `link_hits`，列固定为标识 / 命中 / 最近；不做独立菜单，数据全表不截断。
 3. **字段式区块页（`blockPages`）**：把现有的声明式字段编辑抽成通用能力，站点在 `projects.local.json` 声明文件、section 与字段表；模板给空示例。
-4. 内容类型引擎的 TS 字面量存储与类目树视图通用化（见 `AGENTS.md` 7b 待办）。

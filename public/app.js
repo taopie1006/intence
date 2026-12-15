@@ -2830,13 +2830,24 @@ async function renderContentTypes(box) {
   let draft = null;
   let items = [];
   let recordFile = '';
+  let sections = {};
+  let sectionDirty = {};
   let typeDirty = false;
   let recordDirty = false;
 
   // 新建就是空白：不替用户预填 title 或任何字段
   const blankDraft = () => ({ slug: '', name: '', nameEn: '', fields: [] });
-  // 保存已有类型要保留 storage / sections / dates 等绑定，不能只拷四个字段
-  const copyType = (x) => ({ ...x, fields: (x.fields || []).map((f) => ({ ...f })) });
+  // 保存已有类型要保留 storage / sections / dates 等绑定，不能只拷四个字段；嵌套对象深拷一层，免得改草稿污染已存类型
+  const copyType = (x) => ({
+    ...x,
+    fields: (x.fields || []).map((f) => ({
+      ...f,
+      ...(Array.isArray(f.options) ? { options: f.options.map((o) => (o && typeof o === 'object' ? { ...o } : o)) } : {}),
+    })),
+    ...(x.storage ? { storage: { ...x.storage, ...(x.storage.fieldMap ? { fieldMap: { ...x.storage.fieldMap } } : {}) } } : {}),
+    ...(x.tree ? { tree: { ...x.tree } } : {}),
+    ...(x.sections ? { sections: { ...x.sections } } : {}),
+  });
   const savedType = () => types.find((x) => x.slug === active);
   const fieldLabel = (f) => lang === 'en' ? (f.labelEn || f.label) : f.label;
   const optionsText = (f) => (f.options || []).map((o) => (typeof o === 'string' ? o : String(o.value ?? ''))).join('\n');
@@ -2856,10 +2867,15 @@ async function renderContentTypes(box) {
     await loadRecords();
   }
   async function loadRecords() {
-    if (!active) { items = []; recordFile = ''; return; }
+    if (!active) { items = []; recordFile = ''; sections = {}; sectionDirty = {}; return; }
     const data = await api(`/api/admin/type-data?type=${encodeURIComponent(active)}`);
     items = (data.items || []).map((x) => ({ ...x }));
     recordFile = data.file || '';
+    sections = {};
+    sectionDirty = {};
+    for (const alias of Object.values(savedType()?.sections || {})) {
+      if (alias in data) sections[alias] = data[alias];
+    }
   }
 
   function fieldOptionsHtml(f) {
@@ -2901,6 +2917,91 @@ async function renderContentTypes(box) {
     return `<input type="${inputType}" ${f.type === 'number' && f.integer ? 'step="1"' : ''} data-r="${idx}" data-f="${esc(f.key)}" value="${esc(shown)}" ${f.placeholder ? `placeholder="${esc(f.placeholder)}"` : ''} class="wide" />`;
   }
 
+  function storageSettingsHtml() {
+    const st = draft.storage || {};
+    const kind = st.kind || '';
+    const tree = draft.tree || null;
+    const kindOpts = [['', 'typeStorageDefault'], ['json', 'storageJson'], ['dir', 'storageDir'], ['links', 'storageLinks'], ['ts', 'storageTs']]
+      .map(([v, k]) => `<option value="${v}" ${kind === v ? 'selected' : ''}>${esc(t(k))}</option>`).join('');
+    const field = (id, key, value, ph = '', dataKey = 'file') => `<div class="field"><div class="field-label">${t(key)}</div>
+      <input id="${id}" data-storage-field="${dataKey}" value="${esc(value ?? '')}" placeholder="${esc(ph)}" /></div>`;
+    let extra = '';
+    if (kind === 'dir') {
+      extra = `<div class="field-grid">
+        ${field('type-storage-dir', 'typeStorageDir', st.dir, '../src/data/xxx', 'dir')}
+        ${field('type-storage-groupKey', 'typeStorageGroupKey', st.groupKey, 'category', 'groupKey')}
+      </div>`;
+    } else if (kind) {
+      const ph = kind === 'ts' ? '../src/data/xxx.ts' : kind === 'links' ? '../data/store.json' : '../src/data/xxx.json';
+      extra = `<div class="field-grid">
+        ${field('type-storage-file', 'typeStorageFile', st.file, ph)}
+        ${kind === 'ts' ? field('type-storage-varName', 'typeStorageVar', st.varName, 'ITEMS', 'varName') : ''}
+        ${kind === 'json' ? field('type-storage-itemKey', 'typeStorageItemKey', st.itemKey, 'RECORDS', 'itemKey') : ''}
+      </div>`;
+    }
+    const ro = kind ? `<label style="display:block;margin-top:6px"><input type="checkbox" id="type-storage-ro" ${st.readOnly === true ? 'checked' : ''}/> ${t('typeStorageReadOnly')}</label>` : '';
+    const treeFields = tree ? `<div class="field-grid">
+        <div class="field"><div class="field-label">${t('typeTreeSection')}</div>
+          <input id="type-tree-section" value="${esc(tree.section || '')}" placeholder="section" /></div>
+        <div class="field"><div class="field-label">${t('typeTreeFormat')}</div>
+          <select id="type-tree-format">
+            <option value="nodes" ${tree.format !== 'groups' ? 'selected' : ''}>${t('typeTreeNodes')}</option>
+            <option value="groups" ${tree.format === 'groups' ? 'selected' : ''}>${t('typeTreeGroups')}</option>
+          </select></div>
+      </div><div class="hint">${t('typeTreeHint')}</div>` : '';
+    return `<div class="toolbar" style="margin-top:14px"><strong>${t('typeStorage')}</strong><span class="sub">${t('typeStorageHint')}</span></div>
+      <div class="field-grid"><div class="field"><div class="field-label">${t('typeStorageKind')}</div>
+        <select id="type-storage-kind">${kindOpts}</select></div></div>
+      ${extra}${ro}
+      <div class="toolbar" style="margin-top:14px"><strong>${t('typeTree')}</strong>
+        <label style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="type-tree-on" ${tree ? 'checked' : ''}/> ${t('typeTreeEnable')}</label></div>
+      ${treeFields}`;
+  }
+
+  function treeCard() {
+    const tree = savedType()?.tree;
+    if (!tree) return '';
+    const alias = tree.section;
+    if (tree.format === 'groups') {
+      if (!sections[alias] || typeof sections[alias] !== 'object' || Array.isArray(sections[alias])) sections[alias] = {};
+      const entries = Object.entries(sections[alias]);
+      return `<div class="card" style="padding:16px;margin-bottom:16px">
+        <div class="toolbar"><strong>${t('typeTree')}</strong><span class="sub">${esc(alias)} · ${t('typeTreeGroups')}</span>
+          <button class="btn-mini" id="tree-group-add">+ ${t('treeAddGroup')}</button></div>
+        ${entries.map(([group, list], gi) => `<div class="card" style="padding:10px;margin-top:10px">
+          <div class="toolbar"><input data-tree-group="${gi}" value="${esc(group)}" placeholder="${esc(t('treeGroupName'))}" />
+            <button class="btn-mini" data-tree-leaf-add="${gi}">+ ${t('treeAddItem')}</button>
+            <button class="btn-mini danger" data-tree-group-del="${gi}">${t('delete')}</button></div>
+          ${(Array.isArray(list) ? list : []).map((item, ii) => `<div style="display:flex;gap:6px;align-items:center;margin-top:6px;padding-left:20px">
+            <input data-tree-leaf="${gi}.${ii}" value="${esc(String(item))}" />
+            <button class="btn-mini danger" data-tree-leaf-del="${gi}.${ii}">${t('delete')}</button></div>`).join('')}
+        </div>`).join('') || `<div class="empty small" style="margin-top:8px">${t('treeEmpty')}</div>`}
+        <div class="hint">${t('typeTreeSaveHint')}</div>
+      </div>`;
+    }
+    if (!Array.isArray(sections[alias])) sections[alias] = [];
+    const idKey = tree.idKey || 'slug';
+    const labelKey = tree.labelKey || 'name';
+    const childrenKey = tree.childrenKey || 'children';
+    const nodeHtml = (nodes, path = [], depth = 0) => nodes.map((node, i) => {
+      const p = [...path, i];
+      const pid = p.join('.');
+      const kids = Array.isArray(node?.[childrenKey]) ? node[childrenKey] : [];
+      return `<div style="display:flex;gap:6px;align-items:center;margin-top:6px;padding-left:${depth * 20}px">
+          <input data-tree-node="${pid}" data-tree-prop="id" value="${esc(node?.[idKey] ?? '')}" placeholder="${esc(t('treeNodeId'))}" />
+          <input data-tree-node="${pid}" data-tree-prop="label" value="${esc(node?.[labelKey] ?? '')}" placeholder="${esc(t('treeNodeLabel'))}" />
+          <button class="btn-mini" data-tree-child-add="${pid}">+ ${t('treeAddChild')}</button>
+          <button class="btn-mini danger" data-tree-node-del="${pid}">${t('delete')}</button></div>
+        ${kids.length ? nodeHtml(kids, p, depth + 1) : ''}`;
+    }).join('');
+    return `<div class="card" style="padding:16px;margin-bottom:16px">
+      <div class="toolbar"><strong>${t('typeTree')}</strong><span class="sub">${esc(alias)} · ${t('typeTreeNodes')}</span>
+        <button class="btn-mini" id="tree-node-add">+ ${t('treeAddNode')}</button></div>
+      ${nodeHtml(sections[alias]) || `<div class="empty small" style="margin-top:8px">${t('treeEmpty')}</div>`}
+      <div class="hint">${t('typeTreeSaveHint')}</div>
+    </div>`;
+  }
+
   function settingsCard() {
     return `<div class="card" style="padding:16px;margin-bottom:16px">
       <div class="toolbar"><strong>${isNew ? t('typeNew') : t('typeSettings')}</strong>
@@ -2925,6 +3026,7 @@ async function renderContentTypes(box) {
           <td><button class="btn-mini danger" data-field-del="${i}">${t('delete')}</button></td>
         </tr>`).join('')}
       </tbody></table>
+      ${storageSettingsHtml()}
       <div class="toolbar" style="margin-top:14px">
         <button class="btn primary" id="type-save" ${typeDirty ? '' : 'disabled'}>${t('save')}</button>
         ${isNew ? '' : `<button class="btn-mini danger" id="type-delete">${t('typeDelete')}</button>`}
@@ -2936,7 +3038,7 @@ async function renderContentTypes(box) {
     const fields = savedType()?.fields || [];
     const keyField = savedType()?.keyField || 'slug';
     const hasKey = fields.some((f) => f.key === keyField);
-    return `${hasKey ? '' : `<div class="hint">${esc(t('typeKeyFieldHint'))}</div>`}
+    return `${treeCard()}${hasKey ? '' : `<div class="hint">${esc(t('typeKeyFieldHint'))}</div>`}
     <div class="toolbar"><strong>${t('typeRecords')}</strong>
       <button class="btn-mini" id="type-row-add">+ ${t('typeAddRow')}</button>
       <button class="btn primary" id="type-records-save" ${recordDirty ? '' : 'disabled'}>${t('typeSaveRecords')}</button>
@@ -3013,6 +3115,170 @@ async function renderContentTypes(box) {
       });
     };
     bindText('type-name', 'name'); bindText('type-name-en', 'nameEn'); bindText('type-slug', 'slug');
+
+    // 数据绑定（json / dir / links / ts）
+    const enableTypeSave = () => { const btn = document.getElementById('type-save'); if (btn) btn.disabled = false; };
+    const storageKind = document.getElementById('type-storage-kind');
+    if (storageKind) storageKind.addEventListener('change', () => {
+      const v = storageKind.value;
+      if (!v) delete draft.storage;
+      else if (draft.storage?.kind === v) draft.storage = { ...draft.storage, kind: v };
+      else draft.storage = { kind: v };
+      markDirty('type');
+      draw();
+    });
+    box.querySelectorAll('[data-storage-field]').forEach((inp) => inp.addEventListener('input', () => {
+      if (!draft.storage) draft.storage = { kind: 'json' };
+      draft.storage[inp.dataset.storageField] = inp.value;
+      markDirty('type'); enableTypeSave();
+    }));
+    const storageRo = document.getElementById('type-storage-ro');
+    if (storageRo) storageRo.addEventListener('change', () => {
+      if (!draft.storage) draft.storage = { kind: 'json' };
+      draft.storage.readOnly = storageRo.checked;
+      markDirty('type'); enableTypeSave();
+    });
+
+    // 树形视图配置
+    const treeOn = document.getElementById('type-tree-on');
+    if (treeOn) treeOn.addEventListener('change', () => {
+      if (treeOn.checked) draft.tree = { section: draft.tree?.section || '', format: draft.tree?.format || 'nodes' };
+      else delete draft.tree;
+      markDirty('type');
+      draw();
+    });
+    const treeSectionInput = document.getElementById('type-tree-section');
+    if (treeSectionInput) treeSectionInput.addEventListener('input', () => {
+      if (!draft.tree) return;
+      draft.tree.section = treeSectionInput.value.trim();
+      markDirty('type'); enableTypeSave();
+    });
+    const treeFormatInput = document.getElementById('type-tree-format');
+    if (treeFormatInput) treeFormatInput.addEventListener('change', () => {
+      if (!draft.tree) return;
+      draft.tree = { ...draft.tree, format: treeFormatInput.value };
+      markDirty('type');
+      draw();
+    });
+
+    // 树形区块编辑：随记录一起保存（sectionDirty 标脏，保存时放进 patch）
+    const treeDef = () => savedType()?.tree || null;
+    const markSection = (alias) => {
+      sectionDirty[alias] = true;
+      markDirty('records');
+      const btn = document.getElementById('type-records-save');
+      if (btn) btn.disabled = false;
+    };
+    const parseTreePath = (s) => String(s).split('.').filter((x) => x !== '').map(Number);
+    const nodeRef = (path) => {
+      const tree = treeDef();
+      if (!tree || tree.format === 'groups' || !Array.isArray(sections[tree.section])) return null;
+      let list = sections[tree.section];
+      let node = null;
+      for (let i = 0; i < path.length; i++) {
+        const idx = path[i];
+        node = list[idx];
+        if (!node) return null;
+        if (i < path.length - 1) {
+          const ck = tree.childrenKey || 'children';
+          if (!Array.isArray(node[ck])) node[ck] = [];
+          list = node[ck];
+        }
+      }
+      return { list, node, index: path[path.length - 1] };
+    };
+    const blankNode = (tree) => ({ [tree.idKey || 'slug']: '', [tree.labelKey || 'name']: '' });
+    box.querySelectorAll('[data-tree-node]').forEach((inp) => inp.addEventListener('input', () => {
+      const tree = treeDef(); if (!tree) return;
+      const ref = nodeRef(parseTreePath(inp.dataset.treeNode)); if (!ref) return;
+      ref.node[inp.dataset.treeProp === 'id' ? (tree.idKey || 'slug') : (tree.labelKey || 'name')] = inp.value;
+      markSection(tree.section);
+    }));
+    const treeNodeAdd = document.getElementById('tree-node-add');
+    if (treeNodeAdd) treeNodeAdd.addEventListener('click', () => {
+      const tree = treeDef(); if (!tree) return;
+      if (!Array.isArray(sections[tree.section])) sections[tree.section] = [];
+      sections[tree.section].push(blankNode(tree));
+      markSection(tree.section); draw();
+    });
+    box.querySelectorAll('[data-tree-child-add]').forEach((b) => b.addEventListener('click', () => {
+      const tree = treeDef(); if (!tree) return;
+      const ref = nodeRef(parseTreePath(b.dataset.treeChildAdd)); if (!ref) return;
+      const ck = tree.childrenKey || 'children';
+      if (!Array.isArray(ref.node[ck])) ref.node[ck] = [];
+      ref.node[ck].push(blankNode(tree));
+      markSection(tree.section); draw();
+    }));
+    box.querySelectorAll('[data-tree-node-del]').forEach((b) => b.addEventListener('click', () => {
+      const ref = nodeRef(parseTreePath(b.dataset.treeNodeDel)); if (!ref) return;
+      ref.list.splice(ref.index, 1);
+      markSection(treeDef().section); draw();
+    }));
+    const groupObj = (tree) => {
+      if (!sections[tree.section] || typeof sections[tree.section] !== 'object' || Array.isArray(sections[tree.section])) sections[tree.section] = {};
+      return sections[tree.section];
+    };
+    box.querySelectorAll('[data-tree-group]').forEach((inp) => inp.addEventListener('input', () => {
+      const tree = treeDef(); if (!tree) return;
+      const obj = groupObj(tree);
+      const gi = Number(inp.dataset.treeGroup);
+      const entries = Object.entries(obj);
+      const oldKey = entries[gi]?.[0];
+      if (oldKey === undefined || inp.value === oldKey) return;
+      if (Object.prototype.hasOwnProperty.call(obj, inp.value)) { setSaveState(t('treeGroupDup'), 'err'); return; }
+      const next = {};
+      entries.forEach(([k, v], i) => { next[i === gi ? inp.value : k] = v; });
+      sections[tree.section] = next;
+      markSection(tree.section);
+    }));
+    box.querySelectorAll('[data-tree-leaf]').forEach((inp) => inp.addEventListener('input', () => {
+      const tree = treeDef(); if (!tree) return;
+      const obj = groupObj(tree);
+      const [gi, li] = inp.dataset.treeLeaf.split('.').map(Number);
+      const key = Object.keys(obj)[gi];
+      if (key === undefined || !Array.isArray(obj[key])) return;
+      obj[key][li] = inp.value;
+      markSection(tree.section);
+    }));
+    const treeGroupAdd = document.getElementById('tree-group-add');
+    if (treeGroupAdd) treeGroupAdd.addEventListener('click', () => {
+      const tree = treeDef(); if (!tree) return;
+      const obj = groupObj(tree);
+      const base = t('treeGroupNew');
+      let name = base, n = 2;
+      while (Object.prototype.hasOwnProperty.call(obj, name)) name = `${base} ${n++}`;
+      obj[name] = [];
+      markSection(tree.section); draw();
+    });
+    box.querySelectorAll('[data-tree-leaf-add]').forEach((b) => b.addEventListener('click', () => {
+      const tree = treeDef(); if (!tree) return;
+      const obj = groupObj(tree);
+      const key = Object.keys(obj)[Number(b.dataset.treeLeafAdd)];
+      if (key === undefined) return;
+      if (!Array.isArray(obj[key])) obj[key] = [];
+      obj[key].push('');
+      markSection(tree.section); draw();
+    }));
+    box.querySelectorAll('[data-tree-group-del]').forEach((b) => b.addEventListener('click', () => {
+      const tree = treeDef(); if (!tree) return;
+      const obj = groupObj(tree);
+      const entries = Object.entries(obj);
+      const gi = Number(b.dataset.treeGroupDel);
+      if (!entries[gi]) return;
+      const next = {};
+      entries.forEach(([k, v], i) => { if (i !== gi) next[k] = v; });
+      sections[tree.section] = next;
+      markSection(tree.section); draw();
+    }));
+    box.querySelectorAll('[data-tree-leaf-del]').forEach((b) => b.addEventListener('click', () => {
+      const tree = treeDef(); if (!tree) return;
+      const obj = groupObj(tree);
+      const [gi, li] = b.dataset.treeLeafDel.split('.').map(Number);
+      const key = Object.keys(obj)[gi];
+      if (key === undefined || !Array.isArray(obj[key])) return;
+      obj[key].splice(li, 1);
+      markSection(tree.section); draw();
+    }));
     box.querySelectorAll('tr[data-fi] input[data-fk]').forEach((inp) => inp.addEventListener('input', () => {
       draft.fields[Number(inp.closest('tr').dataset.fi)][inp.dataset.fk] = inp.value;
       markDirty('type');
@@ -3098,6 +3364,7 @@ async function renderContentTypes(box) {
   async function saveType() {
     if (recordDirty && !confirm(t('discardLeave'))) return;
     if (!draft.fields.length) { setSaveState(t('typeNeedField'), 'err'); return; }
+    if (draft.tree && !String(draft.tree.section || '').trim()) { setSaveState(t('typeTreeSectionRequired'), 'err'); return; }
     setSaveState(t('saving'), '');
     try {
       const payload = { type: draft };
@@ -3124,7 +3391,11 @@ async function renderContentTypes(box) {
     if (missing.length) { setSaveState(t('typeRequiredMissing', { names: missing.map(fieldLabel).join('、') }), 'err'); return; }
     setSaveState(t('saving'), '');
     try {
-      await api('/api/admin/type-data', { method: 'PUT', body: JSON.stringify({ type: active, items }) });
+      const payload = { type: active, items };
+      const patch = {};
+      for (const [alias, flag] of Object.entries(sectionDirty)) if (flag) patch[alias] = sections[alias];
+      if (Object.keys(patch).length) payload.patch = patch;
+      await api('/api/admin/type-data', { method: 'PUT', body: JSON.stringify(payload) });
       clearDirty(); await loadRecords();
       setSaveState(t('typeRecordSaved'), 'ok'); draw();
     } catch (e) { setSaveState(e.message, 'err'); }

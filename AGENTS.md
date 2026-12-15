@@ -1,22 +1,18 @@
 # AGENTS.md — Intence 维护者 / AI 接手说明
 
-> v0.7 草案：2026-12-10 起草，随 v0.7.x 更新；2026-12-15 第 7a 步去站点痕迹后重写。
+> v0.7 草案：2026-12-10 起草，随 v0.7.x 更新；2026-12-15 第 7a 步去站点痕迹后重写，7b 完成时同步进度（当前 v0.7.11）。
 > 口径优先级：**`CONTRACT.md` > 本文 > `CHANGELOG.md`（历史条目不动）**。
 > 用途：换模型、换会话还能接上。先读本文和 `CONTRACT.md`，再动代码。
 > 版本口径：当前 v0.7.x 改后台；**不发 v1.0.0**，大致可用后从 v0.9 起做正式独立版并公开。
 > 许可：AGPL-3.0-or-later；仓库已公开，贡献流程见 `CONTRIBUTING.md`。
 
-## 1. 当前进度（第 7 步进行中）
+## 1. 当前进度（第 7 步进行中，7a/7b 完成，待 7c）
 
 - 第 0–6 步完成：数据剥离、发布链路、内容类型引擎、通用模板 `intence-template`、`intence init` 脚手架、17 项基线清单与契约文档。
 - **第 7 步：去站点痕迹（做成真正独立的项目）**
   - **7a 文档与样例：已完成（2026-12-15）**。有效口径已并入 `CONTRACT.md` 第 7 节与本文；网站相关的旧文档、旧开发记录一并清除，仓库只保留 `README.md`、`CONTRACT.md`、`AGENTS.md`、`docs/DEPLOY-PER-SITE.md`、`CONTRIBUTING.md`、`LICENSE`、`CHANGELOG.md`。
-  - **7b 代码层抽象：未开工**。现状：`lib/deals.mjs`、`lib/products.mjs`、`lib/tools.mjs` + `server.mjs` 路由 + `public/app.js` 面板 + `i18n` 仍带站点类型名；但两站线上仍从本仓发版升级，**7b 完成前不许删这三个模块**（删了会变成菜单在、点开 404）。要做：
-    1. TS 字面量写回做成通用存储：`lib/collections.mjs` 已有 `storage.kind: "text"` + `parse/serialize` 的 `textAdapter`，但 `lib/contenttypes.mjs` 的 `STORAGE_KINDS` 只放行 `json / dir / links`；把「读 TS 的 `export const X: T[] = [...]`、只替换数组字面量、保留类型与注释」做成内置存储类型，后台配置文件名与变量名，不在 JSON 里写函数。
-    2. 类目树视图通用化：tools 的分类树与 taxonomy 的类目树抽成内容类型可选视图（`sections` / 树形字段）。
-    3. 点击统计维持通用只读视图：已在 store 层 links / clicks 与 `renderD1Stats`，不随剥离走。
-    4. 多文件目录按组写回：确认 `dirAdapter` + `groupKey` 已覆盖，缺什么补什么。
-  - **7c 删除与收尾：未开工**（7b 验收通过后）。删 `lib/deals.mjs` / `lib/products.mjs` / `lib/tools.mjs` 及 `server.mjs` / `public/app.js` / `i18n` / constants 对应分支；`bin/strip-site-specific.mjs` 规则表退役；删 `scripts/` 下站点运维子目录（删前确认两站的补丁链另有落点）；**先定两站升级路径**（各冻结带这些模块的分支，或各站在清单里改成自建内容类型走 7b 通用能力）。
+  - **7b 代码层抽象：已完成（2026-12-15，v0.7.11）**。`lib/adapters.mjs` 新增 `tsAdapter`（读 `(export) const X: T[] = [...]`，只替换数组字面量，类型定义 / 注释 / 其它导出原样保留；同文件其它 const 用 `sections` 一并读写）；`lib/contenttypes.mjs` 的 `STORAGE_KINDS` 放行 `ts`（`storage.file` + `storage.varName`）并支持可选树形视图 `type.tree = { section, format: 'nodes' | 'groups' }`（自动登记 `sections`，写入前校验重复 / 空值；`nodes` 键默认 slug / name / children，可用 `idKey` / `labelKey` / `childrenKey` 改名）；`lib/collections.mjs` 的 `rawToRow` 在无 `fieldMap` 时也带 `_group`，修正分组目录写回；`lib/store.mjs` 补 `listLinkHits()` 让 `/api/admin/clicks` 对文件源与 D1 同形可用；后台「内容类型」设置新增数据绑定（存储类型 / 文件 / 目录 / 变量名 / itemKey / groupKey / 只读）与树形视图配置，记录页支持树编辑并随记录通过 `patch` 一起保存。旧模块仍保留到 7c。
+  - **7c 删除与收尾：未开工**（7b 已验证：临时目录测过 ts 存储/分组目录/树校验/clicks 接口，无头浏览器测过内容类型面板）。`lib/deals.mjs`、`lib/products.mjs`、`lib/tools.mjs` + `server.mjs` 路由 + `public/app.js` 面板 + `i18n` / constants 仍带站点类型名；**7c 前不许删这三个模块**：两站线上仍从本仓发版升级，删了会变成菜单在、点开 404。7c 要做：删 `lib/deals.mjs` / `lib/products.mjs` / `lib/tools.mjs` 及 `server.mjs` / `public/app.js` / `i18n` / constants 对应分支；`bin/strip-site-specific.mjs` 规则表退役；删 `scripts/` 下站点运维子目录（删前确认两站的补丁链另有落点）；**先定两站升级路径**（各冻结带这些模块的分支，或各站在清单里改成自建内容类型走本步通用能力）。
   - 验收（整步 7 完成后）：全文检索旧站点名、旧后台入口前缀与站点内容类型词，只剩 `CHANGELOG.md` 历史条目（若 7c 已删站点脚本则无其它残留）。
 - **第 8 步：菜单顺序对齐核心（用户暂缓，未开工）**
   - 现象：站点清单里核心新增项总落在组末尾、站点专有项夹在中间，与 demo 基线顺序不一致。根因两条：① `public/app.js` 的 `renderNav()` 组内顺序直接照抄 `manifest.items` 数组顺序，只有 4 个组名按 `GROUP_ORDER` 排；② `withAppPanels()` 只补集合（缺则 push、禁用改启用、旧 slug 就地替换），从不移动已有项。

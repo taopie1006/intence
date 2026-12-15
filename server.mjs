@@ -2596,7 +2596,7 @@ async function handleApi(req, res, url) {
       if (req.method === 'GET') return json(res, types.readItems(slug));
       if (req.method === 'PUT') {
         const body = await readBody(req);
-        return json(res, { ok: true, ...types.writeItems(String(body.type || slug), body.items) });
+        return json(res, { ok: true, ...types.writeItems(String(body.type || slug), body.items, body.patch) });
       }
       return send(res, 405, 'Method not allowed');
     } catch (e) {
