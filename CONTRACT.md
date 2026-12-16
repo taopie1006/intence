@@ -263,7 +263,9 @@ draft: false
 
 - `projects.json` 的 `dataDir` 指运行时目录，`dataFiles` 指内容 JSON（相对 `dataDir` 解析，绝对路径也允许），`articlesDir` 指文章 md，`uploadDir` 指上传目录。
 - `manifest` 可指向项目自己的清单；不填用后台默认清单。通用模板必须显式指向自己的干净清单。
-- 「发布到前台」`POST /api/admin/publish` 用 Git blob sha 比对内容文件，差异一次 commit 到 GitHub 仓库，触发 CI 构建；
+- 「发布到前台」`POST /api/admin/publish` 以发布基线（`dataDir/.publish-baseline.json`，每路径记本地 / 线上 blob sha）为准：
+  只把后台相对基线改过、且与线上不同的文件一次 commit 到 GitHub 仓库，触发 CI 构建；线上被其它途径改过不驱动后台发布；
+  后台与线上都改过同一文件时拒绝发布并列出冲突。首次发布只建立基线不提交（`baselineCreated`），`dryRun` 不写基线。
   运行时数据（`store.json` / `users.json` / 草稿 / 审计）永不发布。token 只从 `GITHUB_TOKEN` 环境变量读。
 - 默认部署路线：云端构建（GitHub Actions 或其它 CI），本地零构建；主机只放静态产物，不 checkout 源码。本地构建备选，主机自构建不做。
 

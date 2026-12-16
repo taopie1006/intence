@@ -1031,9 +1031,11 @@ async function publishSite() {
   btn.textContent = t('publishingSite');
   try {
     const r = await api('/api/admin/publish', { method: 'POST', body: JSON.stringify({}) });
-    alert(r.unchanged || !r.changed
-      ? t('publishNoChanges')
-      : t('publishedSite', { n: r.changed, sha: String(r.sha || '').slice(0, 7) }));
+    alert(r.baselineCreated
+      ? t('publishBaselineCreated')
+      : r.unchanged || !r.changed
+        ? t('publishNoChanges')
+        : t('publishedSite', { n: r.changed, sha: String(r.sha || '').slice(0, 7) }));
   } catch (e) {
     alert(e.message);
   } finally {
